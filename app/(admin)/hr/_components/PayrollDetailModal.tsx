@@ -1,0 +1,538 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  fetchStaffMonthlyDetail, fetchStaffPopupDetail, addPayrollAdjustment, removePayrollAdjustment,
+  fetchAdjustmentPresets, removeAdjustmentPreset,
+  type StaffDayDetail, type PayrollAdjustment,
+} from '@/app/actions/payroll'
+import WelfareReportPanel from './WelfareReportPanel'
+import CopyText from '@/components/CopyText'
+import { showMsg } from '@/lib/toast'
+import { useBodyScrollLock } from '@/lib/useBodyScrollLock'
+import { useModalKeyboard } from '@/lib/useModalKeyboard'
+import { formatPhoneNumber } from '@/lib/utils'
+import { minutesToHours, formatTimeRange } from '@/lib/workhours'
+import { DAY_NAMES as DAY_KO } from '@/lib/staffing'
+import {
+  EMPLOYMENT_INSURANCE_LABEL, WITHHOLDING_LABEL, percentDeduction, quickDeductionAmount,
+} from '@/lib/payroll-deductions'
+
+// 월별 정산(달력 기준) 또는 팝업별 정산(행사 기간 기준, 월 경계를 넘어가도 한 번에) 중 하나로 조회
+export type PayrollPeriod =
+  | { type: 'month'; year: number; month: number }
+  | { type: 'popup'; popupId: number; popupName: string; startDate: string; endDate: string }
+
+interface Props {
+  staffId: number
+  /** 정산 구간 키 — 조정 항목을 이 구간에 묶어 DB에 저장한다 */
+  periodKey: string
+  /** 부모(PayrollPanel)가 들고 있는 이 직원의 저장된 조정 항목 */
+  initialAdjustments: PayrollAdjustment[]
+  /** 조정 항목이 바뀌면 목록의 지급액도 다시 계산되도록 부모에 알린다 */
+  onAdjustmentsChanged: () => void
+  name: string
+  phone?: string | null
+  bankName?: string | null
+  bankAccount?: string | null
+  hourlyRate: number | null
+  period: PayrollPeriod
+  onClose: () => void
+}
+
+function formatDate(dateStr: string) {
+  const d = new Date(dateStr + 'T00:00:00')
+  return `${dateStr.slice(5)} (${DAY_KO[d.getDay()]})`
+}
+
+export default function PayrollDetailModal({
+  staffId, periodKey, initialAdjustments, onAdjustmentsChanged,
+  name, phone, bankName, bankAccount, hourlyRate, period, onClose,
+}: Props) {
+  useBodyScrollLock()
+  const panelRef = useRef<HTMLDivElement>(null)
+  useModalKeyboard({ active: true, onClose, containerRef: panelRef })
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const copyText = (key: string, text: string) => {
+    navigator.clipboard.writeText(text).then(() => {
+      setCopiedKey(key)
+      setTimeout(() => setCopiedKey(null), 1500)
+    })
+  }
+  const [details, setDetails] = useState<StaffDayDetail[] | null>(null)
+  const [adjustments, setAdjustments] = useState<PayrollAdjustment[]>(initialAdjustments)
+  const [presets, setPresets] = useState<{ id: number; label: string; amount: number }[]>([])
+  const [savingAdj, setSavingAdj] = useState(false)
+  const [newLabel, setNewLabel] = useState('')
+  const [newAmount, setNewAmount] = useState('')
+  const [pctLabel, setPctLabel] = useState('')
+  const [pctValue, setPctValue] = useState('')
+  const [copied, setCopied] = useState(false)
+
+  // period.type이 바뀌어도 안전하게 재조회되도록 두 케이스에서 다른 primitive 키를 쓴다
+  const detailFetchKey = period.type === 'month' ? `month:${period.year}-${period.month}` : `popup:${period.popupId}`
+  useEffect(() => {
+    const detailPromise = period.type === 'month'
+      ? fetchStaffMonthlyDetail(staffId, period.year, period.month)
+      : fetchStaffPopupDetail(staffId, period.popupId)
+    detailPromise.then(res => {
+      setDetails(res.success && res.data ? res.data : [])
+    })
+    fetchAdjustmentPresets().then(res => { if (res.success && res.data) setPresets(res.data) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [staffId, detailFetchKey])
+
+  const periodLabel = period.type === 'month' ? `${period.year}년 ${period.month + 1}월` : period.popupName
+
+  // 총 유급시간·기본급은 이 모달이 직접 불러온 details(일별 상세)에서만 계산한다.
+  // 목록(PayrollPanel)의 totalHours/totalPay는 react-query 캐시(staleTime 5분)를 타므로
+  // 스케줄 화면에서 방금 휴게시간·시간을 수정한 직후엔 값이 어긋날 수 있어, prop으로 받지 않는다.
+  const minToH = minutesToHours
+  const rawSum = details?.reduce((s, d) => s + d.rawMinutes, 0) ?? 0
+  const breakSum = details?.reduce((s, d) => s + d.breakMinutes, 0) ?? 0
+  const totalHours = details ? minutesToHours(details.reduce((s, d) => s + d.paidMinutes, 0)) : 0
+  const basePay = details != null && hourlyRate != null ? Math.round(totalHours * hourlyRate) : null
+
+  const adjustTotal = adjustments.reduce((s, a) => s + a.amount, 0)
+  const finalPay = basePay != null ? basePay + adjustTotal : null
+  // 고용신고 보수총액은 세전 금액 — 원천징수·보험료 같은 공제(음수 조정)를 빼면 과소 신고가 된다
+  const grossPay = basePay != null ? basePay + adjustments.reduce((s, a) => s + Math.max(0, a.amount), 0) : null
+
+  const formulaLines: string[] = []
+  if (details && details.length > 0) {
+    formulaLines.push(`실근무 ${minToH(rawSum)}h − 휴게 ${minToH(breakSum)}h = 유급 ${totalHours}h`)
+    if (hourlyRate != null && basePay != null) {
+      formulaLines.push(`기본급 = ${totalHours}h × ${hourlyRate.toLocaleString('ko-KR')}원 = ${basePay.toLocaleString('ko-KR')}원`)
+    }
+    for (const a of adjustments) {
+      formulaLines.push(`${a.amount >= 0 ? '+' : '−'} ${a.label} ${Math.abs(a.amount).toLocaleString('ko-KR')}원`)
+    }
+    if (finalPay != null && (adjustments.length > 0 || basePay != null)) {
+      formulaLines.push(`최종 지급액 = ${finalPay.toLocaleString('ko-KR')}원`)
+    }
+  }
+  const formulaText = formulaLines.join('\n')
+
+  // 조정 항목은 DB에 저장한다 — 모달을 닫으면 사라져 매달 다시 입력해야 했던 문제 해결
+  const addAdjustment = async (label: string, amount: number, savePreset = true) => {
+    if (!label.trim() || !Number.isFinite(amount)) return false
+    setSavingAdj(true)
+    const res = await addPayrollAdjustment(periodKey, staffId, label, Math.round(amount), savePreset)
+    setSavingAdj(false)
+    if (!res.success || !res.data) { showMsg(`오류: ${res.error}`); return false }
+    setAdjustments(p => [...p, res.data!])
+    if (savePreset) {
+      setNewLabel('')
+      setNewAmount('')
+      fetchAdjustmentPresets().then(r => { if (r.success && r.data) setPresets(r.data) })
+    }
+    onAdjustmentsChanged()
+    return true
+  }
+
+  // ── 바로 공제: 기본급 × 비율 ─────────────────────────────────────────────
+  const addQuickDeduction = (label: string) => {
+    if (basePay == null) return
+    const amount = quickDeductionAmount(label, basePay)
+    if (amount == null || amount === 0) return
+    void addAdjustment(label, amount, false)
+  }
+
+  // 근무가 바뀌어 기본급이 달라지면 저장된 공제 금액이 어긋난다 — 지우고 현재 기본급으로 다시 넣는다
+  const recalcQuickDeduction = async (a: PayrollAdjustment) => {
+    if (basePay == null) return
+    const amount = quickDeductionAmount(a.label, basePay)
+    if (amount == null) return
+    const res = await removePayrollAdjustment(a.id)
+    if (!res.success) { showMsg(`오류: ${res.error}`); return }
+    setAdjustments(p => p.filter(x => x.id !== a.id))
+    void addAdjustment(a.label, amount, false)
+  }
+
+  const submitPercentDeduction = async () => {
+    const pct = Number(pctValue)
+    if (basePay == null || !pctLabel.trim() || !(pct > 0 && pct < 100)) return
+    const amount = percentDeduction(basePay, pct)
+    if (amount === 0) return
+    if (await addAdjustment(`${pctLabel.trim()} ${pct}%`, -amount, false)) {
+      setPctLabel('')
+      setPctValue('')
+    }
+  }
+
+  const submitNewAdjustment = () => {
+    const amount = Number(newAmount)
+    if (!newLabel.trim() || !newAmount.trim() || isNaN(amount)) return
+    void addAdjustment(newLabel, amount)
+  }
+
+  const deleteAdjustment = async (id: number) => {
+    const prev = adjustments
+    setAdjustments(p => p.filter(x => x.id !== id))
+    const res = await removePayrollAdjustment(id)
+    if (!res.success) { setAdjustments(prev); showMsg(`오류: ${res.error}`); return }
+    onAdjustmentsChanged()
+  }
+
+  const deletePreset = async (id: number) => {
+    setPresets(p => p.filter(x => x.id !== id))
+    await removeAdjustmentPreset(id)
+  }
+
+  const handleShare = () => {
+    const lines: string[] = [
+      `📋 ${name} 님 ${periodLabel} 급여 내역`,
+      '',
+      `총 근무: ${details?.length ?? 0}일 / ${totalHours}h`,
+    ]
+    if (hourlyRate != null) lines.push(`시급: ${hourlyRate.toLocaleString('ko-KR')}원`)
+    if (basePay != null) lines.push(`기본급: ${basePay.toLocaleString('ko-KR')}원`)
+    if (adjustments.length > 0) {
+      lines.push('', '[ 조정 내역 ]')
+      for (const a of adjustments) {
+        lines.push(`${a.label}: ${a.amount >= 0 ? '+' : ''}${a.amount.toLocaleString('ko-KR')}원`)
+      }
+    }
+    if (finalPay != null) lines.push('', `✅ 최종 지급액: ${finalPay.toLocaleString('ko-KR')}원`)
+    if (formulaLines.length > 0) {
+      lines.push('', '[ 계산식 ]', ...formulaLines, '※ 휴게시간은 근무 1건당 기본 1시간 (근무일별 개별 조정 가능)')
+    }
+    if (details && details.length > 0) {
+      lines.push('', '[ 근무 상세 ]')
+      for (const d of details) {
+        const extras = [
+          d.breakMinutes > 0 ? `휴게 ${minToH(d.breakMinutes)}h 차감${d.isCustomBreak ? '(개별)' : ''}` : d.isCustomBreak ? '휴게 미포함(개별)' : '',
+          d.isCustomTime ? '시간 개별 수정' : '',
+        ].filter(Boolean)
+        lines.push(`${d.date} ${d.shiftName} ${formatTimeRange(d.startTime, d.endTime)} = ${d.hours}h${extras.length > 0 ? ` (${extras.join(', ')})` : ''}`)
+      }
+    }
+    navigator.clipboard.writeText(lines.join('\n')).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2500)
+    })
+  }
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}
+      onClick={e => { if (e.target === e.currentTarget) onClose() }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        className="bg-canvas w-full rounded-xl shadow-level-2 border border-hairline flex flex-col md:flex-row overflow-hidden max-w-[960px]"
+        style={{ maxHeight: '90vh' }}
+      >
+        {/* 좌측: 급여 세부내역 */}
+        <div className="flex flex-col overflow-y-auto [scrollbar-width:thin] flex-1 min-w-0 md:max-w-[520px]">
+        {/* 헤더 */}
+        <div className="flex items-center justify-between px-5 py-4 border-b border-hairline bg-canvas-soft sticky top-0 z-10">
+          <div>
+            <h3 className="m-0 text-[16px] font-bold text-ink">
+              <CopyText value={name} label="이름">{name}</CopyText>
+            </h3>
+            <p className="m-0 text-[12px] text-ink-muted">{periodLabel} 급여 세부내역</p>
+          </div>
+          <button onClick={onClose} aria-label="닫기" className="bg-transparent border-none text-ink-faint text-[22px] cursor-pointer hover:text-ink transition leading-none w-8 h-8 flex items-center justify-center">×</button>
+        </div>
+
+        <div className="p-5 flex flex-col gap-5">
+          {/* 연락처 / 계좌 */}
+          {(phone || bankAccount) && (
+            <div className="flex flex-wrap gap-2">
+              {phone && (
+                <button
+                  onClick={() => copyText('phone', formatPhoneNumber(phone))}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-canvas-soft hover:bg-[#ececeb] transition text-[12px] text-ink cursor-pointer"
+                >
+                  <span className="text-ink-muted text-[10px] font-semibold">전화</span>
+                  <span className="font-semibold">{formatPhoneNumber(phone)}</span>
+                  <span className="text-[10px] text-primary-600">{copiedKey === 'phone' ? '복사됨!' : '복사'}</span>
+                </button>
+              )}
+              {bankName && bankAccount && (
+                <button
+                  onClick={() => copyText('bank', bankAccount)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-canvas-soft hover:bg-[#ececeb] transition text-[12px] text-ink cursor-pointer"
+                >
+                  <span className="text-ink-muted text-[10px] font-semibold">{bankName}</span>
+                  <span className="font-semibold">{bankAccount}</span>
+                  <span className="text-[10px] text-primary-600">{copiedKey === 'bank' ? '복사됨!' : '복사'}</span>
+                </button>
+              )}
+              {!bankName && bankAccount && (
+                <button
+                  onClick={() => copyText('bank', bankAccount)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-canvas-soft hover:bg-[#ececeb] transition text-[12px] text-ink cursor-pointer"
+                >
+                  <span className="text-ink-muted text-[10px] font-semibold">계좌</span>
+                  <span className="font-semibold">{bankAccount}</span>
+                  <span className="text-[10px] text-primary-600">{copiedKey === 'bank' ? '복사됨!' : '복사'}</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* 근무 상세 테이블 */}
+          <div>
+            <h4 className="m-0 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wide">근무 상세</h4>
+            {details === null ? (
+              <p className="text-[12px] text-ink-faint m-0">불러오는 중...</p>
+            ) : details.length === 0 ? (
+              <p className="text-[12px] text-ink-faint m-0">이번 달 근무 기록이 없습니다.</p>
+            ) : (
+              <div className="rounded-lg border border-hairline overflow-hidden">
+                <table className="w-full border-collapse text-[12px] select-text">
+                  <thead>
+                    <tr className="bg-canvas-soft border-b border-hairline">
+                      <th className="text-left px-3 py-2 font-semibold text-ink-muted">날짜</th>
+                      <th className="text-left px-2 py-2 font-semibold text-ink-muted">파트</th>
+                      <th className="text-center px-2 py-2 font-semibold text-ink-muted">시간</th>
+                      <th className="text-center px-2 py-2 font-semibold text-ink-muted">휴게</th>
+                      <th className="text-right px-3 py-2 font-semibold text-ink-muted">유급</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {details.map((d, i) => (
+                      <tr key={i} className={i !== details.length - 1 ? 'border-b border-hairline' : ''}>
+                        <td className="px-3 py-2 font-semibold text-ink whitespace-nowrap">{formatDate(d.date)}</td>
+                        <td className="px-2 py-2 text-ink-muted">{d.shiftName}</td>
+                        <td className={`px-2 py-2 text-center whitespace-nowrap ${d.isCustomTime ? 'text-primary-700 font-semibold' : 'text-ink-muted'}`} title={d.isCustomTime ? '파트 기본 시간이 아닌 개별 수정 시간' : undefined}>
+                          {formatTimeRange(d.startTime, d.endTime)}{d.isCustomTime && <span className="ml-0.5 align-super text-[9px]">*</span>}
+                        </td>
+                        <td className={`px-2 py-2 text-center ${d.isCustomBreak ? 'text-primary-700 font-semibold' : 'text-ink-faint'}`} title={d.isCustomBreak ? '기본 휴게시간이 아닌 이 근무일만 개별 조정된 값' : undefined}>
+                          {d.breakMinutes > 0 ? `−${minToH(d.breakMinutes)}h` : '없음'}{d.isCustomBreak && <span className="ml-0.5 align-super text-[9px]">*</span>}
+                        </td>
+                        <td className="px-3 py-2 text-right font-semibold text-ink">{d.hours}h</td>
+                      </tr>
+                    ))}
+                    <tr className="border-t border-hairline bg-canvas-soft">
+                      <td colSpan={2} className="px-3 py-2 text-[11px] font-semibold text-ink-muted">합계</td>
+                      <td className="px-2 py-2 text-center text-[11px] text-ink-muted">실근무 {minToH(rawSum)}h</td>
+                      <td className="px-2 py-2 text-center text-[11px] text-ink-muted">−{minToH(breakSum)}h</td>
+                      <td className="px-3 py-2 text-right font-bold text-ink">{totalHours}h</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {details && details.some(d => d.isCustomTime || d.isCustomBreak) && (
+              <p className="m-0 mt-1.5 text-[10px] text-ink-faint"><span className="text-primary-700 font-semibold">*</span> 기본값이 아닌 이 근무일만 개별 조정된 시간/휴게시간</p>
+            )}
+          </div>
+
+          {/* 급여 계산 */}
+          <div>
+            <h4 className="m-0 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wide">급여 계산</h4>
+            <div className="rounded-lg border border-hairline overflow-hidden">
+              {/* 기본급 */}
+              <div className="flex justify-between items-center px-3 py-2.5 border-b border-hairline">
+                <span className="text-[12px] text-ink-muted">
+                  기본급
+                  {hourlyRate != null && <span className="ml-1 text-ink-faint">({totalHours}h × {hourlyRate.toLocaleString('ko-KR')}원)</span>}
+                </span>
+                <span className="text-[13px] font-bold text-ink">
+                  {details == null
+                    ? <span className="text-ink-faint font-normal text-[11px]">불러오는 중...</span>
+                    : basePay != null
+                      ? <CopyText value={basePay.toLocaleString('ko-KR')} label="기본급" toastValue={`${basePay.toLocaleString('ko-KR')}원`}>{basePay.toLocaleString('ko-KR')}원</CopyText>
+                      : <span className="text-ink-faint font-normal text-[11px]">시급 미설정</span>}
+                </span>
+              </div>
+
+              {/* 조정 항목 목록 */}
+              {adjustments.map(a => {
+                const expected = basePay != null ? quickDeductionAmount(a.label, basePay) : null
+                return (
+                <div key={a.id} className="flex justify-between items-center px-3 py-2 border-b border-hairline group">
+                  <span className="text-[12px] text-ink">
+                    {a.label}
+                    {expected != null && expected !== a.amount && (
+                      <button
+                        onClick={() => recalcQuickDeduction(a)}
+                        disabled={savingAdj}
+                        title="기본급이 바뀌어 공제 금액이 맞지 않습니다"
+                        className="ml-2 px-1.5 py-0.5 rounded border border-amber-300 bg-amber-50 text-amber-700 text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        기본급 변경됨 · 다시 계산 ({expected.toLocaleString('ko-KR')}원)
+                      </button>
+                    )}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className={`text-[12px] font-semibold ${a.amount >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
+                      {a.amount >= 0 ? '+' : ''}{a.amount.toLocaleString('ko-KR')}원
+                    </span>
+                    <button
+                      onClick={() => deleteAdjustment(a.id)}
+                      className="text-ink-faint text-[16px] bg-transparent border-none cursor-pointer hover:text-rose-500 transition opacity-0 group-hover:opacity-100 leading-none"
+                    >×</button>
+                  </div>
+                </div>
+                )
+              })}
+
+              {/* 바로 공제 — 기본급 기준 비율 계산. 고정 금액 프리셋으로는 저장하지 않는다 */}
+              {basePay != null && basePay > 0 && (
+                <div className="px-3 py-2 border-b border-hairline">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[11px] font-semibold text-ink-muted mr-0.5">바로 공제</span>
+                    {[WITHHOLDING_LABEL, EMPLOYMENT_INSURANCE_LABEL].map(label => {
+                      const amount = quickDeductionAmount(label, basePay)!
+                      const added = adjustments.some(a => a.label === label)
+                      return (
+                        <button
+                          key={label}
+                          onClick={() => addQuickDeduction(label)}
+                          disabled={savingAdj || added}
+                          title={added ? '이미 추가됨' : `기본급 ${basePay.toLocaleString('ko-KR')}원 기준`}
+                          className="px-2 py-1 rounded-full border border-primary-700/30 bg-primary-50 text-primary-700 text-[11px] font-bold cursor-pointer hover:bg-primary-100 transition disabled:opacity-40 disabled:cursor-default"
+                        >
+                          {label} {amount.toLocaleString('ko-KR')}원
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <div className="flex gap-1.5 mt-1.5">
+                    <input
+                      type="text" value={pctLabel} onChange={e => setPctLabel(e.target.value)}
+                      placeholder="공제 항목명 (예: 국민연금)"
+                      className="flex-1 px-2 py-1.5 border border-hairline rounded-lg text-[11px] bg-canvas focus:outline-none focus:border-primary-700 min-w-0"
+                      onKeyDown={e => e.key === 'Enter' && submitPercentDeduction()}
+                    />
+                    <div className="relative w-[88px]">
+                      <input
+                        type="number" inputMode="decimal" step="0.1" value={pctValue} onChange={e => setPctValue(e.target.value)}
+                        placeholder="비율"
+                        className="w-full pl-2 pr-6 py-1.5 border border-hairline rounded-lg text-[11px] bg-canvas focus:outline-none focus:border-primary-700"
+                        onKeyDown={e => e.key === 'Enter' && submitPercentDeduction()}
+                      />
+                      <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-ink-faint">%</span>
+                    </div>
+                    <button
+                      onClick={submitPercentDeduction}
+                      disabled={savingAdj || !pctLabel.trim() || !(Number(pctValue) > 0 && Number(pctValue) < 100)}
+                      className="px-2.5 py-1.5 rounded-lg border border-primary-700 bg-canvas text-primary-700 text-[11px] font-bold cursor-pointer hover:bg-primary-50 transition whitespace-nowrap disabled:opacity-40"
+                    >
+                      − {pctValue && Number(pctValue) > 0 && Number(pctValue) < 100
+                        ? `${percentDeduction(basePay, Number(pctValue)).toLocaleString('ko-KR')}원`
+                        : '% 공제'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* 조정 항목 추가 */}
+              <div className="px-3 py-2 border-b border-hairline bg-canvas-soft">
+                <div className="flex gap-1.5">
+                  <input
+                    type="text" value={newLabel} onChange={e => setNewLabel(e.target.value)}
+                    placeholder="항목명 (식대, 교통비, 공제...)"
+                    className="flex-1 px-2 py-1.5 border border-hairline rounded-lg text-[11px] bg-canvas focus:outline-none focus:border-primary-700 min-w-0"
+                    onKeyDown={e => e.key === 'Enter' && submitNewAdjustment()}
+                  />
+                  <input
+                    type="number" value={newAmount} onChange={e => setNewAmount(e.target.value)}
+                    placeholder="금액 (+/-)"
+                    className="w-[88px] px-2 py-1.5 border border-hairline rounded-lg text-[11px] bg-canvas focus:outline-none focus:border-primary-700"
+                    onKeyDown={e => e.key === 'Enter' && submitNewAdjustment()}
+                  />
+                  <button
+                    onClick={submitNewAdjustment}
+                    disabled={savingAdj}
+                    className="px-2.5 py-1.5 rounded-lg bg-primary-700 text-white text-[11px] font-bold border-none cursor-pointer hover:bg-primary-800 transition whitespace-nowrap disabled:opacity-50"
+                  >
+                    + 추가
+                  </button>
+                </div>
+                {/* 자주 쓰는 항목 — 한 번 쓴 조합이 프리셋으로 쌓여 다음 달엔 클릭 한 번 */}
+                {presets.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {presets.map(pr => (
+                      <span key={pr.id} className="group inline-flex items-center rounded-full border border-hairline bg-canvas overflow-hidden">
+                        <button
+                          onClick={() => addAdjustment(pr.label, pr.amount)}
+                          disabled={savingAdj}
+                          title="클릭해서 이 항목 추가"
+                          className="pl-2 pr-1 py-0.5 text-[10px] font-semibold text-ink-muted bg-transparent border-none cursor-pointer hover:text-primary-700 transition disabled:opacity-50"
+                        >
+                          {pr.label} {pr.amount >= 0 ? '+' : ''}{pr.amount.toLocaleString('ko-KR')}
+                        </button>
+                        <button
+                          onClick={() => deletePreset(pr.id)}
+                          title="이 프리셋 삭제"
+                          className="pr-1.5 pl-0.5 py-0.5 text-[11px] leading-none text-ink-faint bg-transparent border-none cursor-pointer hover:text-rose-500 transition"
+                        >×</button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 최종 합계 */}
+              <div className="flex justify-between items-center px-3 py-3 bg-canvas-soft">
+                <div>
+                  <span className="text-[13px] font-bold text-ink">최종 지급액</span>
+                  {adjustments.length > 0 && adjustTotal !== 0 && (
+                    <span className={`ml-2 text-[11px] font-semibold ${adjustTotal >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
+                      ({adjustTotal >= 0 ? '+' : ''}{adjustTotal.toLocaleString('ko-KR')}원 조정)
+                    </span>
+                  )}
+                </div>
+                <span className="text-[18px] font-extrabold text-primary-700">
+                  {finalPay != null
+                    ? <CopyText value={finalPay.toLocaleString('ko-KR')} label="최종 지급액" toastValue={`${finalPay.toLocaleString('ko-KR')}원`}>{finalPay.toLocaleString('ko-KR')}원</CopyText>
+                    : '—'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* 계산식 */}
+          {formulaLines.length > 0 && (
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <h4 className="m-0 text-[11px] font-bold text-ink-muted uppercase tracking-wide">계산식</h4>
+                <button
+                  onClick={() => copyText('formula', formulaText)}
+                  className="px-2 py-0.5 rounded-md border border-hairline bg-canvas-soft text-[10px] font-semibold text-ink-muted cursor-pointer hover:bg-primary-50 hover:border-primary-300 hover:text-primary-700 transition"
+                >
+                  {copiedKey === 'formula' ? '복사됨!' : '계산식 복사'}
+                </button>
+              </div>
+              <div className="rounded-lg border border-hairline bg-canvas-soft px-3 py-2.5 font-mono text-[11px] text-ink leading-relaxed whitespace-pre-wrap break-words select-text">
+                {formulaText}
+              </div>
+              <p className="m-0 mt-1.5 text-[10px] text-ink-faint">※ 휴게시간은 근무 1건당 기본 1시간(근무일별로 스케줄 화면에서 개별 조정 가능) · 유급시간은 0.1h 단위 반올림</p>
+            </div>
+          )}
+
+          {/* 공유 버튼 */}
+          <button
+            onClick={handleShare}
+            className="w-full py-3 rounded-xl border-none bg-amber-500 text-white text-[13px] font-bold cursor-pointer hover:bg-amber-600 active:bg-amber-700 transition"
+          >
+            {copied ? '✓ 클립보드에 복사됨!' : '📋 급여 내역 복사 (카카오 / 문자 공유)'}
+          </button>
+        </div>
+        </div>{/* 좌측 컬럼 끝 */}
+
+        {/* 우측: 근로복지공단 단기간근로자 고용신고 서식 작성용 */}
+        <div className="border-t md:border-t-0 md:border-l border-hairline flex flex-col w-full md:w-[420px] md:min-w-[420px] min-h-[420px] md:min-h-0">
+          <WelfareReportPanel
+            staffId={staffId}
+            name={name}
+            phone={phone}
+            period={period}
+            details={details}
+            grossPay={grossPay}
+          />
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
