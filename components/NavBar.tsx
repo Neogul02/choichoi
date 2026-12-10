@@ -174,30 +174,25 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.22, ease: 'easeInOut' }}
-              className="overflow-hidden bg-canvas border-b border-hairline shadow-level-1"
+              className="overflow-hidden glass shadow-[inset_0_-0.5px_0_rgba(60,60,67,0.29)]"
             >
               <div className="px-3 lg:px-5 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 lg:gap-0">
                 {/* 1단: 로고 + 접속자 + 모바일 전용 액션 */}
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <Link href={visibleLinks[0]?.href ?? '/my'} className="m-0 text-xl lg:text-2xl font-extrabold text-ink shrink-0 no-underline hover:opacity-70 transition-opacity">ChoiChoi</Link>
+                    <Link href={visibleLinks[0]?.href ?? '/my'} className="m-0 text-[20px] lg:text-[22px] font-bold tracking-[-0.02em] text-label shrink-0 no-underline hover:opacity-70 transition-opacity">ChoiChoi</Link>
                     {/* 근무지 배지 — 눌러서 로그아웃 없이 바꾼다(권한은 서버가 확인) */}
                     {popupName && <PopupSwitcher popupName={popupName} />}
                     {activeCashiers.length > 0 && (
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="hidden lg:inline text-[11px] text-ink-faint shrink-0">접속</span>
+                        <span className="hidden lg:inline text-[12px] text-label-3 shrink-0">접속 중</span>
                         <div className="flex gap-1 flex-wrap">
                           {activeCashiers.map((u) => (
                               <span
                                 key={u.name}
-                                className="flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border"
-                                style={{
-                                  backgroundColor: 'rgb(240 253 244)',
-                                  borderColor: 'rgb(187 247 208)',
-                                  color: 'rgb(21 128 61)',
-                                }}
+                                className="flex items-center gap-1 text-[12px] text-label-2"
                               >
-                                <span className="w-1.5 h-1.5 rounded-full animate-pulse bg-[#22c55e]" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#34c759]" />
                                 {u.name}
                               </span>
                             ))}
@@ -213,7 +208,7 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
                       onClick={() => window.location.reload()}
                       title="새로고침"
                       aria-label="새로고침"
-                      className="flex items-center justify-center w-8 h-8 rounded-lg bg-canvas-soft text-ink-faint hover:bg-primary-50 hover:text-primary-700 border-none cursor-pointer transition-all duration-200"
+                      className="flex items-center justify-center w-8 h-8 rounded-full bg-transparent text-label-2 hover:bg-fill hover:text-label border-none cursor-pointer transition-colors duration-150"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
@@ -224,7 +219,7 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
                       onClick={() => setShowLogoutConfirm(true)}
                       title="로그아웃"
                       aria-label="로그아웃"
-                      className="flex items-center justify-center w-8 h-8 rounded-lg bg-canvas-soft text-ink-faint hover:bg-rose-50 hover:text-rose-500 border-none cursor-pointer transition-all duration-200"
+                      className="flex items-center justify-center w-8 h-8 rounded-full bg-transparent text-label-2 hover:bg-fill hover:text-danger border-none cursor-pointer transition-colors duration-150"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
@@ -244,10 +239,10 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
                           <Link
                             href={href}
                             aria-current={pathname === href ? 'page' : undefined}
-                            className={`block px-3 py-1.5 lg:px-4 lg:py-2 text-[13px] lg:text-sm rounded-lg no-underline font-semibold transition-all duration-200 whitespace-nowrap ${
+                            className={`block px-3 py-1.5 lg:px-3.5 text-[14px] lg:text-[15px] rounded-full no-underline font-medium transition-colors duration-150 whitespace-nowrap ${
                               pathname === href
-                                ? 'bg-primary-700 text-white'
-                                : 'bg-canvas-soft text-ink hover:bg-primary-700 hover:text-white'
+                                ? 'bg-label text-white'
+                                : 'bg-transparent text-label-2 hover:bg-fill hover:text-label'
                             }`}
                           >
                             {label}
@@ -259,12 +254,12 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
 
                   {/* 데스크탑 전용 우측 액션 */}
                   <div className="hidden lg:flex items-center gap-2">
-                    <div className="w-px h-5 bg-hairline shrink-0" />
+                    <div className="w-px h-5 bg-separator shrink-0" />
                     <button
                       onClick={() => setShowLogoutConfirm(true)}
                       title="로그아웃"
                       aria-label="로그아웃"
-                      className="shrink-0 flex items-center justify-center w-8 h-8 rounded-lg bg-canvas-soft text-ink-faint hover:bg-rose-50 hover:text-rose-500 border-none cursor-pointer transition-all duration-200"
+                      className="shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-transparent text-label-2 hover:bg-fill hover:text-danger border-none cursor-pointer transition-colors duration-150"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>

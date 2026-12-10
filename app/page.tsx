@@ -1,50 +1,46 @@
+import Image from 'next/image';
 import Link from 'next/link';
+
+// 첫 화면 — 직원/고객 화면 고르기. 한 줄 목록 두 개라 바로 누르고 넘어간다.
+const ITEMS = [
+  { href: '/pos', title: '직원 화면', sub: '주문 받기 · 주방 · 내 근무' },
+  { href: '/display', title: '고객 화면', sub: '매장 손님용 주문 확인판' },
+] as const;
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-canvas-soft flex flex-col items-center justify-center p-8">
-      <div className="text-center mb-12">
-        <h1 className="text-4xl font-black text-ink mb-2 m-0">CHOICHOI</h1>
-        <p className="text-ink-faint text-base m-0">이용할 화면을 선택해주세요</p>
+    <div className="min-h-[100dvh] bg-grouped">
+      <div className="mx-auto w-full max-w-[420px] px-4 pt-[max(64px,env(safe-area-inset-top))] pb-10">
+        <div className="flex flex-col items-center text-center">
+          <Image src="/choichoi-logo.png" alt="" width={64} height={64} priority className="rounded-[14px]" />
+          <h1 className="m-0 mt-4 text-[28px] font-bold leading-tight tracking-[-0.02em] text-label">히요리산도</h1>
+          <p className="m-0 mt-1 text-[15px] text-label-2">어느 화면을 열까요?</p>
+        </div>
+
+        <ul className="m-0 mt-8 list-none overflow-hidden rounded-[12px] bg-white p-0">
+          {ITEMS.map((it) => (
+            <li key={it.href} className="ios-row relative">
+              <Link
+                href={it.href}
+                className="flex min-h-[60px] items-center gap-3 px-4 py-3 no-underline text-label active:bg-fill"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[17px]">{it.title}</span>
+                  <span className="block text-[13px] text-label-2">{it.sub}</span>
+                </span>
+                <svg width="8" height="14" viewBox="0 0 8 14" fill="none" aria-hidden className="shrink-0 text-label-3">
+                  <path d="m1.5 1.5 5 5.5-5 5.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </Link>
+            </li>
+          ))}
+        </ul>
+
+        <p className="m-0 mt-6 text-center text-[15px] text-label-2">
+          처음이세요?{' '}
+          <Link href="/pos?view=signup" className="text-tint no-underline">계정 만들기</Link>
+        </p>
       </div>
-
-      <div className="flex flex-col gap-4 w-full max-w-xs">
-        <Link
-          href="/pos"
-          className="block bg-primary-700 text-white text-center px-6 py-6 rounded-xl no-underline shadow-[0_4px_20px_rgba(8,68,49,0.25)] hover:bg-primary-800 active:scale-[0.98] transition-all duration-200"
-        >
-          <div className="w-10 h-10 rounded-xl bg-canvas/15 flex items-center justify-center mx-auto mb-3">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="2" y="3" width="20" height="14" rx="2" />
-              <path d="M8 21h8M12 17v4" />
-            </svg>
-          </div>
-          <div className="text-lg font-black mb-0.5">직원 화면</div>
-          <div className="text-sm font-normal opacity-70">주방 및 주문 접수 캐셔</div>
-        </Link>
-
-        <Link
-          href="/display"
-          className="block bg-canvas text-ink text-center px-6 py-6 rounded-xl no-underline shadow-level-1 hover:shadow-[0_6px_24px_rgba(0,0,0,0.13)] active:scale-[0.98] transition-all duration-200"
-        >
-          <div className="w-10 h-10 rounded-xl bg-canvas-soft flex items-center justify-center mx-auto mb-3">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#555" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="2" y="3" width="20" height="13" rx="2" />
-              <path d="M8 21h8M12 16v5" />
-              <circle cx="12" cy="9.5" r="2.5" />
-            </svg>
-          </div>
-          <div className="text-lg font-black mb-0.5">고객 화면</div>
-          <div className="text-sm font-normal text-ink-faint">주문 확인 및 메뉴 선택</div>
-        </Link>
-      </div>
-
-      <p className="mt-8 text-sm text-ink-faint text-center">
-        처음이라면?{' '}
-        <Link href="/pos?view=signup" className="text-primary-700 font-semibold underline">
-          회원가입
-        </Link>
-      </p>
     </div>
   );
 }

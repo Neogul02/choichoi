@@ -13,6 +13,7 @@ import { formatPhoneInput, isValidKoreanPhone, normalizePhone } from '@/lib/phon
 import { notifyLoginEvent } from '@/app/actions/discord'
 import { withTimeout } from '@/lib/utils'
 import LoadingScreen from '@/components/LoadingScreen'
+import { Button, FieldRow, Group, Row, Switch, fieldInputCls } from '@/components/ios'
 import type { PopupEvent } from '@/types/database'
 import {
   CASHIER_NAME_KEY, POPUP_ID_KEY, POPUP_NAME_KEY, WORKER_ROLE_KEY, APP_ROLE_KEY,
@@ -145,9 +146,6 @@ export default function PasswordGate({ children, initial }: { children: React.Re
   if (pathname === '/display' || pathname === '/') return <>{children}</>
   if (!checked) return <LoadingScreen label="로그인 확인 중…" />
 
-  const inputClass =
-    'w-full border border-hairline rounded-lg px-3 py-2.5 text-[14px] focus:outline-none focus:border-primary-700 focus:ring-2 focus:ring-primary-700/15 mb-3 bg-canvas'
-
   // 로그인 성공(비밀번호 로그인 또는 회원가입 직후 자동 로그인) 후 공통 후처리.
   // 권한은 서버가 app_metadata.role에 기록한다(setUserRole·createWorkerAccount) — 여기서는 이름만 동기화한다.
   const finishAuth = async (user: AuthUser, email: string) => {
@@ -201,9 +199,9 @@ export default function PasswordGate({ children, initial }: { children: React.Re
 
   const onLogin = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selectedPopupId) { setError('근무지를 선택해주세요.'); return }
+    if (!selectedPopupId) { setError('근무지를 골라 주세요.'); return }
     if (!loginEmail.trim() || !loginPassword) {
-      setError('이메일(또는 이름)과 비밀번호를 입력해주세요.')
+      setError('아이디와 비밀번호를 입력해 주세요.')
       return
     }
     setError('')
@@ -224,7 +222,7 @@ export default function PasswordGate({ children, initial }: { children: React.Re
       )
 
       if (authError || !data.user) {
-        setError('이메일 또는 비밀번호가 올바르지 않습니다.')
+        setError('아이디 또는 비밀번호가 맞지 않아요.')
         return
       }
 
@@ -314,7 +312,7 @@ export default function PasswordGate({ children, initial }: { children: React.Re
 
   const onSignup = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selectedPopupId) { setError('근무지를 선택해주세요.'); return }
+    if (!selectedPopupId) { setError('근무지를 골라 주세요.'); return }
     if (!signupName.trim()) { setError('이름을 입력해주세요.'); return }
     if (!signupEmail.trim()) { setError('이메일을 입력해주세요.'); return }
     if (!signupPhone.trim()) { setError('전화번호를 입력해주세요. (초기 비밀번호로 사용됩니다)'); return }
@@ -397,198 +395,186 @@ export default function PasswordGate({ children, initial }: { children: React.Re
   }
 
 
+  const today = kstToday()
   const popupSelectField = (
-    <div className='relative mb-3'>
+    <label className='ios-row relative flex items-center gap-3 min-h-[44px] px-4 bg-white'>
+      <span className='w-[88px] shrink-0 text-[16px] text-label'>근무지</span>
       <select
-        className={`${inputClass} mb-0 appearance-none pr-8 cursor-pointer ${!selectedPopupId ? 'text-ink-faint' : 'text-ink'}`}
+        className={`min-w-0 flex-1 h-[44px] appearance-none border-0 bg-transparent text-[16px] outline-none cursor-pointer ${!selectedPopupId ? 'text-label-3' : 'text-label'}`}
         value={selectedPopupId}
         onChange={(e) => {
           const v = e.target.value
           setSelectedPopupId(v === 'kitchen' ? 'kitchen' : v ? Number(v) : '')
         }}
       >
-        <option value=''>근무지 선택</option>
+        <option value=''>선택하세요</option>
         <option value='kitchen'>주방</option>
         {popupEvents.map((p) => (
           <option key={p.id} value={p.id}>
-            {p.name} ({Number(p.start_date.slice(5, 7))}/{Number(p.start_date.slice(8))}~{Number(p.end_date.slice(5, 7))}/{Number(p.end_date.slice(8))}){p.start_date <= kstToday() ? ' · 오늘 운영' : ''}
+            {p.name} ({Number(p.start_date.slice(5, 7))}/{Number(p.start_date.slice(8))}~{Number(p.end_date.slice(5, 7))}/{Number(p.end_date.slice(8))}){p.start_date <= today ? ' · 오늘 운영' : ''}
           </option>
         ))}
       </select>
-      <span className='pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-faint'>
-        <svg width='12' height='12' viewBox='0 0 12 12' fill='none'>
-          <path d='M2 4l4 4 4-4' stroke='currentColor' strokeWidth='1.5' strokeLinecap='round' strokeLinejoin='round' />
-        </svg>
-      </span>
-    </div>
+      <svg width='12' height='8' viewBox='0 0 12 8' fill='none' aria-hidden className='pointer-events-none shrink-0 text-label-3'>
+        <path d='M1.5 1.5 6 6l4.5-4.5' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' />
+      </svg>
+    </label>
   )
+
+  // 다음 칸으로 넘기는 엔터 — 키보드의 '다음'으로 폼을 끝까지 채운다
+  const nextOnEnter = (name: string) => (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    const el = e.currentTarget.form?.elements.namedItem(name)
+    if (el instanceof HTMLElement) el.focus()
+  }
+  const switchView = (v: View) => { setError(''); if (v === 'signup') setInfo(''); setView(v) }
+  const errorText = error && <p role='alert' className='m-0 px-4 text-[14px] text-danger'>{error}</p>
 
   if (!isAuthed) {
     return (
-      <div className='min-h-screen bg-canvas-soft flex items-center justify-center p-4'>
-        <div className='w-full max-w-[360px]'>
-          <div className='text-center mb-5'>
-            <h1 className='text-2xl font-black text-ink m-0 mb-1'>ChoiChoi 직원</h1>
-            <p className='m-0 text-ink-muted text-sm'>
-              {view === 'login'
-                ? '직원 계정으로 로그인해주세요.'
-                : view === 'admin-code'
-                  ? '관리자 확인이 한 단계 남았습니다.'
-                  : '처음 오셨다면 직원 계정을 만들어주세요.'}
+      <div className='min-h-[100dvh] bg-grouped select-text'>
+        <div className='mx-auto w-full max-w-[420px] px-4 pt-[max(48px,env(safe-area-inset-top))] pb-[max(32px,env(safe-area-inset-bottom))]'>
+          <div className='flex flex-col items-center text-center'>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src='/choichoi-logo.png' alt='' width={64} height={64} className='rounded-[14px]' />
+            <h1 className='m-0 mt-4 text-[28px] font-bold leading-tight tracking-[-0.02em] text-label'>
+              {view === 'signup' ? '직원 계정 만들기' : view === 'admin-code' ? '관리자 확인' : '로그인'}
+            </h1>
+            <p className='m-0 mt-1 text-[15px] text-label-2'>
+              {view === 'signup' ? '초대 코드를 받은 직원만 가입할 수 있어요.' : view === 'admin-code' ? '관리자 코드를 입력하면 로그인이 끝나요.' : '히요리산도 직원 화면'}
             </p>
           </div>
 
+          {/* 화면 전환은 짧은 페이드 하나 — key로 다시 그려 이전 폼이 남지 않게 */}
+          <div key={view} className='mt-8 flex flex-col gap-6 motion-safe:animate-[fadeIn_160ms_ease-out]'>
+
           {view === 'admin-code' && (
-            <form className='bg-canvas rounded-xl p-5 shadow-level-1 border border-hairline' onSubmit={onAdminCodeSubmit}>
-              <div className='text-[12px] text-ink-muted bg-canvas-soft rounded-lg px-3 py-2 mb-3'>
-                🔐 관리자 계정입니다. 관리자 코드를 입력해야 로그인이 완료됩니다.
+            <form className='flex flex-col gap-6' onSubmit={onAdminCodeSubmit}>
+              <Group footer='관리자 계정은 비밀번호와 관리자 코드가 모두 맞아야 들어올 수 있어요.'>
+                <FieldRow label='관리자 코드'>
+                  <input type='password' inputMode='numeric' autoFocus autoComplete='one-time-code'
+                    className={fieldInputCls} value={adminCode} onChange={(e) => setAdminCode(e.target.value)} placeholder='코드 입력' />
+                </FieldRow>
+              </Group>
+              {errorText}
+              <div className='flex flex-col gap-3'>
+                <Button type='submit' disabled={isSubmitting}>{isSubmitting ? '확인하는 중…' : '확인'}</Button>
+                <Button variant='plain' onClick={onAdminCodeCancel} disabled={isSubmitting} className='self-center'>다른 계정으로 로그인</Button>
               </div>
-              <input
-                type='password'
-                inputMode='numeric'
-                autoFocus
-                autoComplete='one-time-code'
-                className={inputClass}
-                value={adminCode}
-                onChange={(e) => setAdminCode(e.target.value)}
-                placeholder='관리자 코드'
-              />
-              {error && <div className='text-rose-600 text-[13px] mt-2'>{error}</div>}
-              <button type='submit' disabled={isSubmitting}
-                className='w-full mt-3 py-3 rounded-xl border-none bg-primary-700 text-white text-[15px] font-bold cursor-pointer hover:bg-primary-800 transition disabled:opacity-60'>
-                {isSubmitting ? '확인 중…' : '확인'}
-              </button>
-              <button type='button' onClick={onAdminCodeCancel} disabled={isSubmitting}
-                className='w-full mt-2 py-2.5 rounded-xl border border-hairline bg-transparent text-ink-muted text-[13px] cursor-pointer hover:bg-canvas-soft transition disabled:opacity-60'>
-                취소하고 다시 로그인
-              </button>
             </form>
           )}
 
           {view === 'login' && (
-            <form className='bg-canvas rounded-xl p-5 shadow-level-1 border border-hairline' onSubmit={onLogin}>
-              {info && <div className='text-emerald-600 text-[13px] mb-3 bg-emerald-50 rounded-lg px-3 py-2'>{info}</div>}
-              <div className='text-[12px] text-ink-muted bg-canvas-soft rounded-lg px-3 py-2 mb-3'>
-                💡 기본 비밀번호는 가입 시 등록한 전화번호입니다.
+            <form className='flex flex-col gap-6' onSubmit={onLogin}>
+              {info && <p role='status' className='m-0 rounded-[12px] bg-tint-soft px-4 py-3 text-[14px] leading-snug text-tint'>{info}</p>}
+              <Group footer='처음 비밀번호는 가입할 때 쓴 전화번호예요.'>
+                {popupSelectField}
+                <FieldRow label='아이디'>
+                  <input type='text' className={fieldInputCls} value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)} onKeyDown={nextOnEnter('loginPassword')}
+                    placeholder='이메일 또는 이름' autoComplete='username' autoCapitalize='off' enterKeyHint='next' />
+                </FieldRow>
+                <FieldRow label='비밀번호'>
+                  <input ref={loginPasswordRef} name='loginPassword' type='password' className={fieldInputCls} value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)} placeholder='비밀번호' autoComplete='current-password' enterKeyHint='go' />
+                </FieldRow>
+              </Group>
+              {errorText}
+              <div className='flex flex-col items-center gap-4'>
+                <Button type='submit' disabled={isSubmitting} className='w-full'>{isSubmitting ? '로그인하는 중…' : '로그인'}</Button>
+                <p className='m-0 text-[15px] text-label-2'>
+                  처음이세요?{' '}
+                  <button type='button' onClick={() => switchView('signup')} className='border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer'>계정 만들기</button>
+                </p>
               </div>
-              {popupSelectField}
-              <input type='text' className={inputClass} value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); loginPasswordRef.current?.focus() } }}
-                placeholder='이메일 또는 이름' autoComplete='email' autoFocus />
-              <input ref={loginPasswordRef} type='password' className={inputClass} value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)} placeholder='비밀번호' autoComplete='current-password' />
-              {error && <div className='text-red-700 text-[13px] mb-3'>{error}</div>}
-              <button type='submit' disabled={isSubmitting}
-                className='w-full border-none rounded-lg px-3 py-2.5 text-[14px] font-bold bg-primary-700 text-white cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed mb-3'>
-                {isSubmitting ? '로그인 중…' : '로그인'}
-              </button>
-              <p className='m-0 text-center text-[13px] text-ink-muted'>
-                처음이라면?{' '}
-                <button type='button' onClick={() => { setError(''); setInfo(''); setView('signup') }}
-                  className='text-primary-700 font-semibold underline bg-transparent border-none cursor-pointer p-0'>
-                  회원가입
-                </button>
-              </p>
             </form>
           )}
 
           {view === 'signup' && (
-            <form className='bg-canvas rounded-xl p-5 shadow-level-1 border border-hairline' onSubmit={onSignup}>
-              <div className='text-[12px] text-ink-muted bg-canvas-soft rounded-lg px-3 py-2 mb-3'>
-                💡 초기 비밀번호는 전화번호로 설정됩니다.
-              </div>
-              {popupSelectField}
-              <input type='text' className={inputClass} value={signupName}
-                onChange={(e) => setSignupName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); signupEmailRef.current?.focus() } }}
-                placeholder='이름 *' autoFocus autoComplete='name' />
-              <input ref={signupEmailRef} type='email' className={inputClass} value={signupEmail}
-                onChange={(e) => setSignupEmail(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); signupPhoneRef.current?.focus() } }}
-                placeholder='이메일 *' autoComplete='email' />
-              <input ref={signupPhoneRef} type='tel' className={inputClass} value={signupPhone}
-                onChange={(e) => setSignupPhone(formatPhoneInput(e.target.value))}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); signupBankNameRef.current?.focus() } }}
-                placeholder='전화번호 * (초기 비밀번호)' autoComplete='tel' maxLength={13} />
-              <input ref={signupBankNameRef} type='text' className={inputClass} value={signupBankName}
-                onChange={(e) => setSignupBankName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); signupBankAccountRef.current?.focus() } }}
-                placeholder='은행명 (선택)' />
-              <input ref={signupBankAccountRef} type='text' inputMode='numeric' className={inputClass} value={signupBankAccount}
-                onChange={(e) => setSignupBankAccount(formatBankAccountInput(e.target.value))}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); signupResidentFrontRef.current?.focus() } }}
-                maxLength={BANK_ACCOUNT_MAX_DIGITS}
-                placeholder="계좌번호 (선택, '-' 없이 숫자만)" />
+            <form className='flex flex-col gap-6' onSubmit={onSignup}>
+              <Group header='근무'>
+                {popupSelectField}
+                <FieldRow label='초대 코드'>
+                  <input ref={signupInviteCodeRef} type='text' className={fieldInputCls} value={signupInviteCode}
+                    onChange={(e) => setSignupInviteCode(e.target.value)} placeholder='관리자에게 받은 코드' autoComplete='off' autoCapitalize='off' />
+                </FieldRow>
+              </Group>
 
-              <div className='flex items-center gap-2 mb-3'>
-                <input ref={signupResidentFrontRef} type='text' inputMode='numeric' maxLength={6}
-                  className={`${inputClass} mb-0 text-center tracking-wider`} value={signupResidentFront}
-                  onChange={(e) => setSignupResidentFront(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); signupResidentBackRef.current?.focus() } }}
-                  placeholder='주민번호 앞자리 *' autoComplete='off' />
-                <span className='text-ink-faint'>-</span>
-                <input ref={signupResidentBackRef} type='password' inputMode='numeric' maxLength={7}
-                  className={`${inputClass} mb-0 text-center tracking-wider`} value={signupResidentBack}
-                  onChange={(e) => setSignupResidentBack(e.target.value.replace(/\D/g, '').slice(0, 7))}
-                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); signupInviteCodeRef.current?.focus() } }}
-                  placeholder='뒷자리 *' autoComplete='off' />
-              </div>
+              <Group header='기본 정보' footer='전화번호가 처음 비밀번호가 돼요. 로그인한 뒤 MY › 계정에서 바꿀 수 있어요.'>
+                <FieldRow label='이름'>
+                  <input type='text' className={fieldInputCls} value={signupName} onChange={(e) => setSignupName(e.target.value)}
+                    onKeyDown={nextOnEnter('signupEmail')} placeholder='홍길동' autoComplete='name' enterKeyHint='next' />
+                </FieldRow>
+                <FieldRow label='이메일'>
+                  <input ref={signupEmailRef} name='signupEmail' type='email' className={fieldInputCls} value={signupEmail} onChange={(e) => setSignupEmail(e.target.value)}
+                    onKeyDown={nextOnEnter('signupPhone')} placeholder='name@example.com' autoComplete='email' autoCapitalize='off' enterKeyHint='next' />
+                </FieldRow>
+                <FieldRow label='전화번호'>
+                  <input ref={signupPhoneRef} name='signupPhone' type='tel' className={fieldInputCls} value={signupPhone} onChange={(e) => setSignupPhone(formatPhoneInput(e.target.value))}
+                    onKeyDown={nextOnEnter('signupResidentFront')} placeholder='010-0000-0000' autoComplete='tel' maxLength={13} enterKeyHint='next' />
+                </FieldRow>
+              </Group>
 
-              <input ref={signupInviteCodeRef} type='text' className={inputClass} value={signupInviteCode}
-                onChange={(e) => setSignupInviteCode(e.target.value)} placeholder='초대 코드 *' autoComplete='off' />
+              <Group header='주민등록번호' footer='고용·산재보험 신고에만 쓰고 암호화해서 보관해요. 관리자만 볼 수 있어요.'>
+                <FieldRow label='앞자리'>
+                  <input ref={signupResidentFrontRef} name='signupResidentFront' type='text' inputMode='numeric' maxLength={6} className={`${fieldInputCls} tabular-nums`} value={signupResidentFront}
+                    onChange={(e) => {
+                      const v = e.target.value.replace(/\D/g, '').slice(0, 6)
+                      setSignupResidentFront(v)
+                      if (v.length === 6) signupResidentBackRef.current?.focus()
+                    }}
+                    placeholder='6자리' autoComplete='off' />
+                </FieldRow>
+                <FieldRow label='뒷자리'>
+                  <input ref={signupResidentBackRef} type='password' inputMode='numeric' maxLength={7} className={`${fieldInputCls} tabular-nums`} value={signupResidentBack}
+                    onChange={(e) => setSignupResidentBack(e.target.value.replace(/\D/g, '').slice(0, 7))}
+                    onKeyDown={nextOnEnter('signupBankName')} placeholder='7자리' autoComplete='off' />
+                </FieldRow>
+              </Group>
 
-              {/* 개인정보 수집·이용 동의 */}
-              <div className='mb-3 border border-hairline rounded-lg p-3 bg-canvas-soft'>
-                <div className='flex items-start gap-2'>
-                  <input
-                    id='signup-consent'
-                    type='checkbox'
-                    checked={signupConsent}
-                    onChange={(e) => setSignupConsent(e.target.checked)}
-                    className='mt-0.5 cursor-pointer accent-primary-700'
-                  />
-                  <label htmlFor='signup-consent' className='text-[13px] text-ink cursor-pointer select-none'>
-                    <span className='font-semibold'>[필수]</span> 개인정보 수집·이용에 동의합니다.{' '}
-                    <button type='button' onClick={() => setShowPrivacyDetail(v => !v)}
-                      className='text-primary-700 underline bg-transparent border-none cursor-pointer text-[12px] p-0'>
-                      {showPrivacyDetail ? '접기' : '내용 보기'}
-                    </button>
-                  </label>
-                </div>
-                {showPrivacyDetail && (
-                  <div className='mt-2 text-[11px] text-ink-muted leading-relaxed border-t border-hairline pt-2 space-y-1'>
-                    <p className='m-0'><span className='font-semibold'>수집 항목:</span> 이름, 이메일, 전화번호, 계좌정보, 보건증 사본, 주민등록번호</p>
-                    <p className='m-0'><span className='font-semibold'>수집 목적:</span> 근무 일정 관리, 급여 지급, 위생 관리(보건증 확인), 고용보험·산재보험 신고(주민등록번호)</p>
-                    <p className='m-0'><span className='font-semibold'>주민등록번호 처리:</span> 4대보험 신고 목적으로만 사용하며 암호화하여 저장합니다. 관리자만 열람할 수 있고 열람 기록이 남습니다.</p>
-                    <p className='m-0'><span className='font-semibold'>보유 기간:</span> 고용 관계 종료 후 1년</p>
-                    <p className='m-0'><span className='font-semibold'>제3자 제공:</span> 없음</p>
-                    <p className='m-0 text-[10px] text-ink-faint'>동의를 거부할 수 있으나, 거부 시 서비스 이용이 제한됩니다.</p>
-                  </div>
-                )}
-              </div>
-
-              <div className='mb-3'>
-                <button type='button' onClick={() => fileInputRef.current?.click()}
-                  className='w-full border border-dashed border-hairline rounded-lg px-3 py-2.5 text-[13px] text-ink-muted hover:border-primary-700 hover:text-primary-700 transition-colors bg-transparent cursor-pointer'>
-                  {signupHealthCert ? `보건증: ${signupHealthCert.name}` : '보건증 사본 업로드 (선택)'}
-                </button>
+              <Group header='급여 받을 계좌 (선택)' footer='지금 비워 두고 나중에 MY › 내 정보에서 넣어도 돼요.'>
+                <FieldRow label='은행'>
+                  <input ref={signupBankNameRef} name='signupBankName' type='text' className={fieldInputCls} value={signupBankName} onChange={(e) => setSignupBankName(e.target.value)}
+                    onKeyDown={nextOnEnter('signupBankAccount')} placeholder='예: 카카오뱅크' enterKeyHint='next' />
+                </FieldRow>
+                <FieldRow label='계좌번호'>
+                  <input ref={signupBankAccountRef} name='signupBankAccount' type='text' inputMode='numeric' className={fieldInputCls} value={signupBankAccount}
+                    onChange={(e) => setSignupBankAccount(formatBankAccountInput(e.target.value))} maxLength={BANK_ACCOUNT_MAX_DIGITS} placeholder='숫자만' />
+                </FieldRow>
+                <Row onClick={() => fileInputRef.current?.click()} label='보건증' value={signupHealthCert ? <span className='block max-w-[160px] truncate'>{signupHealthCert.name}</span> : '올리기'} chevron />
                 <input ref={fileInputRef} type='file' accept='image/*,application/pdf' className='hidden'
                   onChange={(e) => setSignupHealthCert(e.target.files?.[0] ?? null)} />
-              </div>
+              </Group>
 
-              {error && <div className='text-red-700 text-[13px] mb-3'>{error}</div>}
-              <button type='submit' disabled={isSubmitting}
-                className='w-full border-none rounded-lg px-3 py-2.5 text-[14px] font-bold bg-primary-700 text-white cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed mb-3'>
-                {isSubmitting ? '가입 중…' : '회원가입'}
-              </button>
-              <button type='button' onClick={() => { setError(''); setView('login') }}
-                className='w-full text-center text-[13px] text-ink-muted hover:text-primary-700 transition-colors bg-transparent border-none cursor-pointer'>
-                이미 계정이 있으신가요? 로그인
-              </button>
+              <Group
+                footer={showPrivacyDetail ? (
+                  <span className='block space-y-1'>
+                    <span className='block'>수집 항목: 이름, 이메일, 전화번호, 계좌정보, 보건증 사본, 주민등록번호</span>
+                    <span className='block'>수집 목적: 근무 일정 관리, 급여 지급, 위생 관리(보건증 확인), 고용보험·산재보험 신고(주민등록번호)</span>
+                    <span className='block'>주민등록번호는 4대보험 신고 목적으로만 쓰고 암호화해서 저장해요. 관리자만 열람할 수 있고 열람 기록이 남아요.</span>
+                    <span className='block'>보유 기간: 고용 관계 종료 후 1년 · 제3자 제공: 없음</span>
+                    <span className='block'>동의하지 않을 수 있지만, 그러면 직원 화면을 쓸 수 없어요.</span>
+                  </span>
+                ) : (
+                  <button type='button' onClick={() => setShowPrivacyDetail(true)} className='border-0 bg-transparent p-0 text-[13px] text-tint cursor-pointer'>수집 항목과 목적 보기</button>
+                )}
+              >
+                <Row label='개인정보 수집·이용 동의 (필수)' value={<Switch checked={signupConsent} onChange={setSignupConsent} label='개인정보 수집·이용 동의' />} />
+              </Group>
+
+              {errorText}
+              <div className='flex flex-col items-center gap-4'>
+                <Button type='submit' disabled={isSubmitting} className='w-full'>{isSubmitting ? '계정 만드는 중…' : '계정 만들기'}</Button>
+                <p className='m-0 text-[15px] text-label-2'>
+                  이미 계정이 있나요?{' '}
+                  <button type='button' onClick={() => switchView('login')} className='border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer'>로그인</button>
+                </p>
+              </div>
             </form>
           )}
 
+          </div>
         </div>
       </div>
     )

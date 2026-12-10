@@ -11,6 +11,7 @@ import { formatBreakMinutes } from '@/lib/utils'
 import { DAY_NAMES } from '@/lib/staffing'
 import { showMsg } from '@/lib/toast'
 import NavBar from '@/components/NavBar'
+import { Group, LargeTitle, Row, StaffPage, Switch } from '@/components/ios'
 
 function pad(n: number) { return String(n).padStart(2, '0') }
 function todayStr() {
@@ -129,7 +130,7 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
   const totalHours = minutesToHours(details.reduce((s, d) => s + d.paidMinutes, 0))
 
   if (!loaded || !cursor) {
-    return <Shell><p className="text-ink-faint text-sm text-center py-10">불러오는 중…</p></Shell>
+    return <Shell><p className="m-0 py-16 text-center text-[15px] text-label-2">불러오는 중…</p></Shell>
   }
 
   if (!viewingId) {
@@ -137,101 +138,84 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
     if (canPickStaff) {
       return (
         <Shell>
-          <div className="space-y-4">
-            <StaffPicker staffPicker={staffPicker!} ownStaffId={ownStaffId} viewingId={viewingId} onPick={handlePickStaff} />
-            <p className="m-0 text-[14px] text-ink-muted">조회할 직원을 선택하세요.</p>
-          </div>
+          <LargeTitle title="내 근무" />
+          <StaffPicker staffPicker={staffPicker!} ownStaffId={ownStaffId} viewingId={viewingId} onPick={handlePickStaff} />
         </Shell>
       )
     }
     return (
       <Shell>
-        <div className="text-center py-10">
-          <p className="text-[16px] font-bold text-ink mb-2">아직 등록된 근무 정보가 없습니다</p>
-          <p className="text-[14px] text-ink-muted">관리자에게 문의해 주세요.</p>
+        <LargeTitle title="내 근무" />
+        <div className="py-12 text-center">
+          <p className="m-0 text-[17px] font-semibold text-label">아직 등록된 근무가 없어요</p>
+          <p className="m-0 mt-1 text-[15px] text-label-2">관리자가 근무를 배정하면 여기에 보여요.</p>
         </div>
       </Shell>
     )
   }
 
+  const isOwn = viewingId === ownStaffId
+
   return (
     <Shell>
-    <div className="space-y-4 lg:space-y-5">
-
-      <h2 className="m-0 text-title text-ink">{staffName}님의 근무 일정</h2>
+      <LargeTitle title={isOwn ? '내 근무' : `${staffName}님의 근무`} subtitle={isOwn && staffName ? staffName : undefined} />
 
       {canPickStaff && (
         <StaffPicker staffPicker={staffPicker!} ownStaffId={ownStaffId} viewingId={viewingId} onPick={handlePickStaff} />
       )}
 
-      {/* 데스크톱에서는 예상 급여·근무 상세를 좌측 컬럼, 월 달력을 우측 컬럼에 나란히 배치 */}
-      <div className="space-y-4 lg:space-y-5 lg:grid lg:grid-cols-[360px_1fr] lg:gap-5 lg:items-start">
-
-      <div className="space-y-4 lg:space-y-5">
-        {/* key — 직원·달을 바꾸면 3.3% 체크를 그 사람의 기본 공제로 다시 맞춘다 */}
-        <PayEstimateCard key={`${viewingId}-${cursor.y}-${cursor.m}`} month={cursor.m} details={details} payInfo={payInfo} isLoading={isLoading} />
-        {!isLoading && details.length > 0 && <WorkDetailTable details={details} />}
-      </div>
-
-      {/* 월 달력 */}
-      <section className="bg-canvas rounded-2xl border border-hairline shadow-level-1 p-4 lg:p-5">
-        <div className="flex items-center justify-between mb-1">
-          <h2 className="m-0 text-title text-ink">{cursor.y}년 {cursor.m + 1}월</h2>
-          <div className="flex items-center gap-1.5">
-            <button onClick={prevMonth} aria-label="이전 달" className="w-9 h-9 rounded-xl bg-canvas-soft border border-hairline cursor-pointer font-bold text-ink-muted hover:bg-canvas-strong transition text-base flex items-center justify-center">‹</button>
-            <button onClick={goToday} className="px-3 h-9 rounded-xl bg-canvas-soft border border-hairline text-caption font-semibold text-ink-muted cursor-pointer hover:bg-canvas-strong transition">이번달</button>
-            <button onClick={nextMonth} aria-label="다음 달" className="w-9 h-9 rounded-xl bg-canvas-soft border border-hairline cursor-pointer font-bold text-ink-muted hover:bg-canvas-strong transition text-base flex items-center justify-center">›</button>
-          </div>
+      {/* 데스크톱: 왼쪽 급여·기록, 오른쪽 달력 */}
+      <div className="flex flex-col gap-7 lg:grid lg:grid-cols-[380px_1fr] lg:gap-8 lg:items-start">
+        <div className="flex flex-col gap-7">
+          {/* key — 직원·달을 바꾸면 3.3% 스위치를 그 사람의 기본 공제로 다시 맞춘다 */}
+          <PayEstimate key={`${viewingId}-${cursor.y}-${cursor.m}`} month={cursor.m} details={details} payInfo={payInfo} isLoading={isLoading} />
+          {!isLoading && details.length > 0 && <WorkDetailList details={details} />}
         </div>
-        <p className="m-0 mb-3 text-caption text-ink-muted">
-          {isLoading ? '불러오는 중…' : totalDays === 0 ? '이달 배정된 근무가 없습니다' : (
-            <>근무 <span className="font-bold text-primary-700">{totalDays}일</span> · 총 <span className="font-bold text-primary-700">{totalHours}시간</span></>
-          )}
-        </p>
 
-        {!isLoading && (
-          <>
-            <WorkerCalendar
-              year={cursor.y}
-              month={cursor.m}
-              details={details}
-              today={today}
-              selectedDate={selectedDate}
-              onSelectDate={d => setSelectedDate(prev => prev === d ? null : d)}
-            />
-            {selectedDate && (
-              <DayDetail
-                dateStr={selectedDate}
-                entries={details.filter(d => d.date === selectedDate)}
-              />
-            )}
-          </>
-        )}
-        {isLoading && (
-          <div className="grid grid-cols-7 gap-1 animate-pulse">
-            {Array.from({ length: 35 }).map((_, i) => (
-              <div key={i} className="aspect-square rounded-lg bg-gray-100" />
-            ))}
+        <Group
+          header={isLoading ? '불러오는 중…' : totalDays === 0 ? '이 달 배정된 근무가 없어요' : `근무 ${totalDays}일 · 유급 ${totalHours}시간`}
+        >
+          <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-1">
+            <h2 className="m-0 text-[20px] font-bold tracking-[-0.01em] text-label">{cursor.y}년 {cursor.m + 1}월</h2>
+            <div className="flex items-center gap-1">
+              <button onClick={goToday} className="h-9 px-2 border-0 bg-transparent text-[16px] text-tint cursor-pointer active:opacity-60">오늘</button>
+              <button onClick={prevMonth} aria-label="이전 달" className="w-9 h-9 border-0 bg-transparent text-tint cursor-pointer active:opacity-60 flex items-center justify-center">
+                <svg width="10" height="17" viewBox="0 0 10 17" fill="none" aria-hidden><path d="M8.5 1.5 1.5 8.5l7 7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </button>
+              <button onClick={nextMonth} aria-label="다음 달" className="w-9 h-9 border-0 bg-transparent text-tint cursor-pointer active:opacity-60 flex items-center justify-center">
+                <svg width="10" height="17" viewBox="0 0 10 17" fill="none" aria-hidden><path d="M1.5 1.5 8.5 8.5l-7 7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </button>
+            </div>
           </div>
-        )}
-      </section>
-
+          {isLoading ? (
+            <div className="grid grid-cols-7 gap-y-2 px-2 pb-4 pt-6 animate-pulse">
+              {Array.from({ length: 35 }).map((_, i) => <div key={i} className="mx-auto h-9 w-9 rounded-full bg-grouped" />)}
+            </div>
+          ) : (
+            <>
+              <WorkerCalendar
+                year={cursor.y}
+                month={cursor.m}
+                details={details}
+                today={today}
+                selectedDate={selectedDate}
+                onSelectDate={d => setSelectedDate(prev => prev === d ? null : d)}
+              />
+              {selectedDate && <DayDetail dateStr={selectedDate} entries={details.filter(d => d.date === selectedDate)} />}
+            </>
+          )}
+        </Group>
       </div>
-
-    </div>
     </Shell>
   )
 }
 
-// 로딩·빈 상태·본문이 모두 같은 틀 안에서 그려지도록 셸을 하나로 둔다 —
-// MY 페이지 탭이었을 때는 MY 페이지가 NavBar와 main을 줬다.
+// 로딩·빈 상태·본문이 모두 같은 틀 안에서 그려지도록 셸을 하나로 둔다
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <>
       <NavBar />
-      <main className="min-h-screen p-4 pb-10">
-        <div className="max-w-[560px] lg:max-w-[900px] mx-auto">{children}</div>
-      </main>
+      <StaffPage>{children}</StaffPage>
     </>
   )
 }
@@ -249,31 +233,33 @@ function StaffPicker({ staffPicker, ownStaffId, viewingId, onPick }: {
   const cashier = staffPicker.filter(s => s.staff_role === 'cashier' && s.id !== ownStaffId)
 
   return (
-    <section className="bg-canvas rounded-2xl border border-hairline shadow-level-1 p-4">
-      <label className="block mb-2 text-[13px] font-bold text-ink-muted">직원 선택 (관리자 전용)</label>
-      <select
-        value={viewingId ?? ''}
-        onChange={e => {
-          const id = Number(e.target.value)
-          const picked = staffPicker.find(s => s.id === id)
-          onPick(id, picked?.name ?? (id === ownStaffId ? (ownName ?? '나') : ''))
-        }}
-        className="w-full border border-hairline rounded-xl px-3 py-2.5 text-[14px] font-semibold bg-canvas-soft text-ink outline-none focus:border-primary-700"
-      >
-        {viewingId == null && <option value="" disabled>직원을 선택하세요</option>}
-        {ownStaffId != null && <option value={ownStaffId}>내 근무{ownName ? ` (${ownName})` : ''}</option>}
-        {kitchen.length > 0 && (
-          <optgroup label="주방">
-            {kitchen.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </optgroup>
-        )}
-        {cashier.length > 0 && (
-          <optgroup label="캐셔">
-            {cashier.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </optgroup>
-        )}
-      </select>
-    </section>
+    <Group header="직원 선택 (관리자)">
+      <label className="ios-row relative flex items-center gap-3 min-h-[44px] px-4 bg-white">
+        <span className="sr-only">조회할 직원</span>
+        <select
+          value={viewingId ?? ''}
+          onChange={e => {
+            const id = Number(e.target.value)
+            const picked = staffPicker.find(s => s.id === id)
+            onPick(id, picked?.name ?? (id === ownStaffId ? (ownName ?? '나') : ''))
+          }}
+          className="w-full h-[44px] border-0 bg-transparent text-[16px] text-label outline-none cursor-pointer"
+        >
+          {viewingId == null && <option value="" disabled>직원을 선택하세요</option>}
+          {ownStaffId != null && <option value={ownStaffId}>내 근무{ownName ? ` (${ownName})` : ''}</option>}
+          {kitchen.length > 0 && (
+            <optgroup label="주방">
+              {kitchen.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </optgroup>
+          )}
+          {cashier.length > 0 && (
+            <optgroup label="캐셔">
+              {cashier.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </optgroup>
+          )}
+        </select>
+      </label>
+    </Group>
   )
 }
 
@@ -282,7 +268,7 @@ function StaffPicker({ staffPicker, ownStaffId, viewingId, onPick }: {
 // 출근부로 퇴근을 찍으면 그날 배정이 실측 시간으로 바뀌므로, 이 금액은 찍힌 근무를 따라간다.
 // 근무자도 정산 내역을 그대로 볼 수 있게 공개한다(2026-10-31) — 3.3% 공제 체크로 공제 후 금액을 직접 확인한다.
 
-function PayEstimateCard({ month, details, payInfo, isLoading }: {
+function PayEstimate({ month, details, payInfo, isLoading }: {
   month: number
   details: StaffDayDetail[]
   payInfo: StaffPayEstimateInfo | null
@@ -314,155 +300,112 @@ function PayEstimateCard({ month, details, payInfo, isLoading }: {
   const paid = payInfo?.paid ?? false
 
   return (
-    <section className="rounded-2xl bg-primary-700 text-white p-5 shadow-level-1">
-      <div className="flex items-center justify-between gap-2">
-        <p className="m-0 text-[12px] font-bold opacity-70">{month + 1}월 {paid ? '급여' : '예상 급여'}</p>
-        {paid && <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-white/15">지급 완료</span>}
+    <section>
+      {/* 금액이 이 화면의 주인공 — 카드 없이 바탕 위에 크게 */}
+      <div className="px-1">
+        <div className="flex items-center gap-2">
+          <p className="m-0 text-[15px] text-label-2">{month + 1}월 {paid ? '급여' : '예상 급여'}</p>
+          {paid && <span className="text-[12px] font-semibold text-tint bg-tint-soft rounded-full px-2 py-[1px]">지급 완료</span>}
+        </div>
+        {isLoading ? (
+          <p className="m-0 mt-1 h-[48px] w-48 rounded-lg bg-white/70 animate-pulse" />
+        ) : estimate == null ? (
+          <>
+            <p className="m-0 mt-1 text-[22px] font-semibold text-label">시급이 아직 등록되지 않았어요</p>
+            <p className="m-0 mt-1 text-[15px] text-label-2">관리자에게 시급 등록을 요청해 주세요.</p>
+          </>
+        ) : (
+          <p className="m-0 mt-0.5 text-[44px] font-bold leading-[1.1] tracking-[-0.03em] text-label tabular-nums">
+            {estimate.finalPay.toLocaleString('ko-KR')}<span className="ml-1 text-[24px] font-semibold tracking-normal">원</span>
+          </p>
+        )}
       </div>
-      {isLoading ? (
-        <p className="m-0 mt-2 text-[15px] opacity-70">불러오는 중…</p>
-      ) : estimate == null ? (
-        <>
-          <p className="m-0 mt-2 text-title">시급이 등록되지 않았어요</p>
-          <p className="m-0 mt-1 text-caption opacity-70">관리자에게 문의해 주세요.</p>
-        </>
-      ) : (
-        <>
-          <p className="m-0 mt-1.5 text-[32px] font-extrabold leading-tight tracking-tight">{won(estimate.finalPay)}</p>
-          <div className="mt-4 pt-3 border-t border-white/15 space-y-1.5 text-[13px]">
-            <Line label="실근무 − 휴게" value={`${minutesToHours(rawSum)}h − ${minutesToHours(breakSum)}h = ${totalHours}h`} />
-            <Line label={`기본급 (${rateFormula})`} value={won(basePay!)} />
+
+      {!isLoading && estimate != null && (
+        <div className="mt-4">
+          <Group
+            footer={paid ? '관리자가 정산을 마친 금액이에요.' : '출퇴근 기록으로 계산한 예상 금액이에요. 확정 금액은 관리자 정산 후 정해져요.'}
+          >
+            <Row label="유급 시간" sub={`실근무 ${minutesToHours(rawSum)}h − 휴게 ${minutesToHours(breakSum)}h`} value={`${totalHours}h`} />
+            <Row label="기본급" sub={rateFormula} value={won(basePay!)} />
             {estimate.lines.map((l, i) => (
-              <Line
+              <Row
                 key={i}
-                label={l.estimated ? `${l.label} (예상)` : l.label}
-                value={`${l.amount >= 0 ? '+' : '−'}${won(Math.abs(l.amount))}`}
+                label={l.label}
+                sub={l.estimated ? '정산 전 예상' : undefined}
+                value={<span className={l.amount < 0 ? 'text-label' : 'text-tint'}>{`${l.amount >= 0 ? '+' : '−'}${won(Math.abs(l.amount))}`}</span>}
               />
             ))}
-            {estimate.lines.length > 0 && (
-              <div className="pt-1.5 border-t border-white/15">
-                <Line label={paid ? '지급액' : '예상 지급액'} value={won(estimate.finalPay)} />
-              </div>
-            )}
-          </div>
-          <label className={`mt-3 flex items-center gap-2 text-[13px] font-semibold ${withholdingSaved ? 'opacity-70' : 'cursor-pointer'}`}>
-            <input
-              type="checkbox"
-              checked={checked}
-              disabled={withholdingSaved}
-              onChange={e => { setTouched(true); setWithholdingOn(e.target.checked) }}
-              className="w-4 h-4 accent-white cursor-pointer disabled:cursor-default"
+            <Row
+              label="3.3% 공제"
+              sub={withholdingSaved ? '정산에 반영됨' : '켜면 공제 후 금액을 볼 수 있어요'}
+              value={<Switch checked={checked} disabled={withholdingSaved} onChange={v => { setTouched(true); setWithholdingOn(v) }} label="3.3% 공제 적용" />}
             />
-            3.3% 공제 적용
-            {withholdingSaved && <span className="text-[11px] font-normal opacity-80">· 정산에 반영됨</span>}
-          </label>
+            {estimate.lines.length > 0 && (
+              <Row label={<span className="font-semibold">{paid ? '지급액' : '예상 지급액'}</span>} value={<span className="font-semibold text-label">{won(estimate.finalPay)}</span>} />
+            )}
+          </Group>
           {checked && insuranceEligible && (
-            <p className="m-0 mt-1.5 text-[11px] font-semibold text-amber-200">
-              4대보험 가입자는 보통 3.3%를 떼지 않아요. 실제 공제는 관리자 정산을 따라요.
-            </p>
+            <p className="m-0 mt-2 px-4 text-[13px] text-warn">4대보험 가입자는 보통 3.3%를 떼지 않아요. 실제 공제는 관리자 정산을 따라요.</p>
           )}
           {payInfo?.pension && payInfo.pension.status !== 'none' && (
-            <p className="m-0 mt-2 text-[12px] font-semibold">
+            <p className="m-0 mt-2 px-4 text-[13px] text-label-2">
               {payInfo.pension.status === 'eligible'
                 ? `이번 달 국민연금·건강보험 가입 대상이에요 (${payInfo.pension.reasons.join(', ')})`
                 : '다음 달까지 이어서 일하면 국민연금·건강보험 가입 대상이 돼요'}
             </p>
           )}
-          <p className="m-0 mt-2 text-[11px] leading-snug opacity-60">
-            {paid
-              ? '관리자가 정산을 마친 금액이에요.'
-              : '출퇴근 기록 기준 예상 금액이에요. 확정 금액은 관리자 정산 후 정해져요.'}
-          </p>
-        </>
+        </div>
       )}
     </section>
   )
 }
 
-function Line({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3">
-      <span className="opacity-75 min-w-0">{label}</span>
-      <span className="font-bold shrink-0 tabular-nums">{value}</span>
-    </div>
-  )
-}
+// ── 근무 기록 (급여정산 상세와 같은 숫자) ─────────────────────────────────────────
 
-// ── 근무 상세 (급여정산 상세와 같은 표) ───────────────────────────────────────────
-
-function WorkDetailTable({ details }: { details: StaffDayDetail[] }) {
+function WorkDetailList({ details }: { details: StaffDayDetail[] }) {
   const [open, setOpen] = useState(false)
-  const rawSum = details.reduce((s, d) => s + d.rawMinutes, 0)
-  const breakSum = details.reduce((s, d) => s + d.breakMinutes, 0)
   const totalHours = minutesToHours(details.reduce((s, d) => s + d.paidMinutes, 0))
   const hasCustom = details.some(d => d.isCustomTime || d.isCustomBreak)
+  const shown = open ? details : details.slice(-3)
 
   return (
-    <section className="bg-canvas rounded-2xl border border-hairline shadow-level-1 p-4">
-      <button
-        onClick={() => setOpen(v => !v)}
-        aria-expanded={open}
-        className="w-full flex items-center justify-between bg-transparent border-none p-0 cursor-pointer text-left"
-      >
-        <h2 className="m-0 text-title text-ink">
-          근무 상세
-          <span className="ml-1.5 text-caption font-semibold text-ink-faint">{details.length}건 · 유급 {totalHours}h</span>
-        </h2>
-        <span className="text-caption font-semibold text-ink-muted">{open ? '접기' : '펼치기'}</span>
-      </button>
-      {open && (
-        <>
-          <div className="mt-3 rounded-lg border border-hairline overflow-hidden">
-            <table className="w-full border-collapse text-[12px]">
-              <thead>
-                <tr className="bg-canvas-soft border-b border-hairline">
-                  <th className="text-left px-2.5 py-2 font-semibold text-ink-muted">날짜</th>
-                  <th className="text-center px-1.5 py-2 font-semibold text-ink-muted">시간</th>
-                  <th className="text-center px-1.5 py-2 font-semibold text-ink-muted">휴게</th>
-                  <th className="text-right px-2.5 py-2 font-semibold text-ink-muted">유급</th>
-                </tr>
-              </thead>
-              <tbody>
-                {details.map((d, i) => {
-                  const day = new Date(d.date + 'T00:00:00').getDay()
-                  return (
-                    <tr key={i} className="border-b border-hairline">
-                      <td className="px-2.5 py-2 whitespace-nowrap">
-                        <span className="font-semibold text-ink">{Number(d.date.slice(8))}일</span>
-                        <span className={`ml-1 ${dayColor(day)}`}>({DAY_NAMES[day]})</span>
-                        <p className="m-0 text-[11px] text-ink-faint truncate max-w-[90px]">{d.shiftName}</p>
-                      </td>
-                      <td className={`px-1.5 py-2 text-center whitespace-nowrap ${d.isCustomTime ? 'text-primary-700 font-semibold' : 'text-ink-muted'}`}>
-                        {formatTimeRange(d.startTime, d.endTime)}{d.isCustomTime && <span className="ml-0.5 align-super text-[9px]">*</span>}
-                      </td>
-                      <td className={`px-1.5 py-2 text-center whitespace-nowrap ${d.isCustomBreak ? 'text-primary-700 font-semibold' : 'text-ink-faint'}`}>
-                        {d.breakMinutes > 0 ? `−${minutesToHours(d.breakMinutes)}h` : '없음'}{d.isCustomBreak && <span className="ml-0.5 align-super text-[9px]">*</span>}
-                      </td>
-                      <td className="px-2.5 py-2 text-right font-semibold text-ink">{d.hours}h</td>
-                    </tr>
-                  )
-                })}
-                <tr className="bg-canvas-soft">
-                  <td className="px-2.5 py-2 text-[11px] font-semibold text-ink-muted">합계</td>
-                  <td className="px-1.5 py-2 text-center text-[11px] text-ink-muted">실근무 {minutesToHours(rawSum)}h</td>
-                  <td className="px-1.5 py-2 text-center text-[11px] text-ink-muted">−{minutesToHours(breakSum)}h</td>
-                  <td className="px-2.5 py-2 text-right font-bold text-ink">{totalHours}h</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          {hasCustom && (
-            <p className="m-0 mt-1.5 text-[11px] text-ink-faint">
-              <span className="text-primary-700 font-semibold">*</span> 파트 기본값과 다른 시간·휴게(출퇴근 기록 또는 관리자 조정)
-            </p>
-          )}
-        </>
+    <Group
+      header={`근무 기록 ${details.length}건`}
+      headerRight={details.length > 3 && (
+        <button onClick={() => setOpen(v => !v)} aria-expanded={open} className="border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer">
+          {open ? '접기' : '모두 보기'}
+        </button>
       )}
-    </section>
+      footer={hasCustom ? '파란 글자는 파트 기본값과 다른 시간·휴게예요 (출퇴근 기록 또는 관리자 조정).' : undefined}
+    >
+      {shown.map((d, i) => {
+        const day = new Date(d.date + 'T00:00:00').getDay()
+        return (
+          <Row
+            key={i}
+            label={<>{Number(d.date.slice(5, 7))}월 {Number(d.date.slice(8))}일 <span className={dayColor(day, 'text-label-2')}>{DAY_NAMES[day]}</span></>}
+            sub={
+              <>
+                <span className={d.isCustomTime ? 'text-[#0a60c9]' : undefined}>{formatTimeRange(d.startTime, d.endTime)}</span>
+                {' · '}
+                <span className={d.isCustomBreak ? 'text-[#0a60c9]' : undefined}>{d.breakMinutes > 0 ? `휴게 ${formatBreakMinutes(d.breakMinutes)}` : '휴게 없음'}</span>
+                {d.shiftName && <> · {d.shiftName}</>}
+              </>
+            }
+            value={`${d.hours}h`}
+          />
+        )
+      })}
+      {!open && details.length > 3 && (
+        <Row label={<span className="text-label-2">이전 {details.length - 3}건 숨김</span>} onClick={() => setOpen(true)} chevron />
+      )}
+      <Row label={<span className="font-semibold">합계</span>} value={<span className="font-semibold text-label">{totalHours}h</span>} />
+    </Group>
   )
 }
 
-// ── 근로자용 월 달력 ──────────────────────────────────────────────────────────
+// ── 근무자용 월 달력 — 캘린더 앱처럼 숫자 원 + 시작 시각 ─────────────────────────
 
 function WorkerCalendar({ year, month, details, today, selectedDate, onSelectDate }: {
   year: number
@@ -488,86 +431,67 @@ function WorkerCalendar({ year, month, details, today, selectedDate, onSelectDat
   while (cells.length % 7 !== 0) cells.push(null)
 
   return (
-    <div>
-      <div className="grid grid-cols-7 mb-1">
+    <div className="px-2 pb-3">
+      <div className="grid grid-cols-7 pt-2 pb-1">
         {DAY_NAMES.map((d, i) => (
-          <div key={d} className={`text-center text-[12px] font-bold py-1.5 ${dayColor(i)}`}>{d}</div>
+          <div key={d} className={`text-center text-[12px] font-medium ${dayColor(i, 'text-label-3')}`}>{d}</div>
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 gap-y-1">
         {cells.map((day, i) => {
-          if (day === null) return <div key={i} className="min-h-[64px]" />
+          if (day === null) return <div key={i} className="h-[58px]" />
           const dateStr = `${year}-${pad(month + 1)}-${pad(day)}`
           const dayShifts = byDate.get(dateStr) ?? []
           const isWork = dayShifts.length > 0
           const isToday = dateStr === today
           const isSelected = dateStr === selectedDate
           const dow = i % 7
+          // 선택: 꽉 찬 초록 원 / 근무일: 연한 초록 원 / 오늘: 초록 글자
+          const circle = isSelected
+            ? 'bg-tint text-white font-semibold'
+            : isWork
+              ? 'bg-tint-soft text-tint font-semibold'
+              : isToday ? 'text-tint font-semibold' : dayColor(dow, 'text-label')
           const inner = (
             <>
-              <span className={`text-[13px] lg:text-[14px] font-bold leading-none ${
-                isWork ? 'text-primary-700' : dayColor(dow, 'text-ink-muted')
-              }`}>{day}</span>
-              {isWork && (
-                <>
-                  <span className="text-[10px] lg:text-[11px] font-bold text-primary-700 bg-primary-100 rounded px-1 py-0.5 leading-tight truncate">
-                    {dayShifts[0].shiftName}
-                  </span>
-                  <span className="text-[11px] lg:text-[12px] font-semibold text-primary-600 mt-auto leading-tight">
-                    {hhmm(dayShifts[0].startTime)}
-                  </span>
-                  {dayShifts.length > 1 && (
-                    <span className="text-[10px] lg:text-[11px] text-primary-600 leading-tight">+{dayShifts.length - 1}</span>
-                  )}
-                </>
-              )}
+              <span className={`flex h-9 w-9 items-center justify-center rounded-full text-[17px] tabular-nums ${circle}`}>{day}</span>
+              <span className={`h-[14px] text-[11px] leading-[14px] tabular-nums ${isWork ? 'text-tint' : 'text-transparent'}`}>
+                {isWork ? hhmm(dayShifts[0].startTime) + (dayShifts.length > 1 ? '+' : '') : '·'}
+              </span>
             </>
           )
-          const baseCls = `rounded-xl p-1.5 lg:p-2 min-h-[64px] lg:min-h-[78px] flex flex-col gap-0.5 items-stretch text-left ${
-            isWork ? 'bg-primary-50 border border-primary-200' : 'bg-canvas-soft/50 border border-transparent'
-          } ${isToday ? 'ring-2 ring-primary-600 ring-offset-1' : ''} ${isSelected ? 'border-primary-700 bg-primary-100' : ''}`
+          const cls = 'flex h-[58px] flex-col items-center justify-start gap-0.5 border-0 bg-transparent p-0'
           return isWork ? (
-            <button key={i} onClick={() => onSelectDate(dateStr)} className={`${baseCls} cursor-pointer transition`}>
+            <button key={i} onClick={() => onSelectDate(dateStr)} aria-pressed={isSelected} aria-label={`${month + 1}월 ${day}일 근무`} className={`${cls} cursor-pointer focus-visible:outline-2 focus-visible:outline-tint rounded-lg`}>
               {inner}
             </button>
           ) : (
-            <div key={i} className={baseCls}>{inner}</div>
+            <div key={i} className={cls}>{inner}</div>
           )
         })}
       </div>
-      <p className="m-0 mt-2 text-caption text-ink-faint text-center">근무일을 누르면 상세 시간이 표시됩니다</p>
     </div>
   )
 }
 
-// ── 선택한 날짜 상세 ──────────────────────────────────────────────────────────
+// ── 선택한 날짜 상세 — 달력 아래 같은 목록에 이어 붙인다 ───────────────────────────
 
 function DayDetail({ dateStr, entries }: {
   dateStr: string
   entries: StaffDayDetail[]
 }) {
   const d = new Date(dateStr + 'T00:00:00')
-  const day = d.getDay()
   return (
-    <div className="mt-3 rounded-xl border border-primary-200 bg-primary-50 p-3.5">
-      <p className="m-0 mb-2 text-[14px] font-extrabold text-ink">
-        {d.getMonth() + 1}월 {d.getDate()}일 <span className={dayColor(day)}>({DAY_NAMES[day]})</span>
-      </p>
-      {entries.length === 0 ? (
-        <p className="m-0 text-[13px] text-ink-muted">근무 정보가 없습니다.</p>
-      ) : (
-        <div className="space-y-2">
-          {entries.map((e, i) => (
-            <div key={i} className="flex items-center justify-between gap-2">
-              <span className="text-[12px] font-bold px-2 py-0.5 rounded-full bg-primary-100 text-primary-700 shrink-0">{e.shiftName}</span>
-              <span className="text-[15px] font-bold text-ink flex-1">{formatTimeRange(e.startTime, e.endTime)}</span>
-              <span className="text-[13px] text-ink-muted text-right shrink-0">
-                {e.breakMinutes > 0 ? `휴게 ${formatBreakMinutes(e.breakMinutes)} · 실 ${e.hours}h` : `${e.hours}시간`}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
+    <div className="border-t-[0.5px] border-separator">
+      <p className="m-0 px-4 pt-3 pb-1 text-[13px] text-label-2">{d.getMonth() + 1}월 {d.getDate()}일 {DAY_NAMES[d.getDay()]}요일</p>
+      {entries.map((e, i) => (
+        <Row
+          key={i}
+          label={formatTimeRange(e.startTime, e.endTime)}
+          sub={e.breakMinutes > 0 ? `${e.shiftName} · 휴게 ${formatBreakMinutes(e.breakMinutes)}` : e.shiftName}
+          value={`${e.hours}h`}
+        />
+      ))}
     </div>
   )
 }
