@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { StaffProfile } from '@/types/database'
-import type { ContractData, SpecificWorkDate } from '@/components/ContractDocument'
+import { CONTRACT_TYPE_LABEL, type ContractData, type ContractType, type SpecificWorkDate } from '@/components/ContractDocument'
 import { fetchStaffAssignmentsInRange } from '@/app/actions/payroll'
 import { generateContract } from '@/app/actions/contracts'
 import { showMsg } from '@/lib/toast'
@@ -34,6 +34,8 @@ function today() { return new Date().toISOString().slice(0, 10) }
 
 export default function HrContractModal({ staff, onClose, onComplete }: Props) {
   useBodyScrollLock()
+  // 계약서 양식 — 4대보험 근무자는 기존 단시간 양식, 3.3% 정산 근무자는 표준(일반) 양식
+  const [contractType, setContractType] = useState<ContractType>(staff.wants_insurance ? 'part_time' : 'standard')
   // 사업주 정보
   const [employerName, setEmployerName] = useState('초이초이 - (히요리산도)')
   const [employerAddress, setEmployerAddress] = useState('경기 동두천시 동두천로119 1층 102호')
@@ -118,6 +120,7 @@ export default function HrContractModal({ staff, onClose, onComplete }: Props) {
       : null
 
   const contractData: ContractData = useMemo(() => ({
+    contractType,
     employerName, employerAddress, employerRepresentative, employerPhone,
     workerName: staff.name,
     workerPhone: workerPhone || undefined,
@@ -149,6 +152,7 @@ export default function HrContractModal({ staff, onClose, onComplete }: Props) {
     issueDate: today(),
     employerSignatureBase64: signatureBase64,
   }), [
+    contractType,
     employerName, employerAddress, employerRepresentative, employerPhone,
     staff.name, workerPhone, workerAddress,
     startDate, endDate, workplace, jobDescription,
@@ -207,7 +211,7 @@ export default function HrContractModal({ staff, onClose, onComplete }: Props) {
       >
         {/* 헤더 */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-hairline bg-canvas-soft shrink-0">
-          <h3 className="m-0 text-[15px] font-bold text-ink">{staff.name} — 근로계약서</h3>
+          <h3 className="m-0 text-[15px] font-bold text-ink">{staff.name} — {CONTRACT_TYPE_LABEL[contractType]}</h3>
           <button type="button" onClick={onClose} aria-label="닫기" className="bg-transparent border-none text-ink-faint text-[22px] cursor-pointer hover:text-ink transition leading-none">×</button>
         </div>
 
@@ -216,6 +220,18 @@ export default function HrContractModal({ staff, onClose, onComplete }: Props) {
         <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-y-auto md:overflow-hidden">
           {/* 좌측: 입력 폼 */}
           <div className="w-full md:w-[420px] shrink-0 md:overflow-y-auto p-4 flex flex-col gap-3 border-b md:border-b-0 md:border-r border-hairline [scrollbar-width:thin]">
+
+            {/* 양식 */}
+            <div>
+              <p className="m-0 mb-1.5 text-[11px] font-bold text-ink-muted uppercase tracking-wide">계약서 양식</p>
+              <div className="flex gap-1.5 flex-wrap">
+                <button type="button" onClick={() => setContractType('part_time')} className={chipCls(contractType === 'part_time')}>단시간근로자</button>
+                <button type="button" onClick={() => setContractType('standard')} className={chipCls(contractType === 'standard')}>표준(일반) · 3.3%</button>
+              </div>
+              <p className="m-0 mt-1 text-[10px] text-ink-faint">
+                {contractType === 'part_time' ? '기존 양식 — 근로일별 근로시간·가산임금률·연차 비례' : '2025 고용노동부 표준근로계약서(기간의 정함이 있는 경우)'} · 서명 방식은 동일
+              </p>
+            </div>
 
             {/* 사업주 */}
             <div>
