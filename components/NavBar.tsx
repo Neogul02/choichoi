@@ -138,6 +138,13 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
     [role, isKitchen, isKiosk]
   );
 
+  const currentIndex = visibleLinks.findIndex(l => pathname?.startsWith(l.href));
+  const navDirection = (href: string): string[] | undefined => {
+    const target = visibleLinks.findIndex(l => l.href === href);
+    if (currentIndex < 0 || target < 0 || target === currentIndex) return undefined;
+    return [target > currentIndex ? 'nav-forward' : 'nav-back'];
+  };
+
   const toggle = () => {
     setCollapsed((prev) => {
       const next = !prev;
@@ -159,7 +166,8 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
 
   return (
     <>
-      <div className="relative z-30">
+      {/* 화면 전환 때 내비는 제자리에 둔다(globals.css site-nav) — 내용만 움직여야 어디로 갔는지 읽힌다 */}
+      <div className="relative z-30" style={{ viewTransitionName: 'site-nav' }}>
         {/* mounted가 되기 전(=localStorage에서 교정된 collapsed 값이 아직 반영되기 전)에는
             숨겨서, 이전에 접어둔 사용자가 열린 상태로 반짝였다가 닫히는 플래시를 방지한다.
             AnimatePresence 자체는 항상 마운트돼 있어 이 래퍼는 순수 CSS 토글이며,
@@ -238,6 +246,8 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
                         <li key={href}>
                           <Link
                             href={href}
+                            // 탭 순서대로 오른쪽이면 앞으로, 왼쪽이면 뒤로 — 슬라이드 방향이 메뉴 위치와 맞는다
+                            transitionTypes={navDirection(href)}
                             aria-current={pathname === href ? 'page' : undefined}
                             className={`block px-3 py-1.5 lg:px-3.5 text-[14px] lg:text-[15px] rounded-full no-underline font-medium transition-colors duration-150 whitespace-nowrap ${
                               pathname === href
