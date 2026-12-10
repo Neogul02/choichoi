@@ -468,7 +468,7 @@ export default function PasswordGate({ children, initial }: { children: React.Re
           {view === 'login' && (
             <form className='flex flex-col gap-6' onSubmit={onLogin}>
               {info && <p role='status' className='m-0 rounded-[12px] bg-tint-soft px-4 py-3 text-[14px] leading-snug text-tint'>{info}</p>}
-              <Group footer='처음 비밀번호는 가입할 때 쓴 전화번호예요.'>
+              <Group footer={error ? <span role='alert' className='text-danger'>{error}</span> : '처음 비밀번호는 가입할 때 쓴 전화번호예요.'}>
                 {popupSelectField}
                 <FieldRow label='아이디'>
                   <input type='text' className={fieldInputCls} value={loginEmail}
@@ -480,7 +480,6 @@ export default function PasswordGate({ children, initial }: { children: React.Re
                     onChange={(e) => setLoginPassword(e.target.value)} placeholder='비밀번호' autoComplete='current-password' enterKeyHint='go' />
                 </FieldRow>
               </Group>
-              {errorText}
               <div className='flex flex-col items-center gap-4'>
                 <Button type='submit' disabled={isSubmitting} className='w-full'>{isSubmitting ? '로그인하는 중…' : '로그인'}</Button>
                 <p className='m-0 text-[15px] text-label-2'>
