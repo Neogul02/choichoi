@@ -4,7 +4,7 @@ import { hardNavigate } from '@/lib/hardNavigate'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { formatBankAccountInput, normalizeBankAccount, isValidBankAccount, BANK_ACCOUNT_MAX_DIGITS, BANK_ACCOUNT_RULE_MESSAGE } from '@/lib/bank'
 import { toast } from 'sonner'
-import { getWorkerTier } from '@/lib/tiers'
+import { getWorkerTier, TIER_DOT_COLORS, WORKER_TIERS } from '@/lib/tiers'
 import { DAY_NAMES } from '@/lib/staffing'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import NavBar from '@/components/NavBar'
@@ -392,41 +392,22 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
             const progress = tier?.next
               ? Math.min(100, ((workedHours - tier.current.threshold) / (tier.next.threshold - tier.current.threshold)) * 100)
               : 100
-            return (
-              <Group header='근무'>
+            return (<>
+              {tier && <TierCard tier={tier} hours={workedHours} progress={progress} toNext={toNext} />}
+              {(myShifts !== null || (monthSummary && monthSummary.days > 0)) && <Group header='근무'>
                 {myShifts !== null && (
                   <Row
+                    icon='calendar'
                     label='다음 근무'
                     sub={nextLabel ?? '예정된 근무가 없어요'}
                     href={isOwnView ? '/schedule' : undefined}
                   />
                 )}
                 {monthSummary && monthSummary.days > 0 && (
-                  <Row label='이번 달' value={`${monthSummary.days}일 · ${monthSummary.hours}시간`} />
+                  <Row icon='clock' label='이번 달' value={`${monthSummary.days}일 · ${monthSummary.hours}시간`} />
                 )}
-                {tier && (
-                  <>
-                    <Row label='누적 근무' value={`${workedHours}시간`} />
-                    <Row label='근무 등급'>
-                      <span className='min-w-0 flex-1'>
-                        <span className='flex items-baseline justify-between gap-3'>
-                          <span className='text-[16px] text-label'>근무 등급</span>
-                          <span className='text-[16px] font-semibold text-label'>{tier.current.ko}</span>
-                        </span>
-                        {tier.next && (
-                          <>
-                            <span className='mt-2 block h-1 overflow-hidden rounded-full bg-fill'>
-                              <span className='block h-full rounded-full bg-tint' style={{ width: `${progress}%` }} />
-                            </span>
-                            <span className='mt-1 block text-[13px] text-label-2'>{tier.next.ko}까지 {toNext}시간</span>
-                          </>
-                        )}
-                      </span>
-                    </Row>
-                  </>
-                )}
-              </Group>
-            )
+              </Group>}
+            </>)
           })()}
 
           {/* 근무 시간 순위 — 주방/캐셔 부문 분리, 이름 가운데 글자 가림 */}
@@ -451,8 +432,8 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
                   return (
                     <Row
                       key={`${row.name}-${i}`}
-                      leading={<span className={`w-6 shrink-0 text-[15px] tabular-nums ${i < 3 ? 'font-semibold text-label' : 'text-label-2'}`}>{i + 1}</span>}
-                      label={<>{maskMiddleName(row.name)}{isMe && <span className='ml-1.5 text-[13px] font-semibold text-tint'>나</span>}</>}
+                      leading={<span className='w-6 shrink-0 text-[15px] tabular-nums font-semibold' style={{ color: ['#d99a00', '#8e8e93', '#b06f3c'][i] ?? 'var(--color-label-3)' }}>{i + 1}</span>}
+                      label={<span className='flex items-center gap-2'><TierBadge hours={row.hours} />{maskMiddleName(row.name)}{isMe && <span className='text-[13px] font-semibold text-tint'>나</span>}</span>}
                       value={`${row.hours}시간`}
                     />
                   )
@@ -567,6 +548,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
               return (
                 <Row
                   key={c.id}
+                  icon='doc'
                   onClick={signable ? () => setSigningContract(c) : undefined}
                   label={`${c.start_date.replaceAll('-', '.')}${c.end_date ? ` – ${c.end_date.slice(5).replace('-', '.')}` : ' –'}`}
                   sub={`시급 ${c.hourly_rate.toLocaleString('ko-KR')}원${c.workplace ? ` · ${c.workplace}` : ''}`}
@@ -589,7 +571,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
 
           {activeTab === 'account' && isOwnView && (<>
           <Group>
-            <Row label='비밀번호 변경' onClick={() => setIsPwOpen(v => !v)} chevron={!isPwOpen} value={isPwOpen ? <span className='text-tint'>닫기</span> : undefined} />
+            <Row icon='lock' label='비밀번호 변경' onClick={() => setIsPwOpen(v => !v)} chevron={!isPwOpen} value={isPwOpen ? <span className='text-tint'>닫기</span> : undefined} />
             {isPwOpen && (
               <>
                 <FieldRow label='현재'><input type='password' value={currentPw} onChange={e => setCurrentPw(e.target.value)} placeholder='현재 비밀번호' className={fieldInputCls} autoComplete='current-password' /></FieldRow>
@@ -611,7 +593,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
           )}
 
           <Group footer={showDelete ? '탈퇴하면 프로필 정보가 모두 지워지고 되돌릴 수 없어요.' : undefined}>
-            <Row label='계정 탈퇴' tone='danger' onClick={() => { setShowDelete(v => !v); setDeleteConfirm('') }} />
+            <Row icon='leave' label='계정 탈퇴' tone='danger' onClick={() => { setShowDelete(v => !v); setDeleteConfirm('') }} />
             {showDelete && (
               <FieldRow label='확인 문구'>
                 <input type='text' value={deleteConfirm} onChange={e => setDeleteConfirm(e.target.value)} placeholder='탈퇴합니다' className={fieldInputCls} />
@@ -742,6 +724,58 @@ function UserPicker({ users, ownUserId, viewingUserId, disabled, onPick }: {
           {others.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select>
       </label>
+    </Group>
+  )
+}
+
+// ── 근무 등급 — 직원들이 제일 많이 보는 곳이라 여기만 색을 아끼지 않는다 ──
+type WorkerTier = ReturnType<typeof getWorkerTier>
+// 흰 바탕 위 글자용 — 메달 색을 그대로 쓰면 민트·하늘색이 흐려 읽기 힘들다(대비 4.5:1 이상으로 한 단계 진하게)
+const TIER_TEXT_COLORS = ['#9a4d1a', '#5f6b79', '#b45309', '#0f766e', '#1d4ed8', '#6d28d9', '#b45309']
+
+/** 메달 — 등급 그라데이션 원 + 레벨 숫자 */
+function TierMedal({ idx, size }: { idx: number; size: number }) {
+  const t = WORKER_TIERS[idx]
+  return (
+    <span aria-hidden className='relative flex shrink-0 items-center justify-center rounded-full'
+      style={{ width: size, height: size, background: t.bg, boxShadow: `inset 0 0 0 ${Math.max(1, size / 22)}px rgba(255,255,255,0.45)` }}>
+      <span className='font-bold text-white tabular-nums' style={{ fontSize: size * 0.42, textShadow: '0 1px 2px rgba(0,0,0,0.25)' }}>{t.lv}</span>
+    </span>
+  )
+}
+
+/** 순위 목록 이름 앞 작은 메달 */
+function TierBadge({ hours }: { hours: number }) {
+  return <TierMedal idx={getWorkerTier(hours).idx} size={20} />
+}
+
+function TierCard({ tier, hours, progress, toNext }: { tier: WorkerTier; hours: number; progress: number; toNext: number | null }) {
+  const color = TIER_DOT_COLORS[tier.idx]
+  const textColor = TIER_TEXT_COLORS[tier.idx] ?? '#1c1c1e'
+  const nextColor = tier.next ? TIER_DOT_COLORS[tier.idx + 1] : color
+  return (
+    <Group header='근무 등급' footer={tier.next ? `${tier.next.ko}까지 ${toNext}시간 남았어요.` : '가장 높은 등급이에요.'}>
+      <div className='flex items-center gap-4 px-4 py-4'>
+        <TierMedal idx={tier.idx} size={64} />
+        <div className='min-w-0 flex-1'>
+          <p className='m-0 text-[24px] font-bold leading-tight tracking-[-0.02em]' style={{ color: textColor }}>{tier.current.ko}</p>
+          <p className='m-0 mt-0.5 text-[15px] text-label-2 tabular-nums'>누적 {hours}시간</p>
+        </div>
+      </div>
+      <div className='px-4 pb-4'>
+        <div className='h-2 overflow-hidden rounded-full bg-fill'>
+          <div className='h-full rounded-full' style={{ width: `${progress}%`, background: tier.current.bar ?? `linear-gradient(90deg, ${color}, ${nextColor})` }} />
+        </div>
+        {/* 전체 등급 사다리 — 지나온 등급은 색, 남은 등급은 회색 */}
+        <ol className='m-0 mt-3 flex list-none justify-between p-0' aria-label='등급 단계'>
+          {WORKER_TIERS.map((t, i) => (
+            <li key={t.name} className='flex flex-col items-center gap-1' aria-current={i === tier.idx ? 'step' : undefined}>
+              <span className={i <= tier.idx ? '' : 'opacity-25 grayscale'}><TierMedal idx={i} size={i === tier.idx ? 26 : 20} /></span>
+              <span className={`text-[11px] ${i === tier.idx ? 'font-semibold text-label' : 'text-label-3'}`}>{t.ko}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
     </Group>
   )
 }

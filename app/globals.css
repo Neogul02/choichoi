@@ -224,6 +224,8 @@ button, a {
 .ios-row + .ios-row::before {
   content: ''; position: absolute; left: 0; top: 0; width: 16px; height: 1px; background: inherit;
 }
+/* 색 아이콘 행끼리는 구분선이 아이콘 뒤(16 + 29 + 12)에서 시작 — 설정 앱과 같은 들여쓰기 */
+.ios-row.has-icon + .ios-row.has-icon::before { width: 57px; }
 
 @media (prefers-reduced-motion: reduce) {
   .ios-anim { transition: none !important; }

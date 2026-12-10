@@ -315,7 +315,7 @@ function PayEstimate({ month, details, payInfo, isLoading }: {
             <p className="m-0 mt-1 text-[15px] text-label-2">관리자에게 시급 등록을 요청해 주세요.</p>
           </>
         ) : (
-          <p className="m-0 mt-0.5 text-[44px] font-bold leading-[1.1] tracking-[-0.03em] text-label tabular-nums">
+          <p className="m-0 mt-0.5 text-[44px] font-bold leading-[1.1] tracking-[-0.03em] text-tint tabular-nums">
             {estimate.finalPay.toLocaleString('ko-KR')}<span className="ml-1 text-[24px] font-semibold tracking-normal">원</span>
           </p>
         )}
