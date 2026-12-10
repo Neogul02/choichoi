@@ -29,8 +29,8 @@ export function Group({ header, headerRight, footer, children, className = '' }:
   return (
     <section className={className}>
       {(header || headerRight) && (
-        <div className='flex items-end justify-between gap-2 px-4 pb-1.5'>
-          <h2 className='m-0 text-[13px] font-normal text-label-2'>{header}</h2>
+        <div className='flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5 px-4 pb-1.5'>
+          <h2 className='m-0 min-w-0 text-[13px] font-normal text-label-2'>{header}</h2>
           {headerRight}
         </div>
       )}
@@ -85,7 +85,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
   size?: 'sm' | 'md'
 }) {
   return (
-    <div role='tablist' aria-label={label} className='flex rounded-[9px] bg-fill p-[2px]'>
+    <div role='tablist' aria-label={label} className='grid grid-flow-col auto-cols-fr rounded-[9px] bg-fill p-[2px]'>
       {options.map(([v, text]) => {
         const on = v === value
         return (
@@ -95,7 +95,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
             role='tab'
             aria-selected={on}
             onClick={() => onChange(v)}
-            className={`ios-anim flex-1 border-0 rounded-[7px] cursor-pointer whitespace-nowrap transition-[background-color,box-shadow] duration-200 focus-visible:outline-2 focus-visible:outline-tint ${
+            className={`ios-anim min-w-0 border-0 rounded-[7px] cursor-pointer whitespace-nowrap transition-[background-color,box-shadow] duration-200 focus-visible:outline-2 focus-visible:outline-tint ${
               size === 'sm' ? 'h-7 px-2.5 text-[13px]' : 'h-8 px-3 text-[14px]'
             } ${on ? 'bg-white font-semibold text-label shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)]' : 'bg-transparent font-medium text-label'}`}
           >
@@ -166,7 +166,7 @@ export const fieldInputCls =
 /** 화면 틀 — 회색 바탕, 가운데 정렬 폭 */
 export function StaffPage({ children }: { children: ReactNode }) {
   return (
-    <main className='min-h-screen bg-grouped px-4 pt-2 pb-16 select-text'>
+    <main className='min-h-screen bg-grouped px-4 pt-4 lg:pt-6 pb-16 select-text'>
       <div className='mx-auto max-w-[600px] lg:max-w-[960px] flex flex-col gap-7'>{children}</div>
     </main>
   )

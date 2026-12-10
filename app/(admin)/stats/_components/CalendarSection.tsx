@@ -47,7 +47,7 @@ interface Props {
 export default function CalendarSection({ calendarSales, popupEvents, calendarMonth, isLoading, todayStr, onMonthChange, saveDay, removeDay, onPopupSaved }: Props) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   // 보기 단위 — 기본은 월별(전체 매출을 한눈에). 일별이 기존 달력이다
-  const [view, setView] = useState<'day' | RollupUnit>('month');
+  const [view, setView] = useState<'day' | RollupUnit>('day');
   const openMonth = (ym: string) => {
     const offset = (Number(ym.slice(0, 4)) - calendarMonth.getFullYear()) * 12 + (Number(ym.slice(5, 7)) - 1 - calendarMonth.getMonth());
     if (offset !== 0) onMonthChange(offset);
