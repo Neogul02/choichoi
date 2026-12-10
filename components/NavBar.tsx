@@ -159,7 +159,7 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
 
   return (
     <>
-      <div className="mb-1.5">
+      <div className="relative z-30">
         {/* mounted가 되기 전(=localStorage에서 교정된 collapsed 값이 아직 반영되기 전)에는
             숨겨서, 이전에 접어둔 사용자가 열린 상태로 반짝였다가 닫히는 플래시를 방지한다.
             AnimatePresence 자체는 항상 마운트돼 있어 이 래퍼는 순수 CSS 토글이며,
@@ -275,14 +275,15 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
         </AnimatePresence>
         </div>
 
-        <div className={`flex items-center px-3 h-8 ${pathname === '/pos' ? 'justify-center' : 'justify-end'}`}>
-          {/* 시각적 크기(w-9 h-4)는 유지하되 탭 히트 영역은 padding으로 ~44x44px까지 확대 */}
+        {/* 접기 손잡이는 헤더 아래에 겹쳐 띄운다 — 줄을 따로 차지하면 헤더와 화면 사이에 빈 띠가 생겼다 */}
+        <div className={`pointer-events-none absolute inset-x-0 top-full flex h-0 px-3 ${pathname === '/pos' ? 'justify-center' : 'justify-end'}`}>
+          {/* 손잡이(w-9 h-4)보다 넓은 히트 영역 — 아래 화면을 최소한으로 덮는다 */}
           <button
             onClick={toggle}
             aria-label={collapsed ? '메뉴 펼치기' : '메뉴 접기'}
-            className="flex items-center justify-center w-11 h-11 shrink-0 group cursor-pointer bg-transparent border-none"
+            className="pointer-events-auto flex items-start justify-center w-11 h-7 shrink-0 group cursor-pointer bg-transparent border-none p-0"
           >
-            <span className="flex items-center justify-center w-9 h-4 rounded-full bg-hairline group-hover:bg-hairline-strong transition-colors">
+            <span className="flex items-center justify-center w-9 h-4 rounded-b-[8px] glass shadow-[inset_0_-0.5px_0_rgba(60,60,67,0.29)] group-hover:bg-fill transition-colors">
               <motion.svg
                 animate={{ rotate: collapsed ? 180 : 0 }}
                 transition={{ duration: 0.22, ease: 'easeInOut' }}
