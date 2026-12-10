@@ -59,3 +59,31 @@ export const REPORT_ROLE_LABEL: Record<(typeof REPORT_ROLE_ORDER)[number], strin
 export function groupByRole<T extends { staffRole: 'kitchen' | 'cashier' }>(rows: T[]): { role: 'kitchen' | 'cashier'; rows: T[] }[] {
   return REPORT_ROLE_ORDER.map(role => ({ role, rows: rows.filter(r => r.staffRole === role) })).filter(g => g.rows.length > 0)
 }
+
+/** 사업소득 업종코드 — 인적용역 '기타자영업'(940909). 세무사가 다른 코드를 쓰면 여기만 바꾼다 */
+export const BUSINESS_INCOME_CODE = '940909'
+
+export interface BusinessIncomeLine {
+  name: string
+  residentId: string
+  pay: number
+  incomeTax: number
+  localTax: number
+  netPay: number
+}
+
+/**
+ * 간이지급명세서(거주자의 사업소득) 한 줄 — 지급액 × 3% 소득세 + 그 10% 지방소득세(각 10원 미만 절사, withholding33과 같은 규칙).
+ * 주민번호는 화면이 등록해 둔 값(복호화)을 그대로 'YYMMDD-NNNNNNN'으로 — 없으면 빈칸(신고 전에 채워야 한다).
+ */
+export function businessIncomeLine(r: { name: string; residentId: string | null; pay: number }): BusinessIncomeLine {
+  const pay = Math.max(0, r.pay)
+  const incomeTax = Math.floor((pay * 3) / 100 / 10) * 10
+  const localTax = Math.floor(incomeTax / 10 / 10) * 10
+  return { name: r.name, residentId: formatResidentId(r.residentId), pay, incomeTax, localTax, netPay: pay - incomeTax - localTax }
+}
+
+/** 지급연월 — 그 달 근무분은 다음 달 25일에 준다(계약서 임금지급일). 0-indexed month → { year, month(1~12) } */
+export function businessPaidYearMonth(year: number, month: number): { year: number; month: number } {
+  return month === 11 ? { year: year + 1, month: 1 } : { year, month: month + 2 }
+}

@@ -47,7 +47,7 @@ export default function StaffFormModal({
   const [days, setDays] = useState<number[]>(staff?.preferred_days ?? []);
   const [ranges, setRanges] = useState<AvailabilityRange[]>(staff?.available_ranges ?? []);
   const [hasHealthCert, setHasHealthCert] = useState(staff?.has_health_cert ?? false);
-  const [wantsInsurance, setWantsInsurance] = useState(staff?.wants_insurance ?? true);
+  const [wantsInsurance, setWantsInsurance] = useState(staff?.wants_insurance ?? false);
   const [hourlyRate, setHourlyRate] = useState(staff?.hourly_rate?.toString() ?? '');
   const [maxDaysPerWeek, setMaxDaysPerWeek] = useState<number | null>(staff?.max_days_per_week ?? null);
   const [status, setStatus] = useState<StaffStatus>(staff ? normalizeStatus(staff.status) : 'confirmed');
@@ -344,10 +344,11 @@ export default function StaffFormModal({
               </div>
             </div>
             <div className="flex flex-col gap-1">
-              <label className={labelCls}>4대보험</label>
+              {/* 3.3%를 고르면 급여 기본 공제도 3.3%로, 계약서 기본 양식은 표준(일반)으로 맞춰진다 */}
+              <label className={labelCls}>정산 방식</label>
               <div className="flex gap-1.5">
-                <button type="button" className={chipCls(wantsInsurance)} onClick={() => setWantsInsurance(true)}>가입</button>
-                <button type="button" className={chipCls(!wantsInsurance)} onClick={() => setWantsInsurance(false)}>미가입</button>
+                <button type="button" className={chipCls(!wantsInsurance)} onClick={() => setWantsInsurance(false)}>3.3%</button>
+                <button type="button" className={chipCls(wantsInsurance)} onClick={() => setWantsInsurance(true)}>4대보험</button>
               </div>
             </div>
           </div>
