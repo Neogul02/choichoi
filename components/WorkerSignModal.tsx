@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic'
 import SignaturePad from '@/components/SignaturePad'
 import { signContract } from '@/app/actions/contracts'
 import type { ContractRecord } from '@/app/actions/contracts'
-import type { ContractData } from '@/components/ContractDocument'
+import { CONTRACT_TYPE_LABEL, type ContractData } from '@/components/ContractDocument'
 import { toast } from 'sonner'
 import { useBodyScrollLock } from '@/lib/useBodyScrollLock'
 import { useModalKeyboard } from '@/lib/useModalKeyboard'
@@ -118,7 +118,7 @@ export default function WorkerSignModal({ contract, workerName, workerPhone, onC
         {/* 헤더 */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-hairline shrink-0">
           <div>
-            <h2 className="text-[15px] font-bold text-ink">근로계약서 서명</h2>
+            <h2 className="text-[15px] font-bold text-ink">{CONTRACT_TYPE_LABEL[baseData.contractType ?? 'part_time']} 서명</h2>
             <p className="text-[11px] text-ink-muted mt-0.5">
               {contract.start_date}{contract.end_date ? ` ~ ${contract.end_date}` : ' ~'} · 시급 {contract.hourly_rate.toLocaleString('ko-KR')}원
             </p>

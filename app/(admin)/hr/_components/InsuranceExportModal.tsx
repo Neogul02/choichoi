@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import dynamic from 'next/dynamic'
 import type { InsuranceReportRow } from '@/app/actions/payroll'
-import { formatResidentId, groupByRole, isDefaultReportTarget, LABOR_REPORT_MIN_PAY, REPORT_ROLE_LABEL } from '@/lib/insuranceReport'
+import { businessIncomeLine, formatResidentId, groupByRole, isDefaultReportTarget, LABOR_REPORT_MIN_PAY, REPORT_ROLE_LABEL } from '@/lib/insuranceReport'
 import { kstToday } from '@/lib/date'
 import { DAY_NAMES } from '@/lib/staffing'
 import { showMsg } from '@/lib/toast'
@@ -18,7 +18,8 @@ import LaborReportDocument, { type LaborHoursMode } from './LaborReportDocument'
 const PdfPreview = dynamic(() => import('@/components/PDFPreviewPanel').then(m => m.PdfPreview), { ssr: false })
 
 const PER_PAGE = 4
-export type InsuranceExportKind = 'pdf' | 'excel'
+const TITLE: Record<InsuranceExportKind, string> = { pdf: '근로내용 확인신고서', excel: '4대보험 자료(엑셀)', business: '사업소득 간이지급명세서' }
+export type InsuranceExportKind = 'pdf' | 'excel' | 'business'
 
 interface Props {
   kind: InsuranceExportKind
@@ -37,7 +38,7 @@ export default function InsuranceExportModal({ kind, rows, year, month, onClose 
   useModalKeyboard({ active: true, onClose, containerRef: panelRef })
 
   const groups = useMemo(() => groupByRole(rows), [rows])
-  const [selected, setSelected] = useState<Set<string>>(() => new Set(rows.filter(r => isDefaultReportTarget(r.pay)).map(keyOf)))
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(rows.filter(r => kind === 'business' ? r.pay > 0 : isDefaultReportTarget(r.pay)).map(keyOf)))
   const [reportDate, setReportDate] = useState(kstToday())
   const [hoursMode, setHoursMode] = useState<LaborHoursMode>('average')
   const [downloading, setDownloading] = useState(false)
@@ -70,6 +71,9 @@ export default function InsuranceExportModal({ kind, rows, year, month, onClose 
       if (kind === 'excel') {
         const { downloadInsuranceExcel } = await import('./insuranceExcel')
         await downloadInsuranceExcel(chosen, year, month)
+      } else if (kind === 'business') {
+        const { downloadBusinessIncomeExcel } = await import('./insuranceExcel')
+        await downloadBusinessIncomeExcel(chosen, year, month)
       } else {
         const { pdf } = await import('@react-pdf/renderer')
         const blob = await pdf(<LaborReportDocument rows={chosen} year={year} month={month} reportDate={reportDate} hoursMode={hoursMode} />).toBlob()
@@ -111,8 +115,8 @@ export default function InsuranceExportModal({ kind, rows, year, month, onClose 
         <div className="flex flex-col w-full md:w-[380px] shrink-0 border-b md:border-b-0 md:border-r border-hairline min-h-0 max-h-[45vh] md:max-h-none">
           <div className="flex items-center justify-between px-4 py-3 border-b border-hairline bg-canvas-soft">
             <div>
-              <h3 className="m-0 text-[15px] font-bold text-ink">{kind === 'pdf' ? '근로내용 확인신고서' : '4대보험 자료(엑셀)'}</h3>
-              <p className="m-0 text-[11px] text-ink-muted">{year}년 {month + 1}월분 · 주방·캐셔 {kind === 'pdf' ? '장을 나눠' : '시트를 나눠'} 만듭니다</p>
+              <h3 className="m-0 text-[15px] font-bold text-ink">{TITLE[kind]}</h3>
+              <p className="m-0 text-[11px] text-ink-muted">{year}년 {month + 1}월분 · {kind === 'business' ? '한 시트에 3.3% 원천징수 명세' : `주방·캐셔 ${kind === 'pdf' ? '장을 나눠' : '시트를 나눠'} 만듭니다`}</p>
             </div>
             <button onClick={onClose} aria-label="닫기" className="bg-transparent border-none text-ink-faint text-[22px] cursor-pointer hover:text-ink leading-none w-8 h-8">×</button>
           </div>
@@ -190,7 +194,7 @@ export default function InsuranceExportModal({ kind, rows, year, month, onClose 
 
           <div className="px-4 py-3 border-t border-hairline flex items-center gap-2">
             <span className="flex-1 text-[12px] text-ink-muted">
-              {chosen.length}명{kind === 'pdf' ? ` · ${pdfPages}장` : ` · 시트 ${groupByRole(chosen).length + 1}개`}
+              {chosen.length}명{kind === 'pdf' ? ` · ${pdfPages}장` : kind === 'business' ? '' : ` · 시트 ${groupByRole(chosen).length + 1}개`}
             </span>
             <button
               onClick={download}
@@ -208,7 +212,9 @@ export default function InsuranceExportModal({ kind, rows, year, month, onClose 
             ? <div className="flex items-center justify-center h-full text-ink-muted text-sm">왼쪽에서 넣을 사람을 골라주세요.</div>
             : kind === 'pdf'
               ? <PdfPreview document={previewDoc} title="근로내용 확인신고서 미리보기" />
-              : <ExcelPreview rows={chosen} year={year} month={month} />}
+              : kind === 'business'
+                ? <BusinessPreview rows={chosen} />
+                : <ExcelPreview rows={chosen} year={year} month={month} />}
         </div>
       </div>
     </div>,
@@ -259,6 +265,46 @@ function ExcelPreview({ rows, year, month }: { rows: InsuranceReportRow[]; year:
         </div>
       ))}
       <p className="m-0 text-[11px] text-ink-muted">+ 시트 · 4대보험 가입대상 — 고른 사람 중 국민연금·건강보험 대상 {eligible}명</p>
+    </div>
+  )
+}
+
+/** 간이지급명세서 미리보기 — 실제 파일과 같은 금액(주민번호 매칭 여부를 바로 보이게) */
+function BusinessPreview({ rows }: { rows: InsuranceReportRow[] }) {
+  const lines = groupByRole(rows).flatMap(g => g.rows).filter(r => r.pay > 0).map(businessIncomeLine)
+  const won = (n: number) => n.toLocaleString('ko-KR')
+  const total = (k: 'pay' | 'incomeTax' | 'localTax' | 'netPay') => lines.reduce((s, l) => s + l[k], 0)
+  return (
+    <div className="h-full overflow-auto p-4">
+      <table className="w-full border-collapse text-[12px] bg-canvas">
+        <thead>
+          <tr className="bg-canvas-soft">
+            {['성명', '주민등록번호', '지급액', '소득세', '지방소득세', '실지급액'].map(h => (
+              <th key={h} className="border border-hairline px-2 py-1.5 font-bold text-ink-secondary">{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l, i) => (
+            <tr key={i}>
+              <td className="border border-hairline px-2 py-1">{l.name}</td>
+              <td className={`border border-hairline px-2 py-1 tabular-nums ${l.residentId ? '' : 'text-rose-600 font-semibold'}`}>{l.residentId || '(미등록)'}</td>
+              <td className="border border-hairline px-2 py-1 text-right tabular-nums">{won(l.pay)}</td>
+              <td className="border border-hairline px-2 py-1 text-right tabular-nums">{won(l.incomeTax)}</td>
+              <td className="border border-hairline px-2 py-1 text-right tabular-nums">{won(l.localTax)}</td>
+              <td className="border border-hairline px-2 py-1 text-right tabular-nums">{won(l.netPay)}</td>
+            </tr>
+          ))}
+          <tr className="font-bold bg-canvas-soft">
+            <td className="border border-hairline px-2 py-1">합계 {lines.length}명</td>
+            <td className="border border-hairline px-2 py-1" />
+            <td className="border border-hairline px-2 py-1 text-right tabular-nums">{won(total('pay'))}</td>
+            <td className="border border-hairline px-2 py-1 text-right tabular-nums">{won(total('incomeTax'))}</td>
+            <td className="border border-hairline px-2 py-1 text-right tabular-nums">{won(total('localTax'))}</td>
+            <td className="border border-hairline px-2 py-1 text-right tabular-nums">{won(total('netPay'))}</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   )
 }

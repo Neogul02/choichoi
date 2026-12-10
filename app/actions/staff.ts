@@ -148,6 +148,8 @@ export async function createStaffProfile(input: StaffProfileInput): Promise<ApiR
         has_health_cert: input.has_health_cert,
         health_cert_url: input.health_cert_url ?? null,
         wants_insurance: input.wants_insurance,
+        // 정산 방식 3.3% → 급여 기본 공제도 3.3%
+        default_deduction: input.wants_insurance ? null : 'withholding33',
         hourly_rate: input.hourly_rate ?? null,
         max_days_per_week: input.max_days_per_week ?? null,
         status: input.status,
@@ -196,6 +198,12 @@ export async function updateStaffProfile(id: number, input: StaffProfileInput): 
       .select(STAFF_COLUMNS)
       .single()
     if (error) return { success: false, error: error.message }
+    // 정산 방식과 급여 기본 공제를 맞춘다 — 3.3%면 3.3%, 4대보험으로 바꾸면 3.3% 기본 공제만 지운다(고용보험 0.9% 등은 둔다)
+    const sync = input.wants_insurance
+      ? supabaseAdmin.from('staff_profiles').update({ default_deduction: null }).eq('id', id).eq('default_deduction', 'withholding33')
+      : supabaseAdmin.from('staff_profiles').update({ default_deduction: 'withholding33' }).eq('id', id)
+    const { error: syncError } = await sync
+    if (syncError) return { success: false, error: syncError.message }
     return { success: true, data: data as StaffProfile }
   } catch (err) {
     if (isNextInternalControlFlowError(err)) throw err

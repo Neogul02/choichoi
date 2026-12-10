@@ -27,7 +27,17 @@ export type SpecificWorkDate = {
   breakEnd?: string
 }
 
+/** part_time = 단시간근로자 표준근로계약서(기존), standard = 표준근로계약서(기간의 정함이 있는 경우) */
+export type ContractType = 'part_time' | 'standard'
+
+export const CONTRACT_TYPE_LABEL: Record<ContractType, string> = {
+  part_time: '단시간근로자 표준근로계약서',
+  standard: '표준근로계약서',
+}
+
 export type ContractData = {
+  /** 없으면 기존 계약서 — 단시간근로자 양식 */
+  contractType?: ContractType
   // 당사자
   employerName: string
   employerAddress: string
@@ -164,14 +174,22 @@ export function ContractDocument(p: ContractData) {
     return `기본시급 ${base.toLocaleString('ko-KR')}원 + 주휴수당 ${(rate - base).toLocaleString('ko-KR')}원`
   }
   const fmtDate = (d: string) => `${d.slice(0, 4)}. ${Number(d.slice(5, 7))}. ${Number(d.slice(8))}.`
+  // 표준(일반) 양식은 '근무일/휴일'이 따로 한 항목이라 5번부터 번호가 하나씩 밀린다
+  const isStd = p.contractType === 'standard'
+  const docTitle = CONTRACT_TYPE_LABEL[p.contractType ?? 'part_time']
+  const n = (k: number) => (isStd && k >= 5 ? k + 1 : k)
+  const holidayText = p.weeklyHolidayDay
+    ? null
+    // 주휴수당을 시급에 녹여 주는 경우 '없음'이라고 쓰면 주휴를 안 준다는 뜻으로 읽힌다
+    : p.includesHolidayPay ? '근무일이 매주 달라 주휴일을 따로 정하지 않고, 주휴수당은 시급에 포함하여 지급' : '없음'
 
   return (
-    <Document title='단시간근로자 표준근로계약서' author={p.employerName}>
+    <Document title={docTitle} author={p.employerName}>
       <Page size='A4' style={s.page}>
 
         {/* 제목 */}
         <View style={s.titleBox}>
-          <Text style={s.title}>단시간근로자  표준근로계약서</Text>
+          <Text style={s.title}>{isStd ? '표 준 근 로 계 약 서' : '단시간근로자  표준근로계약서'}</Text>
         </View>
 
         {/* 당사자 */}
@@ -185,7 +203,7 @@ export function ContractDocument(p: ContractData) {
         {/* 1. 근로개시일 */}
         <View style={s.section}>
           <View style={s.row}>
-            <Text style={s.sectionLabel}>1. 근로개시일 : </Text>
+            <Text style={s.sectionLabel}>{isStd ? '1. 근로계약기간 : ' : '1. 근로개시일 : '}</Text>
             <Text>{p.startDate ? todayStr(p.startDate) : '__년 __월 __일'}부터</Text>
             {p.endDate && <Text>  {todayStr(p.endDate)}까지</Text>}
           </View>
@@ -212,7 +230,7 @@ export function ContractDocument(p: ContractData) {
 
         {/* 4. 근로일 및 근로일별 근로시간 */}
         <View style={s.section}>
-          <Text style={s.sectionLabel}>4. 근로일 및 근로일별 근로시간</Text>
+          <Text style={s.sectionLabel}>{isStd ? '4. 소정근로시간 (근로일별 시업·종업·휴게)' : '4. 근로일 및 근로일별 근로시간'}</Text>
           {p.specificWorkDates && p.specificWorkDates.length > 0 ? (
             <>
               <View style={s.table}>
@@ -295,19 +313,35 @@ export function ContractDocument(p: ContractData) {
               <Text style={{ fontFamily: F, fontWeight: 'bold' }}>{totalWeeklyHours}시간</Text>
             </View>
           )}
-          <View style={s.row}>
-            <Text>  ○ 주휴일 : </Text>
-            {p.weeklyHolidayDay
-              ? <><Text>매주 </Text><Underline value={p.weeklyHolidayDay} width={24} /><Text>요일</Text></>
-              // 주휴수당을 시급에 녹여 주는 경우 '없음'이라고 쓰면 주휴를 안 준다는 뜻으로 읽힌다
-              : <Text>{p.includesHolidayPay ? '근무일이 매주 달라 주휴일을 따로 정하지 않고, 주휴수당은 시급에 포함하여 지급' : '없음'}</Text>
-            }
-          </View>
+          {!isStd && (
+            <View style={s.row}>
+              <Text>  ○ 주휴일 : </Text>
+              {holidayText == null
+                ? <><Text>매주 </Text><Underline value={p.weeklyHolidayDay} width={24} /><Text>요일</Text></>
+                : <Text>{holidayText}</Text>}
+            </View>
+          )}
         </View>
+
+        {/* 표준 양식 5. 근무일/휴일 */}
+        {isStd && (
+          <View style={s.section}>
+            <Text style={s.sectionLabel}>5. 근무일/휴일</Text>
+            <Text style={s.bullet}>
+              - 근무일 : {specificDates.length > 0 ? `위 4항 표의 날짜(총 ${specificDates.length}일)` : days.length > 0 ? `매주 ${days.length}일(${days.map(d => d.day).join('·')})` : '별도 협의에 따름'}
+            </Text>
+            <View style={[s.bullet, s.row]}>
+              <Text>- 주휴일 : </Text>
+              {holidayText == null
+                ? <><Text>매주 </Text><Underline value={p.weeklyHolidayDay} width={24} /><Text>요일</Text></>
+                : <Text>{holidayText}</Text>}
+            </View>
+          </View>
+        )}
 
         {/* 5. 임금 */}
         <View style={s.section}>
-          <Text style={s.sectionLabel}>5. 임  금</Text>
+          <Text style={s.sectionLabel}>{n(5)}. 임  금</Text>
           <View style={[s.bullet, s.row]}>
             <Text>- 시간(일, 월)급 : </Text>
             <Underline value={p.hourlyRate > 0 ? `${p.hourlyRate.toLocaleString('ko-KR')}` : ''} width={80} />
@@ -337,15 +371,19 @@ export function ContractDocument(p: ContractData) {
             <Underline value={p.hasOtherAllowance && p.otherAllowanceAmount ? p.otherAllowanceAmount.toLocaleString('ko-KR') : ''} width={50} />
             <Text>원(내역별 기재), 없음 ( {!p.hasOtherAllowance ? '○' : ' '} )</Text>
           </View>
-          <View style={[s.bullet, s.row]}>
-            <Text>- 초과근로에 대한 가산임금률 : </Text>
-            <Underline value={String(p.overtimeRate || 50)} width={24} />
-            <Text> %</Text>
-          </View>
-          <Text style={s.note}>
-            ※ 단시간근로자와 사용자 사이에 근로하기로 정한 시간을 초과하여 근로하면 법정 근로시간 내라도{'\n'}
-               통상임금의 100분의 50%이상의 가산임금 지급(&apos;14.9.19. 시행)
-          </Text>
+          {!isStd && (
+            <>
+              <View style={[s.bullet, s.row]}>
+                <Text>- 초과근로에 대한 가산임금률 : </Text>
+                <Underline value={String(p.overtimeRate || 50)} width={24} />
+                <Text> %</Text>
+              </View>
+              <Text style={s.note}>
+                ※ 단시간근로자와 사용자 사이에 근로하기로 정한 시간을 초과하여 근로하면 법정 근로시간 내라도{'\n'}
+                   통상임금의 100분의 50%이상의 가산임금 지급(&apos;14.9.19. 시행)
+              </Text>
+            </>
+          )}
           <View style={[s.bullet, s.row]}>
             <Text>- 임금지급일 : 매월(매주 또는 매일) </Text>
             <Underline value={p.paymentDay} width={24} />
@@ -371,14 +409,14 @@ export function ContractDocument(p: ContractData) {
         {/* 6. 연차유급휴가 */}
         <View style={s.section}>
           <View style={s.row}>
-            <Text style={s.sectionLabel}>6. 연차유급휴가: </Text>
-            <Text>통상근로자의 근로시간에 비례하여 연차유급휴가 부여</Text>
+            <Text style={s.sectionLabel}>{n(6)}. 연차유급휴가: </Text>
+            <Text>{isStd ? '연차유급휴가는 근로기준법에서 정하는 바에 따라 부여함' : '통상근로자의 근로시간에 비례하여 연차유급휴가 부여'}</Text>
           </View>
         </View>
 
         {/* 7. 사회보험 */}
         <View style={s.section}>
-          <Text style={s.sectionLabel}>7. 사회보험 적용여부(해당란에 체크)</Text>
+          <Text style={s.sectionLabel}>{n(7)}. 사회보험 적용여부(해당란에 체크)</Text>
           <View style={s.checkRow}>
             <CheckBox checked={p.insuranceEmployment} label='고용보험' />
             <CheckBox checked={p.insuranceIndustrial} label='산재보험' />
@@ -389,7 +427,7 @@ export function ContractDocument(p: ContractData) {
 
         {/* 8. 근로계약서 교부 */}
         <View style={s.section}>
-          <Text style={s.sectionLabel}>8. 근로계약서 교부</Text>
+          <Text style={s.sectionLabel}>{n(8)}. 근로계약서 교부</Text>
           <Text style={s.clauseText}>
             - &quot;사업주&quot;는 근로계약을 체결함과 동시에 본 계약서를 사본하여 &quot;근로자&quot;의 교부요구와 관계없이 &quot;근로자&quot;에게 교부함(근로기준법 제17조 이행)
           </Text>
@@ -397,7 +435,7 @@ export function ContractDocument(p: ContractData) {
 
         {/* 9. 성실한 이행의무 */}
         <View style={s.section}>
-          <Text style={s.sectionLabel}>9. 근로계약, 취업규칙 등의 성실한 이행의무</Text>
+          <Text style={s.sectionLabel}>{n(9)}. 근로계약, 취업규칙 등의 성실한 이행의무</Text>
           <Text style={s.clauseText}>
             - 사업주와 근로자는 각자가 근로계약, 취업규칙, 단체협약을 지키고 성실하게 이행하여야 함
           </Text>
@@ -405,7 +443,7 @@ export function ContractDocument(p: ContractData) {
 
         {/* 10. 기타 */}
         <View style={s.section}>
-          <Text style={s.sectionLabel}>10. 기  타</Text>
+          <Text style={s.sectionLabel}>{n(10)}. {isStd ? '그 밖의 사항' : '기  타'}</Text>
           <Text style={s.clauseText}>- 이 계약에 정함이 없는 사항은 근로기준법령에 의함</Text>
         </View>
 
