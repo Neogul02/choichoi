@@ -46,6 +46,11 @@
   --color-warn:      #c15c00;  /* 흰 바탕 대비 4.6:1 */
   --color-warn-soft: #fdf0e3;
   --color-danger-soft: #fdecee;
+  --color-danger:    #d70015;
+}
+
+:root {
+  /* 등급 명도 7단계 — JS가 var(--color-tier-N)으로만 읽어 Tailwind가 @theme에 두면 지워버린다. 그래서 여기 둔다 */
   --color-tier-1: #9fd0b8;
   --color-tier-2: #7cbf9f;
   --color-tier-3: #56ab84;
@@ -53,10 +58,6 @@
   --color-tier-5: #1a8058;
   --color-tier-6: #0b6b4a;
   --color-tier-7: #064f36;
-  --color-danger:    #d70015;
-}
-
-:root {
   /* 다크모드 미지원 — 입력칸·스크롤바 같은 기본 컨트롤도, 브라우저 자동 어둡게도 밝게 고정 (layout.tsx viewport.colorScheme과 짝) */
   color-scheme: only light;
   font-family: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
