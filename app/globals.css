@@ -226,8 +226,11 @@ button, a {
 }
 
 /* 그룹 목록의 줄 구분선 — 왼쪽 16px 들여 그린다(iOS inset separator) */
-.ios-row + .ios-row { box-shadow: inset 0 0.5px 0 0 var(--color-separator); }
-.ios-row + .ios-row::before {
+/* 숨은 파일 input이 두 줄 사이에 끼어도 구분선은 그대로 */
+.ios-row + .ios-row,
+.ios-row + input.hidden + .ios-row { box-shadow: inset 0 0.5px 0 0 var(--color-separator); }
+.ios-row + .ios-row::before,
+.ios-row + input.hidden + .ios-row::before {
   content: ''; position: absolute; left: 0; top: 0; width: 16px; height: 1px; background: inherit;
 }
 /* 색 아이콘 행끼리는 구분선이 아이콘 뒤(16 + 29 + 12)에서 시작 — 설정 앱과 같은 들여쓰기 */
