@@ -7,12 +7,15 @@ import { formatBankAccountInput, isValidBankAccount, normalizeBankAccount, BANK_
 import { usePathname } from 'next/navigation'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import { fetchActivePopupEvents } from '@/app/actions/schedule'
-import { createWorkerAccount, resolveLoginEmail, checkAdminLoginCode, checkPopupAccess, updateMyProfile } from '@/app/actions/workers'
+import { createWorkerAccount, resolveLoginEmail, checkAdminLoginCode, checkPopupAccess, updateMyProfile, uploadMyAvatar } from '@/app/actions/workers'
 import { isValidResidentRegistrationNumber } from '@/lib/resident-id'
 import { formatPhoneInput, isValidKoreanPhone, normalizePhone } from '@/lib/phone'
 import { notifyLoginEvent } from '@/app/actions/discord'
 import { withTimeout } from '@/lib/utils'
 import { PageSkeleton } from '@/components/Skeleton'
+import TierAvatar from '@/components/TierAvatar'
+import { resizeAvatar } from '@/lib/resizeAvatar'
+import { HEALTH_CERT_ISSUE_URL } from '@/lib/links'
 import { Button, FieldRow, Group, Row, Switch, fieldInputCls } from '@/components/ios'
 import type { PopupEvent } from '@/types/database'
 import {
@@ -71,6 +74,10 @@ export default function PasswordGate({ children, initial }: { children: React.Re
   const [signupResidentFront, setSignupResidentFront] = useState('')
   const [signupResidentBack, setSignupResidentBack] = useState('')
   const [signupHealthCert, setSignupHealthCert] = useState<File | null>(null)
+  // 프로필 사진(선택) — 고를 때 256px로 줄여 두고, 가입·자동 로그인 뒤 본인 업로드로 올린다
+  const [signupAvatar, setSignupAvatar] = useState<Blob | null>(null)
+  const [signupAvatarUrl, setSignupAvatarUrl] = useState<string | null>(null)
+  const signupAvatarRef = useRef<HTMLInputElement>(null)
   const [signupInviteCode, setSignupInviteCode] = useState('')
   const [signupConsent, setSignupConsent] = useState(false)
   const [showPrivacyDetail, setShowPrivacyDetail] = useState(false)
@@ -90,6 +97,20 @@ export default function PasswordGate({ children, initial }: { children: React.Re
   const signupResidentFrontRef = useRef<HTMLInputElement>(null)
   const signupResidentBackRef = useRef<HTMLInputElement>(null)
   const signupInviteCodeRef = useRef<HTMLInputElement>(null)
+
+  // 프로필 사진 미리보기 URL — 바뀌거나 빠질 때 이전 것을 해제
+  useEffect(() => () => { if (signupAvatarUrl) URL.revokeObjectURL(signupAvatarUrl) }, [signupAvatarUrl])
+
+  const pickSignupAvatar = async (file: File) => {
+    try {
+      const blob = await resizeAvatar(file)
+      setSignupAvatar(blob)
+      setSignupAvatarUrl(URL.createObjectURL(blob))
+    } catch {
+      setError('이 사진은 쓸 수 없어요. 다른 사진을 골라주세요.')
+    }
+  }
+  const clearSignupAvatar = () => { setSignupAvatar(null); setSignupAvatarUrl(null) }
 
   // PasswordGate는 라우트 전환에도 리마운트되지 않으므로(위 주석 참고) pathname을 deps에 넣어야
   // "/"로 처음 들어왔다가 /pos로 클라이언트 사이드 이동한 경우에도 팝업 목록을 뒤늦게 가져올 수 있다.
@@ -375,11 +396,11 @@ export default function PasswordGate({ children, initial }: { children: React.Re
 
     if (authError || !data.user) {
       // 자동 로그인만 실패한 경우 — 계정은 이미 생성됐으므로 로그인 화면으로 안내
-      setInfo(`가입 완료! 초기 비밀번호는 전화번호(${password})입니다. 로그인해주세요.${signupHealthCert ? ' 보건증은 로그인 후 마이페이지에서 올려주세요.' : ''}`)
+      setInfo(`가입 완료! 초기 비밀번호는 전화번호(${password})입니다. 로그인해주세요.${signupHealthCert || signupAvatar ? ' 보건증·프로필 사진은 로그인 후 MY에서 올려주세요.' : ''}`)
       setView('login')
       setSignupName(''); setSignupEmail(''); setSignupPhone('')
       setSignupBankName(''); setSignupBankAccount(''); setSignupResidentFront(''); setSignupResidentBack('')
-      setSignupHealthCert(null); setSignupInviteCode(''); setSignupConsent(false)
+      setSignupHealthCert(null); clearSignupAvatar(); setSignupInviteCode(''); setSignupConsent(false)
       return
     }
 
@@ -396,10 +417,16 @@ export default function PasswordGate({ children, initial }: { children: React.Re
         : await updateMyProfile({ healthCertUrl: supabase.storage.from('health-certs').getPublicUrl(path).data.publicUrl })
       if (!saved.success) console.error('[signup] 보건증 저장 실패:', saved.error)
     }
+    if (signupAvatar) {
+      const fd = new FormData()
+      fd.append('file', new File([signupAvatar], signupAvatar.type === 'image/webp' ? 'avatar.webp' : 'avatar.jpg', { type: signupAvatar.type }))
+      const saved = await uploadMyAvatar(fd)
+      if (!saved.success) console.error('[signup] 프로필 사진 저장 실패:', saved.error)
+    }
 
     await finishAuth(data.user, email)
     setSignupName(''); setSignupEmail(''); setSignupPhone('')
-    setSignupBankName(''); setSignupBankAccount(''); setSignupHealthCert(null); setSignupInviteCode(''); setSignupConsent(false)
+    setSignupBankName(''); setSignupBankAccount(''); setSignupHealthCert(null); clearSignupAvatar(); setSignupInviteCode(''); setSignupConsent(false)
   }
 
 
@@ -500,6 +527,21 @@ export default function PasswordGate({ children, initial }: { children: React.Re
 
           {view === 'signup' && (
             <form className='flex flex-col gap-6' onSubmit={onSignup}>
+              <div className='flex flex-col items-center gap-2'>
+                <button type='button' onClick={() => signupAvatarRef.current?.click()} aria-label='프로필 사진 고르기'
+                  className='relative rounded-full border-0 bg-transparent p-0 cursor-pointer'>
+                  <TierAvatar src={signupAvatarUrl} name={signupName.trim() || '나'} tierIdx={0} size={84} />
+                  <span aria-hidden className='absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-tint text-white'>
+                    <svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2.2' strokeLinecap='round' strokeLinejoin='round'><path d='M4 8h3l2-3h6l2 3h3v11H4z' /><circle cx='12' cy='13' r='3.5' /></svg>
+                  </span>
+                </button>
+                <input ref={signupAvatarRef} type='file' accept='image/*' className='hidden'
+                  onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pickSignupAvatar(f) }} />
+                {signupAvatarUrl
+                  ? <button type='button' onClick={clearSignupAvatar} className='border-0 bg-transparent p-0 text-[13px] text-label-2 cursor-pointer'>사진 빼기</button>
+                  : <span className='text-[13px] text-label-2'>프로필 사진 (선택)</span>}
+              </div>
+
               <Group header='근무'>
                 {popupSelectField}
                 <FieldRow label='초대 코드'>
@@ -549,9 +591,10 @@ export default function PasswordGate({ children, initial }: { children: React.Re
                   <input ref={signupBankAccountRef} name='signupBankAccount' type='text' inputMode='numeric' className={fieldInputCls} value={signupBankAccount}
                     onChange={(e) => setSignupBankAccount(formatBankAccountInput(e.target.value))} maxLength={BANK_ACCOUNT_MAX_DIGITS} placeholder='숫자만' />
                 </FieldRow>
-                <Row onClick={() => fileInputRef.current?.click()} label='보건증' value={signupHealthCert ? <span className='block max-w-[160px] truncate'>{signupHealthCert.name}</span> : '올리기'} chevron />
                 <input ref={fileInputRef} type='file' accept='image/*,application/pdf' className='hidden'
                   onChange={(e) => setSignupHealthCert(e.target.files?.[0] ?? null)} />
+                <Row onClick={() => fileInputRef.current?.click()} label='보건증' value={signupHealthCert ? <span className='block max-w-[160px] truncate'>{signupHealthCert.name}</span> : '올리기'} chevron />
+                <Row href={HEALTH_CERT_ISSUE_URL} label='보건증 발급하러 가기' sub='정부24 · 새 창' tone='tint' />
               </Group>
 
               <Group
