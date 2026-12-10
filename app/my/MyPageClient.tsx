@@ -10,6 +10,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import NavBar from '@/components/NavBar'
 import TierAvatar from '@/components/TierAvatar'
 import { resizeAvatar } from '@/lib/resizeAvatar'
+import { HEALTH_CERT_ISSUE_URL } from '@/lib/links'
 import { GroupSkeleton, Skeleton } from '@/components/Skeleton'
 import {
   getMyProfile, getMyOrderStats, uploadMyAvatar, removeMyAvatar, updateMyProfile, changeMyPassword, deleteMyAccount, setMyResidentId,
@@ -550,9 +551,10 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
                   onChange={(e) => setEditBankAccount(formatBankAccountInput(e.target.value))}
                   maxLength={BANK_ACCOUNT_MAX_DIGITS} placeholder='숫자만' className={fieldInputCls} />
               </FieldRow>
-              <Row onClick={() => editFileRef.current?.click()} label='보건증' value={editHealthCert ? editHealthCert.name : '교체'} chevron />
               <input ref={editFileRef} type='file' accept='image/*,application/pdf' className='hidden'
                 onChange={(e) => setEditHealthCert(e.target.files?.[0] ?? null)} />
+              <Row onClick={() => editFileRef.current?.click()} label='보건증' value={editHealthCert ? editHealthCert.name : '교체'} chevron />
+              <Row href={HEALTH_CERT_ISSUE_URL} label='보건증 발급하러 가기' sub='정부24 · 새 창' tone='tint' />
             </Group>
           ) : (
             <Group
@@ -573,6 +575,9 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
                   <Row label='보건증' value={profile.health_cert_url
                     ? <a href={profile.health_cert_url} target='_blank' rel='noopener noreferrer' className='text-tint no-underline'>보기</a>
                     : '없음'} />
+                  {isOwnView && !profile.health_cert_url && (
+                    <Row href={HEALTH_CERT_ISSUE_URL} label='보건증 발급하러 가기' sub='정부24 · 새 창' tone='tint' />
+                  )}
                   {(profile.resident_reg_no_masked || !isOwnView) && (
                     <Row label='주민등록번호' value={profile.resident_reg_no_masked ?? '없음'} />
                   )}
