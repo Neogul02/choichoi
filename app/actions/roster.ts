@@ -5,6 +5,7 @@ import type { ApiResponse } from '@/types/api'
 import type { RosterShift, RosterShiftRequirement, RosterAssignment, StaffRole } from '@/types/database'
 import { paidMinutes, shiftRawMinutes, minutesToHours, resolveBreakMinutes } from '@/lib/workhours'
 import { buildTierRanking } from '@/lib/tierRanking'
+import { signAvatarPaths } from '@/lib/avatar-server'
 import { addDays, kstToday, kstYearMonth, ymdToDateStr, monthEndDateStr } from '@/lib/date'
 import { wrap, requireAuth, requireAdmin, requireManagerOrAdmin } from './_base'
 import { ASSIGNMENT_COLUMNS, SNAPSHOT_COLUMNS, DEFAULT_SHIFTS, applyUnitFilter, castAssignment, castAssignments, isAllPopups, materializeFromShift } from '@/lib/roster/query-helpers'
@@ -850,6 +851,8 @@ export async function getCumulativeWorkedHoursAsAdmin(userId: string): Promise<A
 export interface WorkerTierRankingRow {
   name: string
   hours: number
+  /** 본인이 올린 프로필 사진(signed URL) — 없으면 null */
+  avatarUrl: string | null
 }
 
 export interface WorkerTierRankingByRole {
@@ -892,8 +895,21 @@ export async function getWorkerTierRanking(): Promise<ApiResponse<WorkerTierRank
       minutesByStaffId.set(a.staff_id, (minutesByStaffId.get(a.staff_id) ?? 0) + paidMinutes(start, end, a.break_minutes, shift?.break_minutes))
     }
 
-    const rank = (role: 'kitchen' | 'cashier' | 'all') => buildTierRanking(staffRows, minutesByStaffId, role)
-    return { all: rank('all'), kitchen: rank('kitchen'), cashier: rank('cashier') }
+    const ranked = { all: buildTierRanking(staffRows, minutesByStaffId, 'all'), kitchen: buildTierRanking(staffRows, minutesByStaffId, 'kitchen'), cashier: buildTierRanking(staffRows, minutesByStaffId, 'cashier') }
+
+    // 프로필 사진 — 순위에 든 계정만 한 번에 조회·서명
+    const userIds = Array.from(new Set(ranked.all.map(r => r.userId).filter((id): id is string => !!id)))
+    const pathByUser = new Map<string, string>()
+    if (userIds.length > 0) {
+      const { data: avatarRows } = await supabaseAdmin.from('user_profiles').select('id, avatar_path').in('id', userIds).not('avatar_path', 'is', null)
+      for (const r of avatarRows ?? []) if (r.avatar_path) pathByUser.set(r.id, r.avatar_path)
+    }
+    const urlByPath = await signAvatarPaths(Array.from(pathByUser.values()))
+    const withAvatar = (rows: typeof ranked.all): WorkerTierRankingRow[] => rows.map(r => {
+      const path = r.userId ? pathByUser.get(r.userId) : undefined
+      return { name: r.name, hours: r.hours, avatarUrl: (path && urlByPath.get(path)) || null }
+    })
+    return { all: withAvatar(ranked.all), kitchen: withAvatar(ranked.kitchen), cashier: withAvatar(ranked.cashier) }
   })
 }
 

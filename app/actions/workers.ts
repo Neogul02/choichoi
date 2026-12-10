@@ -6,7 +6,8 @@ import { cookies } from 'next/headers'
 // 파일명은 레거시 workers 테이블(2026-07-20 삭제, 코드 참조 0건 확인 후 제거)에서 유래.
 // 실제로는 user_profiles 기반 계정 관리 액션 — staff_profiles(근무자 프로필)와는 별개.
 import { supabaseAdmin } from '@/lib/supabase-admin-client'
-import { getAuthUser, isNextInternalControlFlowError, requireAdmin, wrap } from './_base'
+import { AVATAR_BUCKET, signAvatarPath } from '@/lib/avatar-server'
+import { getAuthUser, isNextInternalControlFlowError, requireAdmin, requireAuth, wrap } from './_base'
 import { ADMIN_CODE_COOKIE, adminCodeProof } from '@/lib/auth-role'
 import { afterFailure, codeMatches, lockedMinutesLeft } from '@/lib/adminCodeLock'
 import { bucketOrderStats, type MyOrderStats } from '@/lib/orderStats'
@@ -17,7 +18,7 @@ import { isValidBankAccount, normalizeBankAccount, BANK_ACCOUNT_RULE_MESSAGE } f
 import type { ApiResponse } from '@/types/api'
 import { ACCOUNT_ROLE_LABEL, type AccountRole } from '@/types/database'
 
-const USER_PROFILE_COLUMNS = 'id, name, phone, bank_name, bank_account, health_cert_url, worker_role, resident_reg_no_masked, created_at'
+const USER_PROFILE_COLUMNS = 'id, name, phone, bank_name, bank_account, health_cert_url, worker_role, resident_reg_no_masked, created_at, avatar_path'
 
 export interface UserProfile {
   id: string
@@ -30,6 +31,13 @@ export interface UserProfile {
   resident_reg_no_masked: string | null
   /** 가입 시각 — 유저관리의 가입순 정렬에 쓴다 */
   created_at: string | null
+  /** avatars 버킷 안 경로 — 화면엔 avatar_url(signed)로 내준다 */
+  avatar_path?: string | null
+  avatar_url?: string | null
+}
+
+async function withAvatarUrl(p: UserProfile): Promise<UserProfile> {
+  return { ...p, avatar_url: await signAvatarPath(p.avatar_path) }
 }
 
 export async function getMyProfile(): Promise<ApiResponse<UserProfile>> {
@@ -45,7 +53,7 @@ export async function getMyProfile(): Promise<ApiResponse<UserProfile>> {
 
     if (error) return { success: false, error: error.message }
     if (!data) return { success: false, error: '프로필 없음' }
-    return { success: true, data: data as UserProfile }
+    return { success: true, data: await withAvatarUrl(data as UserProfile) }
   } catch (err) {
     if (isNextInternalControlFlowError(err)) throw err
     return { success: false, error: String(err) }
@@ -123,7 +131,50 @@ export async function getUserProfileAsAdmin(userId: string): Promise<ApiResponse
       .maybeSingle()
     if (error) throw new Error(error.message)
     if (!data) throw new Error('프로필 없음')
-    return data as UserProfile
+    return withAvatarUrl(data as UserProfile)
+  })
+}
+
+const AVATAR_TYPES: Record<string, string> = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png' }
+// 서버 액션 본문 기본 한도(1MB) 안 — 클라이언트가 256px로 줄여 보내 보통 수십 KB
+const AVATAR_MAX_BYTES = 900 * 1024
+/** 사용자 입력 문제 — 오류 알림 없이 메시지만 돌려준다 */
+const avatarInputError = (message: string) => Object.assign(new Error(message), { expected: true })
+
+/** 본인 프로필 사진 올리기 — 클라이언트가 256px 정사각으로 줄여 보낸다. 옛 사진은 지운다. */
+export async function uploadMyAvatar(formData: FormData): Promise<ApiResponse<{ avatarUrl: string | null }>> {
+  return wrap(async () => {
+    const user = await requireAuth()
+    const file = formData.get('file')
+    if (!(file instanceof File)) throw avatarInputError('사진을 골라주세요.')
+    const ext = AVATAR_TYPES[file.type]
+    if (!ext) throw avatarInputError('JPG·PNG·WEBP 사진만 올릴 수 있어요.')
+    if (file.size > AVATAR_MAX_BYTES) throw avatarInputError('사진이 너무 커요. 다른 사진으로 해주세요.')
+
+    const { data: prev } = await supabaseAdmin.from('user_profiles').select('avatar_path').eq('id', user.id).maybeSingle()
+    const path = `${user.id}/${Date.now()}.${ext}`
+    const { error: upErr } = await supabaseAdmin.storage.from(AVATAR_BUCKET)
+      .upload(path, Buffer.from(await file.arrayBuffer()), { contentType: file.type, upsert: false })
+    if (upErr) throw new Error(upErr.message)
+    const { error: dbErr } = await supabaseAdmin.from('user_profiles').update({ avatar_path: path }).eq('id', user.id)
+    if (dbErr) {
+      await supabaseAdmin.storage.from(AVATAR_BUCKET).remove([path])
+      throw new Error(dbErr.message)
+    }
+    if (prev?.avatar_path) await supabaseAdmin.storage.from(AVATAR_BUCKET).remove([prev.avatar_path])
+    return { avatarUrl: await signAvatarPath(path) }
+  })
+}
+
+/** 본인 프로필 사진 지우기 */
+export async function removeMyAvatar(): Promise<ApiResponse<null>> {
+  return wrap(async () => {
+    const user = await requireAuth()
+    const { data: prev } = await supabaseAdmin.from('user_profiles').select('avatar_path').eq('id', user.id).maybeSingle()
+    const { error } = await supabaseAdmin.from('user_profiles').update({ avatar_path: null }).eq('id', user.id)
+    if (error) throw new Error(error.message)
+    if (prev?.avatar_path) await supabaseAdmin.storage.from(AVATAR_BUCKET).remove([prev.avatar_path])
+    return null
   })
 }
 

@@ -4,13 +4,15 @@ import { hardNavigate } from '@/lib/hardNavigate'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { formatBankAccountInput, normalizeBankAccount, isValidBankAccount, BANK_ACCOUNT_MAX_DIGITS, BANK_ACCOUNT_RULE_MESSAGE } from '@/lib/bank'
 import { toast } from 'sonner'
-import { getWorkerTier, TIER_DOT_COLORS, WORKER_TIERS } from '@/lib/tiers'
+import { getWorkerTier, TIER_DOT_COLORS, TIER_TEXT_COLORS, WORKER_TIERS } from '@/lib/tiers'
 import { DAY_NAMES } from '@/lib/staffing'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import NavBar from '@/components/NavBar'
+import TierAvatar from '@/components/TierAvatar'
+import { resizeAvatar } from '@/lib/resizeAvatar'
 import { GroupSkeleton, Skeleton } from '@/components/Skeleton'
 import {
-  getMyProfile, getMyOrderStats, updateMyProfile, changeMyPassword, deleteMyAccount, setMyResidentId,
+  getMyProfile, getMyOrderStats, uploadMyAvatar, removeMyAvatar, updateMyProfile, changeMyPassword, deleteMyAccount, setMyResidentId,
   getUserProfileAsAdmin, getOrderStatsAsAdmin, fetchAllUserProfiles,
 } from '@/app/actions/workers'
 import { isValidResidentRegistrationNumber } from '@/lib/resident-id'
@@ -111,6 +113,37 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
   const [tierRanking, setTierRanking] = useState<WorkerTierRankingByRole>({ all: [], kitchen: [], cashier: [] })
   const [rankingTab, setRankingTab] = useState<'all' | 'cashier' | 'kitchen'>('all')
   const [showAllRanking, setShowAllRanking] = useState(false)
+  const [isAvatarPending, startAvatarTransition] = useTransition()
+  const avatarFileRef = useRef<HTMLInputElement>(null)
+  const headerTier = getWorkerTier(workedHours)
+
+  const refreshRanking = () => getWorkerTierRanking().then(res => { if (res.success && res.data) setTierRanking(res.data) })
+
+  const handleAvatarPick = (file: File) => {
+    if (!file.type.startsWith('image/')) { toast.error('사진 파일을 골라주세요.'); return }
+    startAvatarTransition(async () => {
+      let blob: Blob
+      try { blob = await resizeAvatar(file) } catch { toast.error('이 사진은 쓸 수 없어요. 다른 사진을 골라주세요.'); return }
+      const fd = new FormData()
+      fd.append('file', new File([blob], blob.type === 'image/webp' ? 'avatar.webp' : 'avatar.jpg', { type: blob.type }))
+      const res = await uploadMyAvatar(fd)
+      if (!res.success) { toast.error(res.error ?? '사진을 올리지 못했어요.'); return }
+      setProfile(p => p ? { ...p, avatar_url: res.data?.avatarUrl ?? null } : p)
+      toast.success('프로필 사진을 바꿨어요.')
+      refreshRanking()
+    })
+  }
+
+  const handleAvatarRemove = () => {
+    if (!confirm('프로필 사진을 삭제할까요?')) return
+    startAvatarTransition(async () => {
+      const res = await removeMyAvatar()
+      if (!res.success) { toast.error(res.error ?? '사진을 삭제하지 못했어요.'); return }
+      setProfile(p => p ? { ...p, avatar_url: null } : p)
+      toast.success('프로필 사진을 삭제했어요.')
+      refreshRanking()
+    })
+  }
 
   // 근무 티어 랭킹 — 조회 대상과 무관한 전체 순위라 프리페치 여부와 별개로 한 번만 불러온다
   useEffect(() => {
@@ -351,15 +384,40 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
             <UserPicker users={userPicker} ownUserId={ownUserId} viewingUserId={viewingUserId} disabled={isSwitchingUser} onPick={handlePickUser} />
           )}
 
-          {/* 프로필 머리 — Apple ID 화면처럼 가운데 원·이름 */}
+          {/* 프로필 머리 — Apple ID 화면처럼 가운데 원·이름. 원 테두리는 근무 등급 색 */}
           <header className='flex flex-col items-center pt-4 text-center'>
-            <div className='flex h-[76px] w-[76px] items-center justify-center rounded-full bg-tint text-[32px] font-semibold text-white' aria-hidden>
-              {displayName.charAt(0)}
-            </div>
+            {(() => {
+              const avatar = (
+                <TierAvatar src={profile?.avatar_url} name={displayName} size={88}
+                  tierIdx={!loading && !isViewedAdmin ? headerTier.idx : null} />
+              )
+              if (!isOwnView) return avatar
+              return (<>
+                <button type='button' onClick={() => avatarFileRef.current?.click()} disabled={isAvatarPending}
+                  aria-label='프로필 사진 바꾸기'
+                  className={`relative rounded-full border-0 bg-transparent p-0 cursor-pointer transition-opacity ${isAvatarPending ? 'opacity-50' : ''}`}>
+                  {avatar}
+                  <span aria-hidden className='absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-tint text-white'>
+                    <svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2.2' strokeLinecap='round' strokeLinejoin='round'><path d='M4 8h3l2-3h6l2 3h3v11H4z' /><circle cx='12' cy='13' r='3.5' /></svg>
+                  </span>
+                </button>
+                <input ref={avatarFileRef} type='file' accept='image/*' className='hidden'
+                  onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleAvatarPick(f) }} />
+              </>)
+            })()}
             <h1 className='m-0 mt-3 text-[26px] font-bold leading-tight tracking-[-0.02em] text-label'>{displayName}</h1>
             <p className='m-0 mt-0.5 text-[15px] text-label-2'>
               {isViewedAdmin ? '관리자' : displayEmail}
             </p>
+            {!loading && !isViewedAdmin && (
+              <p className='m-0 mt-1.5 text-[13px] font-semibold' style={{ color: TIER_TEXT_COLORS[headerTier.idx] }}>{headerTier.current.ko}</p>
+            )}
+            {isOwnView && profile?.avatar_url && (
+              <button type='button' onClick={handleAvatarRemove} disabled={isAvatarPending}
+                className='mt-1 border-0 bg-transparent p-0 text-[13px] text-label-2 cursor-pointer'>
+                사진 삭제
+              </button>
+            )}
             {!isOwnView && (
               <button type='button' onClick={() => ownUserId && handlePickUser(ownUserId, authName ?? '나')}
                 className='mt-2 border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer'>
@@ -432,11 +490,18 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
                   <Row label={<span className='text-label-2'>아직 근무 기록이 없어요</span>} />
                 ) : shown.map((row, i) => {
                   const isMe = row.name === displayName
+                  const rowTier = getWorkerTier(row.hours)
                   return (
                     <Row
                       key={`${row.name}-${i}`}
-                      leading={<span className={`w-6 shrink-0 text-[15px] tabular-nums ${i < 3 ? 'font-semibold text-tint' : 'text-label-3'}`}>{i + 1}</span>}
-                      label={<span className='flex items-center gap-2'><TierBadge hours={row.hours} />{maskMiddleName(row.name)}{isMe && <span className='text-[13px] font-semibold text-tint'>나</span>}</span>}
+                      leading={<span className='flex shrink-0 items-center gap-2.5'>
+                        <span className={`w-5 text-center text-[15px] tabular-nums ${i < 3 ? 'font-semibold text-tint' : 'text-label-3'}`}>{i + 1}</span>
+                        <TierAvatar src={row.avatarUrl} name={row.name} tierIdx={rowTier.idx} size={36} />
+                      </span>}
+                      label={<span className='flex min-w-0 flex-col'>
+                        <span className='flex items-center gap-1.5 truncate'>{maskMiddleName(row.name)}{isMe && <span className='text-[13px] font-semibold text-tint'>나</span>}</span>
+                        <span className='text-[12px] font-semibold leading-tight' style={{ color: TIER_TEXT_COLORS[rowTier.idx] }}>{rowTier.current.ko}</span>
+                      </span>}
                       value={`${row.hours}시간`}
                     />
                   )
@@ -733,8 +798,6 @@ function UserPicker({ users, ownUserId, viewingUserId, disabled, onPick }: {
 
 // ── 근무 등급 — 색 체계의 유일한 예외. 브론즈·실버·골드처럼 이름 자체가 색이라 등급마다 제 색을 쓴다(lib/tiers.ts) ──
 type WorkerTier = ReturnType<typeof getWorkerTier>
-// 흰 바탕 위 등급 이름 글자색 — 메달 색 그대로면 실버·플래티넘이 흐려 읽기 힘들어 한 단계 진하게(대비 4.5:1 이상)
-const TIER_TEXT_COLORS = ['#9a4d1a', '#5f6b79', '#b45309', '#0f766e', '#1d4ed8', '#6d28d9', '#b45309']
 
 /** 메달 — 등급 색 그라데이션 원. 아직 못 간 등급은 회색 */
 function TierMedal({ idx, size, muted }: { idx: number; size: number; muted?: boolean }) {
@@ -746,12 +809,6 @@ function TierMedal({ idx, size, muted }: { idx: number; size: number; muted?: bo
         boxShadow: muted ? undefined : 'inset 0 1px 1px rgba(255,255,255,0.45), inset 0 -1px 2px rgba(0,0,0,0.12)',
       }} />
   )
-}
-
-/** 순위 목록 이름 앞 작은 메달 */
-function TierBadge({ hours }: { hours: number }) {
-  const { idx, current } = getWorkerTier(hours)
-  return <span title={current.ko}><TierMedal idx={idx} size={16} /></span>
 }
 
 function TierCard({ tier, hours, progress, toNext }: { tier: WorkerTier; hours: number; progress: number; toNext: number | null }) {
