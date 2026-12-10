@@ -245,18 +245,79 @@ button, a {
 
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
-/* 스켈레톤 — 회색 칸 위로 옅은 빛 띠가 천천히 지나간다. 깜빡이는 pulse보다 덜 산만하다 */
+/* ── 스켈레톤 ──
+   회색 칸 위로 옅은 빛 띠가 지나간다. 넓은 화면(마우스)에서는 background-attachment: fixed로 화면 전체에 빛 하나가
+   한 번에 훑고 지나가 칸마다 따로 반짝이지 않는다. 폰(터치)은 iOS Safari가 fixed 배경을 무시하므로 칸마다 돌되
+   빛을 더 옅고 느리게 — 작은 화면에서 여러 칸이 동시에 번쩍이면 정신없다. */
 .skeleton {
   background-color: var(--color-fill);
-  background-image: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+  background-image: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.6) 50%, transparent 80%);
   background-size: 200% 100%;
   background-repeat: no-repeat;
-  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+  animation: skeleton-shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@media (hover: hover) and (pointer: fine) {
+  .skeleton {
+    background-size: 100vw 100%;
+    background-attachment: fixed;
+    animation-name: skeleton-shimmer-fixed;
+    animation-duration: 1.8s;
+  }
+}
+@media (hover: none) {
+  .skeleton {
+    background-image: linear-gradient(100deg, transparent 25%, rgba(255, 255, 255, 0.45) 50%, transparent 75%);
+    animation-duration: 2s;
+  }
 }
 @keyframes skeleton-shimmer {
   from { background-position: 150% 0; }
   to { background-position: -50% 0; }
 }
+@keyframes skeleton-shimmer-fixed {
+  from { background-position: -100vw 0; }
+  to { background-position: 100vw 0; }
+}
+
+/* ── 화면 전환 (React ViewTransition · components/RouteTransition) ──
+   폰: iOS 내비게이션처럼 옆으로 밀린다(들어오는 화면 28px, 나가는 화면 반대로 살짝). 넓은 화면: 8px만 움직이는 페이드.
+   나가는 쪽은 짧게, 들어오는 쪽은 조금 길게 — 이전 화면이 새 화면과 다투지 않는다. 눌러서 생긴 움직임이라 바로 끝난다. */
+:root {
+  --vt-shift: 28px;
+  --vt-out: 140ms;
+  --vt-in: 260ms;
+  --vt-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (min-width: 1024px) {
+  :root { --vt-shift: 8px; --vt-out: 120ms; --vt-in: 200ms; }
+}
+::view-transition { pointer-events: none; }
+
+::view-transition-old(.nav-forward) { animation: var(--vt-out) ease-in both vt-fade-out, var(--vt-out) ease-in both vt-to-left; }
+::view-transition-new(.nav-forward) { animation: var(--vt-in) var(--vt-ease) both vt-fade-in, var(--vt-in) var(--vt-ease) both vt-from-right; }
+::view-transition-old(.nav-back)    { animation: var(--vt-out) ease-in both vt-fade-out, var(--vt-out) ease-in both vt-to-right; }
+::view-transition-new(.nav-back)    { animation: var(--vt-in) var(--vt-ease) both vt-fade-in, var(--vt-in) var(--vt-ease) both vt-from-left; }
+::view-transition-old(.page-out)    { animation: var(--vt-out) ease-in both vt-fade-out; }
+::view-transition-new(.page-in)     { animation: var(--vt-in) var(--vt-ease) both vt-fade-in, var(--vt-in) var(--vt-ease) both vt-rise; }
+/* 스켈레톤 → 실제 화면: 스켈레톤만 빠르게 흐려지고 아래 내용이 드러난다 */
+::view-transition-old(.skeleton-out) { animation: 160ms ease-out both vt-fade-out; }
+
+/* 내비는 제자리 — 나가는 사본은 숨겨 두 개가 겹쳐 보이지 않게 */
+::view-transition-group(site-nav) { animation: none; z-index: 100; }
+::view-transition-old(site-nav) { display: none; }
+::view-transition-new(site-nav) { animation: none; }
+
+@keyframes vt-fade-in { from { opacity: 0; } }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-from-right { from { translate: var(--vt-shift) 0; } }
+@keyframes vt-from-left { from { translate: calc(var(--vt-shift) * -1) 0; } }
+@keyframes vt-to-left { to { translate: calc(var(--vt-shift) * -0.4) 0; } }
+@keyframes vt-to-right { to { translate: calc(var(--vt-shift) * 0.4) 0; } }
+@keyframes vt-rise { from { translate: 0 6px; } }
+
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; background-image: none; }
+  /* 움직임은 빼고 짧은 페이드만 남긴다 */
+  ::view-transition-old(*), ::view-transition-new(*) { translate: none !important; animation-duration: 120ms !important; }
+  ::view-transition-group(*) { animation-duration: 0s !important; }
 }

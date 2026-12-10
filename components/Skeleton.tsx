@@ -72,7 +72,7 @@ export function GroupSkeleton({ rows = 3 }: { rows?: number }) {
 /** 글래스 내비 자리 — 실제 헤더와 같은 높이라 페이지가 뜰 때 아래 내용이 밀리지 않는다 */
 export function NavSkeleton() {
   return (
-    <div aria-hidden="true" className="glass shadow-[inset_0_-0.5px_0_rgba(60,60,67,0.29)]">
+    <div aria-hidden="true" className="glass shadow-[inset_0_-0.5px_0_rgba(60,60,67,0.29)]" style={{ viewTransitionName: 'site-nav' }}>
       <div className="flex flex-col gap-2 px-3 py-2.5 lg:flex-row lg:items-center lg:justify-between lg:px-5">
         <Skeleton className="h-7 w-28" />
         <div className="flex gap-2">
