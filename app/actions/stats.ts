@@ -749,3 +749,38 @@ export async function saveManualHourlySales(
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
   return wrap(async () => { await requireAdmin(); return upsertManualHourlySales(parsed.data.popupId, parsed.data.entries); });
 }
+
+// ── 통계탭 '월별·연도별 매출' — 첫 판매일부터 오늘까지 날짜별 매출 + 팝업별 매출 + 수수료 ──────────
+// 묶기(달·해)는 화면이 lib/salesRollup으로 한다 — 탭을 바꿀 때 다시 조회하지 않게 날짜 단위로 한 번에 준다.
+export interface SalesHistory {
+  days: { date: string; revenue: number; orders: number }[]
+  popupDays: { date: string; popupId: number | null; revenue: number }[]
+  fees: { id: number; fee: number | null }[]
+}
+
+export async function fetchSalesHistory(): Promise<ApiResponse<SalesHistory>> {
+  return wrap(async () => {
+    await requireAdmin()
+    // 누적 총매출(get_lifetime_sales_totals)과 같은 시작점 — 첫 팝업 시작일. 그 전 판매(오픈 전 테스트)는 세지 않는다
+    const { data: firstPopup, error: firstErr } = await supabaseAdmin
+      .from('popup_events').select('start_date').order('start_date').limit(1).maybeSingle()
+    if (firstErr) throw firstErr
+    const start = (firstPopup?.start_date as string | undefined) ?? '2000-01-01'
+    const end = kstToday()
+    // rpc도 PostgREST 최대 1,000행에 걸린다 — 날짜·팝업이 쌓이면 넘으므로 끝까지 나눠 읽는다
+    const [dayRows, popupRows, popupsRes] = await Promise.all([
+      selectAllRows<{ sale_date: string; revenue: number | string; orders: number | string }>((a, b) =>
+        supabaseAdmin.rpc('get_day_sales', { p_start: start, p_end: end }).order('sale_date').range(a, b) as never),
+      selectAllRows<PopupDayRow>((a, b) =>
+        supabaseAdmin.rpc('get_popup_day_sales', { p_start: start, p_end: end }).order('sale_date').order('popup_key').range(a, b) as never),
+      supabaseAdmin.from('popup_events').select('id, fee_percent'),
+    ])
+    if (popupsRes.error) throw popupsRes.error
+    return {
+      days: dayRows.map(r => ({ date: r.sale_date, revenue: Number(r.revenue), orders: Number(r.orders) })),
+      // popup_key -1 = 팝업 없는 주문 — 실제 팝업 id만 팝업으로 본다
+      popupDays: popupRows.map(r => ({ date: r.sale_date, popupId: r.popup_key > 0 ? r.popup_key : null, revenue: Number(r.revenue) })),
+      fees: (popupsRes.data ?? []).map(p => ({ id: p.id as number, fee: p.fee_percent == null ? null : Number(p.fee_percent) })),
+    }
+  })
+}
