@@ -12,7 +12,7 @@ import type { TodayPopupSales } from '@/types/api';
 // POS 배틀 칸과 같은 곡선을 쓴다 — recharts는 무거우므로 지연 로드한다
 const SalesBattleChart = dynamic(() => import('@/components/SalesBattleChart'), {
   ssr: false,
-  loading: () => <div className="h-[128px] rounded-lg bg-canvas-soft animate-pulse" />,
+  loading: () => <div className="h-[128px] rounded-lg skeleton" />,
 });
 
 const LINE_COLORS = ['#f59e0b', '#0ea5e9', '#f43f5e', '#8b5cf6', '#14b8a6'];
@@ -136,7 +136,7 @@ export default function TodaySection({ initialPopups }: Props) {
           판매 품목 {breakdown.length > 0 && <span className="font-semibold text-ink-faint">· {breakdown.length}종</span>}
         </p>
         {isLoading ? (
-          <div className="h-24 rounded-lg bg-canvas-soft animate-pulse" />
+          <div className="h-24 rounded-lg skeleton" />
         ) : breakdown.length === 0 ? (
           <p className="m-0 py-4 text-center text-[12px] text-ink-faint">판매된 품목이 없습니다.</p>
         ) : (

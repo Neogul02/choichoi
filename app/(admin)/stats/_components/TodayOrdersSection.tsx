@@ -5,6 +5,7 @@ import SectionHeader from './SectionHeader';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { utcToKst } from '@/lib/date';
 import type { OrderRecordWithItems } from '@/types/api';
+import { ListSkeleton } from '@/components/Skeleton';
 
 interface Props {
   /** 접혀 있으면 조회하지 않는다 — 오늘 주문 전체(품목 포함)는 가장 무거운 조회 */
@@ -63,7 +64,7 @@ export default function TodayOrdersSection({ open, onToggle, orders, todayRevenu
         }
       />
       {isLoading ? (
-        <p className="text-sm text-ink-faint">주문 내역을 불러오는 중입니다...</p>
+        <ListSkeleton rows={5} label="주문 내역 불러오는 중" />
       ) : orders.length === 0 ? (
         <p className="m-0 text-ink-faint text-sm">오늘 주문 내역이 없습니다.</p>
       ) : (

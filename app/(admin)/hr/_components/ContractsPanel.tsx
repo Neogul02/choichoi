@@ -8,6 +8,7 @@ import type { StaffProfile, PopupEvent } from '@/types/database'
 import { showMsg } from '@/lib/toast'
 import CopyText from '@/components/CopyText'
 import ConfirmDialog from '@/components/ConfirmDialog'
+import { ListSkeleton } from '@/components/Skeleton'
 
 type ContractFilter = 'all' | 'signed' | 'pending' | 'missing'
 
@@ -122,7 +123,7 @@ export default function ContractsPanel({ staffList, popups, refreshSignal, onWri
 
       <div className="p-3">
         {contracts === null ? (
-          <p className="text-ink-faint text-sm p-4 text-center m-0">불러오는 중…</p>
+          <ListSkeleton rows={5} label="계약서 불러오는 중" />
         ) : visibleContracts.length === 0 && (!showMissing || missingStaff.length === 0) ? (
           <p className="text-ink-faint text-sm p-6 text-center m-0">표시할 계약서가 없습니다.</p>
         ) : (

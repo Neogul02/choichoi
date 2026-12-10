@@ -14,7 +14,7 @@ import { DAY_NAMES } from '@/lib/staffing';
 // 팝업 탭(차트 포함)은 recharts가 무거워 탭을 열 때 불러온다
 const PopupDayPanel = dynamic(() => import('./PopupDayPanel'), {
   ssr: false,
-  loading: () => <div className="h-60 rounded-lg bg-canvas-soft animate-pulse" />,
+  loading: () => <div className="h-60 rounded-lg skeleton" />,
 });
 
 interface Props {

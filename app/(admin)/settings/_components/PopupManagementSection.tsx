@@ -11,6 +11,7 @@ import {
 import type { PopupEvent } from '@/types/database';
 import { DAY_NAMES } from '@/lib/staffing';
 import PopupClosedDaysPanel from './PopupClosedDaysPanel';
+import { ListSkeleton } from '@/components/Skeleton';
 
 /** feePercent: 입력 문자열 — 비우면 수수료 미설정 */
 type EventForm = { name: string; startDate: string; endDate: string; feePercent: string };
@@ -209,7 +210,7 @@ export default function PopupManagementSection() {
       <p className="mt-0 mb-3 text-xs text-ink-muted">
         비활성 팝업은 로그인·디스플레이의 팝업 선택과 인사 근무 배정에서 숨겨집니다.
       </p>
-      {isLoading ? <p className="text-ink-muted text-sm">불러오는 중…</p> : events.length === 0 ? (
+      {isLoading ? <ListSkeleton rows={4} label="팝업 불러오는 중" /> : events.length === 0 ? (
         <p className="text-ink-faint text-sm">등록된 팝업이 없습니다.</p>
       ) : (
         <ul className="m-0 p-0 list-none space-y-1.5">

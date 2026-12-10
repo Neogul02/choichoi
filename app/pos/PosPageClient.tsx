@@ -35,6 +35,7 @@ import {
 import { getTier } from '@/lib/tiers'
 import { CASHIER_NAME_KEY, POPUP_ID_KEY } from '@/lib/storage-keys'
 import { queryKeys } from '@/lib/queryKeys'
+import { ListSkeleton, Skeleton } from '@/components/Skeleton'
 
 const POS_NOTE_VISIBLE_KEY = 'choichoi_pos_note_visible'
 
@@ -654,9 +655,9 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
             ) : menuQuery.isLoading && menuItems.length === 0 ? (
               <>
                 {Array.from({ length: 6 }).map((_, i) => (
-                  <div key={i} className="rounded-2xl p-3 md:p-3.5 bg-canvas shadow-level-1 h-[92px] animate-pulse">
-                    <div className="h-4 w-3/5 bg-gray-100 rounded mb-2" />
-                    <div className="h-3 w-2/5 bg-gray-100 rounded" />
+                  <div key={i} aria-hidden className="rounded-2xl p-3 md:p-3.5 bg-canvas shadow-level-1 h-[92px]">
+                    <Skeleton className="h-4 w-3/5 mb-2" />
+                    <Skeleton className="h-3 w-2/5" />
                   </div>
                 ))}
               </>
@@ -725,7 +726,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
               최근 주문
             </h2>
             {recentOrdersQuery.isLoading ? (
-              <p className="m-0 text-ink-faint text-sm">불러오는 중…</p>
+              <ListSkeleton rows={3} label="최근 주문 불러오는 중" />
             ) : recentOrdersQuery.isError ? (
               <p className="m-0 text-rose-500 text-sm">
                 불러오지 못했습니다. 다시 시도해주세요.{' '}

@@ -12,6 +12,7 @@ import { DAY_NAMES } from '@/lib/staffing'
 import { showMsg } from '@/lib/toast'
 import NavBar from '@/components/NavBar'
 import { Group, LargeTitle, Row, StaffPage, Switch } from '@/components/ios'
+import { GroupSkeleton, Skeleton } from '@/components/Skeleton'
 
 function pad(n: number) { return String(n).padStart(2, '0') }
 function todayStr() {
@@ -131,7 +132,7 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
   const totalHours = minutesToHours(details.reduce((s, d) => s + d.paidMinutes, 0))
 
   if (!loaded || !cursor) {
-    return <Shell><p className="m-0 py-16 text-center text-[15px] text-label-2">불러오는 중…</p></Shell>
+    return <Shell><div className="flex flex-col gap-7"><Skeleton className="h-8 w-32" /><Skeleton className="h-12 w-48" /><GroupSkeleton rows={4} /></div></Shell>
   }
 
   if (!viewingId) {
@@ -174,7 +175,7 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
         </div>
 
         <Group
-          header={isLoading ? '불러오는 중…' : totalDays === 0 ? '이 달 배정된 근무가 없어요' : `근무 ${totalDays}일 · 유급 ${totalHours}시간`}
+          header={isLoading ? '\u00a0' : totalDays === 0 ? '이 달 배정된 근무가 없어요' : `근무 ${totalDays}일 · 유급 ${totalHours}시간`}
         >
           <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-1">
             <h2 className="m-0 text-[20px] font-bold tracking-[-0.01em] text-label">{cursor.y}년 {cursor.m + 1}월</h2>
@@ -189,8 +190,8 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
             </div>
           </div>
           {isLoading ? (
-            <div className="grid grid-cols-7 gap-y-2 px-2 pb-4 pt-6 animate-pulse">
-              {Array.from({ length: 35 }).map((_, i) => <div key={i} className="mx-auto h-9 w-9 rounded-full bg-grouped" />)}
+            <div role="status" aria-label="근무 달력 불러오는 중" className="grid grid-cols-7 gap-y-2 px-2 pb-4 pt-6">
+              {Array.from({ length: 35 }).map((_, i) => <Skeleton key={i} className="mx-auto h-9 w-9 rounded-full" />)}
             </div>
           ) : (
             <>
@@ -309,7 +310,7 @@ function PayEstimate({ month, details, payInfo, isLoading }: {
           {paid && <span className="text-[12px] font-semibold text-tint bg-tint-soft rounded-full px-2 py-[1px]">지급 완료</span>}
         </div>
         {isLoading ? (
-          <p className="m-0 mt-1 h-[48px] w-48 rounded-lg bg-white/70 animate-pulse" />
+          <Skeleton className="mt-1 h-[48px] w-48" />
         ) : estimate == null ? (
           <>
             <p className="m-0 mt-1 text-[22px] font-semibold text-label">시급이 아직 등록되지 않았어요</p>

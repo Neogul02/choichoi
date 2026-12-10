@@ -16,7 +16,7 @@ import type { TodaysSales, OrderRecordWithItems, CalendarSalesData, TodayPopupSa
 import type { PopupEvent } from '@/types/database';
 
 // recharts를 쓰는 차트 섹션들은 지연 로드 — 초기 번들에서 recharts(수백 KB)를 제외
-const chartFallback = () => <div className="h-40 rounded-lg bg-canvas-soft animate-pulse" />;
+const chartFallback = () => <div className="h-40 rounded-lg skeleton" />;
 const CalculatorBubble = dynamic(() => import('./CalculatorBubble'), { ssr: false });
 const PopupStatsSection = dynamic(() => import('./PopupStatsSection'), { ssr: false, loading: chartFallback });
 
