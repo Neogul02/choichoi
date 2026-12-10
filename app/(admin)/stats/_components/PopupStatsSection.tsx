@@ -18,6 +18,7 @@ import type { MenuSalesItem, DailySalesItem, ManualHourlyEntry, ManualDailyHourl
 import type { PopupEvent } from '@/types/database';
 import { DEFAULT_REPORT_CHARTS, isReportChartAvailable } from '@/components/PopupReportDocument';
 import type { PopupReportData, ReportSection } from '@/components/PopupReportDocument';
+import { Skeleton } from '@/components/Skeleton';
 
 const PopupManualEntryModal = dynamic(() => import('./PopupManualEntryModal'), { ssr: false });
 const PopupDaySheet = dynamic(() => import('./PopupDaySheet'), { ssr: false });
@@ -272,7 +273,7 @@ export default function PopupStatsSection({
 
           {selectedPopup && period && (
             isLoading ? (
-              <p className="text-ink-faint text-sm text-center py-6">데이터를 불러오는 중…</p>
+              <div role="status" aria-label="팝업 통계 불러오는 중" className="space-y-3 py-2"><div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-16" />)}</div><Skeleton className="h-48" /></div>
             ) : (
               <>
                 {/* 운영 기간 진행률 */}

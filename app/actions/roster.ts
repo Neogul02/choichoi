@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin-client'
 import type { ApiResponse } from '@/types/api'
 import type { RosterShift, RosterShiftRequirement, RosterAssignment, StaffRole } from '@/types/database'
 import { paidMinutes, shiftRawMinutes, minutesToHours, resolveBreakMinutes } from '@/lib/workhours'
+import { buildTierRanking } from '@/lib/tierRanking'
 import { addDays, kstToday, kstYearMonth, ymdToDateStr, monthEndDateStr } from '@/lib/date'
 import { wrap, requireAuth, requireAdmin, requireManagerOrAdmin } from './_base'
 import { ASSIGNMENT_COLUMNS, SNAPSHOT_COLUMNS, DEFAULT_SHIFTS, applyUnitFilter, castAssignment, castAssignments, isAllPopups, materializeFromShift } from '@/lib/roster/query-helpers'
@@ -852,6 +853,8 @@ export interface WorkerTierRankingRow {
 }
 
 export interface WorkerTierRankingByRole {
+  /** 부문 구분 없이 합산 — 주방·캐셔 둘 다 뛴 사람은 한 줄 */
+  all: WorkerTierRankingRow[]
   kitchen: WorkerTierRankingRow[]
   cashier: WorkerTierRankingRow[]
 }
@@ -870,7 +873,7 @@ export async function getWorkerTierRanking(): Promise<ApiResponse<WorkerTierRank
       .from('staff_profiles')
       .select('id, name, user_profile_id, staff_role')
     if (staffError) throw new Error(staffError.message)
-    if (!staffRows || staffRows.length === 0) return { kitchen: [], cashier: [] }
+    if (!staffRows || staffRows.length === 0) return { all: [], kitchen: [], cashier: [] }
 
     const staffIds = staffRows.map(s => s.id)
     // 아직 근무하지 않은 미래 배정까지 잡히면 티어가 미리 올라가버린다 — 오늘까지만 합산
@@ -889,25 +892,8 @@ export async function getWorkerTierRanking(): Promise<ApiResponse<WorkerTierRank
       minutesByStaffId.set(a.staff_id, (minutesByStaffId.get(a.staff_id) ?? 0) + paidMinutes(start, end, a.break_minutes, shift?.break_minutes))
     }
 
-    const buildRanking = (role: 'kitchen' | 'cashier'): WorkerTierRankingRow[] => {
-      // 여러 팝업에서 뛰는 사람은 user_profile_id로, 계정이 없는 후보는 staff_id로 묶는다
-      const groups = new Map<string, { name: string; minutes: number }>()
-      for (const s of staffRows) {
-        if (s.staff_role !== role) continue
-        const key = s.user_profile_id ?? `staff:${s.id}`
-        const minutes = minutesByStaffId.get(s.id) ?? 0
-        const existing = groups.get(key)
-        if (existing) existing.minutes += minutes
-        else groups.set(key, { name: s.name, minutes })
-      }
-
-      return Array.from(groups.values())
-        .map(g => ({ name: g.name, hours: minutesToHours(g.minutes) }))
-        .filter(g => g.hours > 0)
-        .sort((a, b) => b.hours - a.hours)
-    }
-
-    return { kitchen: buildRanking('kitchen'), cashier: buildRanking('cashier') }
+    const rank = (role: 'kitchen' | 'cashier' | 'all') => buildTierRanking(staffRows, minutesByStaffId, role)
+    return { all: rank('all'), kitchen: rank('kitchen'), cashier: rank('cashier') }
   })
 }
 

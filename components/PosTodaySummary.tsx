@@ -29,7 +29,7 @@ interface Props {
 // recharts는 무거우므로 배틀 칸과 같이 지연 로드한다 — 블라인드 상태에선 아예 불러오지도 않는다
 const SalesBattleChart = dynamic(() => import('./SalesBattleChart'), {
   ssr: false,
-  loading: () => <div className="h-[128px] rounded-lg bg-canvas-soft animate-pulse" />,
+  loading: () => <div className="h-[128px] rounded-lg skeleton" />,
 });
 
 const MINE_COLOR = '#084431'; // primary-700 — 배틀 칸에서 내 팝업에 쓰는 색과 같다
@@ -165,7 +165,7 @@ export default function PosTodaySummary({ rows, currentPopupId, totalRevenue, to
               판매 품목 {breakdown.length > 0 && <span className="font-semibold text-ink-faint">· {breakdown.length}종</span>}
             </p>
             {menuQuery.isPending ? (
-              <div className="h-20 rounded-lg bg-canvas-soft animate-pulse" />
+              <div className="h-20 rounded-lg skeleton" />
             ) : menuQuery.isError ? (
               <p className="m-0 py-3 text-center text-[11px] text-ink-faint">품목을 불러오지 못했습니다.</p>
             ) : breakdown.length === 0 ? (

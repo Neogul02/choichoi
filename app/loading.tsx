@@ -1,6 +1,11 @@
-import LoadingScreen from '@/components/LoadingScreen'
+import { ViewTransition } from 'react'
+import { PageSkeleton } from '@/components/Skeleton'
 
-// 라우트 전환·서버 프리페치 대기 중 전역 폴백 — 흰 화면 대신 로딩 전용 화면
+// 화면 전환 중 — 곧 뜰 화면 모양 그대로 자리를 잡아 두고, 내용이 오면 빠르게 흐려지며 물러난다
 export default function Loading() {
-  return <LoadingScreen />
+  return (
+    <ViewTransition exit="skeleton-out" default="none">
+      <PageSkeleton variant="staff" />
+    </ViewTransition>
+  )
 }
