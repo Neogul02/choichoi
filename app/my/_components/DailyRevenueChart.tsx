@@ -12,7 +12,8 @@ export default function DailyRevenueChart({ daily, formatPrice, metric, height =
   height?: number
 }) {
   const dataKey = metric
-  const color = metric === 'revenue' ? 'var(--color-primary-700)' : 'var(--color-gold)'
+  // 색 체계: 매출·건수 모두 초록 하나 — 어떤 값인지는 위 세그먼트가 알려준다
+  const color = 'var(--color-tint)'
   const gradId = metric === 'revenue' ? 'myRevGrad' : 'myOrdersGrad'
 
   return (
@@ -24,24 +25,24 @@ export default function DailyRevenueChart({ daily, formatPrice, metric, height =
             <stop offset='95%' stopColor={color} stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid strokeDasharray='3 3' stroke='var(--color-hairline)' vertical={false} />
+        <CartesianGrid strokeDasharray='3 3' stroke='var(--color-separator)' vertical={false} />
         <XAxis
           dataKey='date'
-          tick={{ fontSize: 11, fill: 'var(--color-ink-muted)' }}
+          tick={{ fontSize: 11, fill: 'var(--color-label-2)' }}
           tickFormatter={(v) => v.slice(5)}
           axisLine={false}
           tickLine={false}
           minTickGap={24}
         />
         <YAxis
-          tick={{ fontSize: 11, fill: 'var(--color-ink-muted)' }}
+          tick={{ fontSize: 11, fill: 'var(--color-label-2)' }}
           tickFormatter={(v) => (metric === 'revenue' ? `${(v / 10000).toFixed(0)}만` : `${v}`)}
           axisLine={false}
           tickLine={false}
           width={46}
         />
         <Tooltip
-          cursor={{ stroke: 'var(--color-ink-faint)', strokeDasharray: '3 3' }}
+          cursor={{ stroke: 'var(--color-label-3)', strokeDasharray: '3 3' }}
           content={({ active, payload, label }) => {
             if (!active || !payload?.length) return null
             const v = payload[0].value as number

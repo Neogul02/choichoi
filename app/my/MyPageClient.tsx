@@ -4,7 +4,7 @@ import { hardNavigate } from '@/lib/hardNavigate'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { formatBankAccountInput, normalizeBankAccount, isValidBankAccount, BANK_ACCOUNT_MAX_DIGITS, BANK_ACCOUNT_RULE_MESSAGE } from '@/lib/bank'
 import { toast } from 'sonner'
-import { getWorkerTier, TIER_DOT_COLORS, WORKER_TIERS } from '@/lib/tiers'
+import { getWorkerTier, WORKER_TIERS } from '@/lib/tiers'
 import { DAY_NAMES } from '@/lib/staffing'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import NavBar from '@/components/NavBar'
@@ -370,7 +370,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
             <Group footer='계약서를 확인하고 서명하면 근무를 시작할 수 있어요.'>
               <Row
                 onClick={() => setSigningContract(unsignedContracts[0])}
-                leading={<span className='h-2.5 w-2.5 shrink-0 rounded-full bg-[#ff9500]' aria-hidden />}
+                leading={<span className='h-2.5 w-2.5 shrink-0 rounded-full bg-warn' aria-hidden />}
                 label={`서명할 근로계약서 ${unsignedContracts.length}건`}
                 value={<span className='text-tint'>서명하기</span>}
                 chevron
@@ -432,7 +432,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
                   return (
                     <Row
                       key={`${row.name}-${i}`}
-                      leading={<span className='w-6 shrink-0 text-[15px] tabular-nums font-semibold' style={{ color: ['#d99a00', '#8e8e93', '#b06f3c'][i] ?? 'var(--color-label-3)' }}>{i + 1}</span>}
+                      leading={<span className={`w-6 shrink-0 text-[15px] tabular-nums ${i < 3 ? 'font-semibold text-tint' : 'text-label-3'}`}>{i + 1}</span>}
                       label={<span className='flex items-center gap-2'><TierBadge hours={row.hours} />{maskMiddleName(row.name)}{isMe && <span className='text-[13px] font-semibold text-tint'>나</span>}</span>}
                       value={`${row.hours}시간`}
                     />
@@ -559,7 +559,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
                       )}
                       {c.worker_signed_at
                         ? <span className='text-[15px] text-label-2'>서명 완료</span>
-                        : <span className='text-[15px] font-semibold text-[#c15c00]'>{signable ? '서명하기' : '서명 대기'}</span>}
+                        : <span className='text-[15px] font-semibold text-warn'>{signable ? '서명하기' : '서명 대기'}</span>}
                     </span>
                   }
                   chevron={signable}
@@ -728,18 +728,16 @@ function UserPicker({ users, ownUserId, viewingUserId, disabled, onPick }: {
   )
 }
 
-// ── 근무 등급 — 직원들이 제일 많이 보는 곳이라 여기만 색을 아끼지 않는다 ──
+// ── 근무 등급 — 새 색을 들이지 않고 초록 한 가지의 명도 7단계로 높낮이를 보여준다(globals.css tier-1~7) ──
 type WorkerTier = ReturnType<typeof getWorkerTier>
-// 흰 바탕 위 글자용 — 메달 색을 그대로 쓰면 민트·하늘색이 흐려 읽기 힘들다(대비 4.5:1 이상으로 한 단계 진하게)
-const TIER_TEXT_COLORS = ['#9a4d1a', '#5f6b79', '#b45309', '#0f766e', '#1d4ed8', '#6d28d9', '#b45309']
+const tierColor = (idx: number) => `var(--color-tier-${Math.min(7, idx + 1)})`
 
-/** 메달 — 등급 그라데이션 원 + 레벨 숫자 */
-function TierMedal({ idx, size }: { idx: number; size: number }) {
-  const t = WORKER_TIERS[idx]
+/** 메달 — 등급 명도의 원 + 레벨 숫자 */
+function TierMedal({ idx, size, muted }: { idx: number; size: number; muted?: boolean }) {
   return (
-    <span aria-hidden className='relative flex shrink-0 items-center justify-center rounded-full'
-      style={{ width: size, height: size, background: t.bg, boxShadow: `inset 0 0 0 ${Math.max(1, size / 22)}px rgba(255,255,255,0.45)` }}>
-      <span className='font-bold text-white tabular-nums' style={{ fontSize: size * 0.42, textShadow: '0 1px 2px rgba(0,0,0,0.25)' }}>{t.lv}</span>
+    <span aria-hidden className='flex shrink-0 items-center justify-center rounded-full'
+      style={{ width: size, height: size, backgroundColor: muted ? 'var(--color-fill)' : tierColor(idx) }}>
+      <span className={`font-bold tabular-nums ${muted ? 'text-label-3' : 'text-white'}`} style={{ fontSize: size * 0.42 }}>{WORKER_TIERS[idx].lv}</span>
     </span>
   )
 }
@@ -750,27 +748,24 @@ function TierBadge({ hours }: { hours: number }) {
 }
 
 function TierCard({ tier, hours, progress, toNext }: { tier: WorkerTier; hours: number; progress: number; toNext: number | null }) {
-  const color = TIER_DOT_COLORS[tier.idx]
-  const textColor = TIER_TEXT_COLORS[tier.idx] ?? '#1c1c1e'
-  const nextColor = tier.next ? TIER_DOT_COLORS[tier.idx + 1] : color
   return (
     <Group header='근무 등급' footer={tier.next ? `${tier.next.ko}까지 ${toNext}시간 남았어요.` : '가장 높은 등급이에요.'}>
       <div className='flex items-center gap-4 px-4 py-4'>
         <TierMedal idx={tier.idx} size={64} />
         <div className='min-w-0 flex-1'>
-          <p className='m-0 text-[24px] font-bold leading-tight tracking-[-0.02em]' style={{ color: textColor }}>{tier.current.ko}</p>
+          <p className='m-0 text-[24px] font-bold leading-tight tracking-[-0.02em] text-tint'>{tier.current.ko}</p>
           <p className='m-0 mt-0.5 text-[15px] text-label-2 tabular-nums'>누적 {hours}시간</p>
         </div>
       </div>
       <div className='px-4 pb-4'>
         <div className='h-2 overflow-hidden rounded-full bg-fill'>
-          <div className='h-full rounded-full' style={{ width: `${progress}%`, background: tier.current.bar ?? `linear-gradient(90deg, ${color}, ${nextColor})` }} />
+          <div className='h-full rounded-full bg-tint' style={{ width: `${progress}%` }} />
         </div>
-        {/* 전체 등급 사다리 — 지나온 등급은 색, 남은 등급은 회색 */}
+        {/* 전체 등급 사다리 — 지나온 등급은 초록 명도, 남은 등급은 회색 */}
         <ol className='m-0 mt-3 flex list-none justify-between p-0' aria-label='등급 단계'>
           {WORKER_TIERS.map((t, i) => (
             <li key={t.name} className='flex flex-col items-center gap-1' aria-current={i === tier.idx ? 'step' : undefined}>
-              <span className={i <= tier.idx ? '' : 'opacity-25 grayscale'}><TierMedal idx={i} size={i === tier.idx ? 26 : 20} /></span>
+              <TierMedal idx={i} size={i === tier.idx ? 26 : 20} muted={i > tier.idx} />
               <span className={`text-[11px] ${i === tier.idx ? 'font-semibold text-label' : 'text-label-3'}`}>{t.ko}</span>
             </li>
           ))}
