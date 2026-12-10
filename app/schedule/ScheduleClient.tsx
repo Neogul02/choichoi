@@ -20,7 +20,8 @@ function todayStr() {
 }
 function hhmm(t: string) { return t.slice(0, 5) }
 function dayColor(day: number, fallback = 'text-ink-muted') {
-  return day === 0 ? 'text-red-500' : day === 6 ? 'text-blue-500' : fallback
+  // 색 체계상 일요일만 빨강 — 토요일 파랑은 쓰지 않는다
+  return day === 0 ? 'text-danger' : fallback
 }
 function won(n: number) { return `${n.toLocaleString('ko-KR')}원` }
 
@@ -387,9 +388,9 @@ function WorkDetailList({ details }: { details: StaffDayDetail[] }) {
             label={<>{Number(d.date.slice(5, 7))}월 {Number(d.date.slice(8))}일 <span className={dayColor(day, 'text-label-2')}>{DAY_NAMES[day]}</span></>}
             sub={
               <>
-                <span className={d.isCustomTime ? 'text-[#0a60c9]' : undefined}>{formatTimeRange(d.startTime, d.endTime)}</span>
+                <span className={d.isCustomTime ? 'text-tint' : undefined}>{formatTimeRange(d.startTime, d.endTime)}</span>
                 {' · '}
-                <span className={d.isCustomBreak ? 'text-[#0a60c9]' : undefined}>{d.breakMinutes > 0 ? `휴게 ${formatBreakMinutes(d.breakMinutes)}` : '휴게 없음'}</span>
+                <span className={d.isCustomBreak ? 'text-tint' : undefined}>{d.breakMinutes > 0 ? `휴게 ${formatBreakMinutes(d.breakMinutes)}` : '휴게 없음'}</span>
                 {d.shiftName && <> · {d.shiftName}</>}
               </>
             }

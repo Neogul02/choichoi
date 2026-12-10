@@ -192,7 +192,7 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
                                 key={u.name}
                                 className="flex items-center gap-1 text-[12px] text-label-2"
                               >
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#34c759]" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-tint" />
                                 {u.name}
                               </span>
                             ))}
