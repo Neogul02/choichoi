@@ -241,7 +241,7 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
                             aria-current={pathname === href ? 'page' : undefined}
                             className={`block px-3 py-1.5 lg:px-3.5 text-[14px] lg:text-[15px] rounded-full no-underline font-medium transition-colors duration-150 whitespace-nowrap ${
                               pathname === href
-                                ? 'bg-label text-white'
+                                ? 'bg-tint text-white'
                                 : 'bg-transparent text-label-2 hover:bg-fill hover:text-label'
                             }`}
                           >
