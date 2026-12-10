@@ -13,6 +13,7 @@ import { formatPhoneNumber } from '@/lib/utils'
 import { utcToKstDateStr } from '@/lib/date'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import CopyText from '@/components/CopyText'
+import { ListSkeleton } from '@/components/Skeleton'
 
 // 출근부(kiosk)는 주방 아이패드 전용 계정 — 여기서 빠져 있으면 "직원"으로 보이고, 그걸 누르는 순간
 // 출근부 권한이 사라졌다. 계정에 실제로 저장된 역할을 그대로 보여주고 고를 수 있게 둔다.
@@ -145,7 +146,7 @@ export default function UserManagementSection() {
     }
   }
 
-  if (isLoading) return <p className="text-ink-muted text-sm">불러오는 중…</p>
+  if (isLoading) return <ListSkeleton rows={6} label="직원 불러오는 중" />
   if (users.length === 0) return <p className="text-ink-muted text-sm">등록된 직원이 없습니다.</p>
 
   return (

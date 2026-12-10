@@ -51,7 +51,7 @@ export default function LifetimeTotalCard() {
   return (
     <div ref={ref} className="flex items-center justify-between gap-3 rounded-xl border border-hairline bg-canvas px-4 py-2.5 shadow-level-1 min-h-[58px]">
       {!totals ? (
-        <div className="h-[34px] w-full rounded-lg bg-canvas-soft animate-pulse" />
+        <div className="h-[34px] w-full rounded-lg skeleton" />
       ) : (
         <>
           <div className="min-w-0">

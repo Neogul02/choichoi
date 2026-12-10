@@ -190,12 +190,8 @@ export async function fetchAttendanceBoard(): Promise<ApiResponse<AttendanceBoar
         },
       }
     })
-    // 근무 중 → 출근 전 → 퇴근 완료. 근무 중은 먼저 온 순, 출근 전은 오늘 근무표에 있는 사람이 앞
-    const rank = (i: AttendanceBoardItem) => (!i.record ? 1 : i.record.status === 'open' ? 0 : 2)
-    items.sort((a, b) =>
-      rank(a) - rank(b)
-      || (rank(a) === 0 ? a.record!.clockIn.localeCompare(b.record!.clockIn) : 0)
-      || Number(!a.scheduledToday) - Number(!b.scheduledToday))
+    // 가나다 고정 — 누가 출근·퇴근해도 버튼 자리가 바뀌지 않아 자기 이름을 바로 찾는다. 상태는 버튼 색·문구로 보여준다
+    items.sort((a, b) => a.name.localeCompare(b.name, 'ko') || a.staffId - b.staffId)
     return { today, items }
   })
 }
@@ -433,7 +429,10 @@ export async function fetchAttendanceLog(fromDate: string, toDate: string): Prom
       staff_profiles: { name: string } | null
       roster_assignments: { start_time: string | null; end_time: string | null } | null
     }
-    return ((data ?? []) as unknown as Row[]).map(r => {
+    // 같은 날짜 안에서는 이름 가나다 — DB 정렬(날짜 내림차순)은 그대로 두고 날짜 안만 다시 줄 세운다
+    const rows = ((data ?? []) as unknown as Row[]).sort((a, b) =>
+      b.work_date.localeCompare(a.work_date) || (a.staff_profiles?.name ?? '').localeCompare(b.staff_profiles?.name ?? '', 'ko'))
+    return rows.map(r => {
       const clockInMs = Date.parse(r.clock_in_at)
       // 퇴근 전이면 배정 행이 아직 계획값이다
       const plannedStart = r.status === 'closed' ? r.planned_start_time : r.roster_assignments?.start_time ?? null

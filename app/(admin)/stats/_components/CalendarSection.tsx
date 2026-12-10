@@ -13,6 +13,7 @@ import SectionHeader from './SectionHeader';
 import SalesRollupView from './SalesRollupView';
 import type { RollupUnit } from '@/lib/salesRollup';
 import { DAY_NAMES } from '@/lib/staffing';
+import { CalendarGridSkeleton } from '@/components/Skeleton';
 
 
 
@@ -145,7 +146,7 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
       </div>
 
       {isLoading ? (
-        <div className="py-10 text-center text-ink-faint text-sm">달력 매출을 불러오는 중입니다...</div>
+        <div className="py-2"><CalendarGridSkeleton /></div>
       ) : (
         <div className="grid grid-cols-7 gap-1">
           {DAY_NAMES.map((name, i) => (

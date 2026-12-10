@@ -12,7 +12,7 @@ import { isValidResidentRegistrationNumber } from '@/lib/resident-id'
 import { formatPhoneInput, isValidKoreanPhone, normalizePhone } from '@/lib/phone'
 import { notifyLoginEvent } from '@/app/actions/discord'
 import { withTimeout } from '@/lib/utils'
-import LoadingScreen from '@/components/LoadingScreen'
+import { PageSkeleton } from '@/components/Skeleton'
 import { Button, FieldRow, Group, Row, Switch, fieldInputCls } from '@/components/ios'
 import type { PopupEvent } from '@/types/database'
 import {
@@ -39,6 +39,13 @@ export interface GateInitial {
 }
 
 type AuthUser = { id: string; user_metadata?: { name?: string }; app_metadata?: Record<string, unknown> }
+
+function routeSkeleton(pathname: string | null) {
+  if (!pathname) return 'staff' as const
+  if (pathname.startsWith('/pos') || pathname.startsWith('/attendance') || pathname.startsWith('/inventory')) return 'grid' as const
+  if (pathname.startsWith('/stats') || pathname.startsWith('/hr') || pathname.startsWith('/settings')) return 'admin' as const
+  return 'staff' as const
+}
 
 export default function PasswordGate({ children, initial }: { children: React.ReactNode; initial?: GateInitial }) {
   const pathname = usePathname()
@@ -144,7 +151,8 @@ export default function PasswordGate({ children, initial }: { children: React.Re
   }, [])
 
   if (pathname === '/display' || pathname === '/') return <>{children}</>
-  if (!checked) return <LoadingScreen label="로그인 확인 중…" />
+  // 확인 중에는 대부분 이미 로그인한 사람이라, 곧 뜰 그 화면 모양으로 자리를 잡는다
+  if (!checked) return <PageSkeleton variant={routeSkeleton(pathname)} />
 
   // 로그인 성공(비밀번호 로그인 또는 회원가입 직후 자동 로그인) 후 공통 후처리.
   // 권한은 서버가 app_metadata.role에 기록한다(setUserRole·createWorkerAccount) — 여기서는 이름만 동기화한다.

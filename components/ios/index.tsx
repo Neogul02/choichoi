@@ -40,25 +40,26 @@ export function Group({ header, headerRight, footer, children, className = '' }:
   )
 }
 
-// 설정 앱식 색 아이콘 — 행이 무엇인지 색으로 먼저 알려준다. 색은 의미별로 고정(같은 뜻 = 같은 색).
+// 설정 앱식 아이콘 — 색은 체계대로 두 가지뿐: 기본은 연초록 바탕 + 초록 그림, 위험한 동작만 빨강.
 const ICONS = {
-  calendar: ['#34c759', 'M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z'],
-  clock: ['#007aff', 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z'],
-  chart: ['#ff9500', 'M5 20V10M12 20V4M19 20v-7'],
-  star: ['#af52de', 'm12 3.5 2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5Z'],
-  doc: ['#5ac8fa', 'M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7l-4-4ZM14 3v4h4M9 13h6M9 17h4'],
-  lock: ['#8e8e93', 'M7 11V8a5 5 0 0 1 10 0v3M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1Z'],
-  leave: ['#ff3b30', 'M15 4h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3M10 16l4-4-4-4M14 12H4'],
-  person: ['#5856d6', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0'],
-  won: ['#30b0c7', 'M4 6l3 12 3-9 4 0 3 9 3-12M3 11h18'],
+  calendar: 'M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z',
+  clock: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z',
+  chart: 'M5 20V10M12 20V4M19 20v-7',
+  star: 'm12 3.5 2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5Z',
+  doc: 'M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7l-4-4ZM14 3v4h4M9 13h6M9 17h4',
+  lock: 'M7 11V8a5 5 0 0 1 10 0v3M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1Z',
+  leave: 'M15 4h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3M10 16l4-4-4-4M14 12H4',
+  person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0',
+  won: 'M4 6l3 12 3-9 4 0 3 9 3-12M3 11h18',
 } as const
+const DANGER_ICONS: ReadonlySet<string> = new Set(['leave'])
 export type IconName = keyof typeof ICONS
 
 export function Icon({ name }: { name: IconName }) {
-  const [bg, d] = ICONS[name]
+  const danger = DANGER_ICONS.has(name)
   return (
-    <span aria-hidden className='flex h-[29px] w-[29px] shrink-0 items-center justify-center rounded-[7px]' style={{ backgroundColor: bg }}>
-      <svg width='17' height='17' viewBox='0 0 24 24' fill='none' stroke='#fff' strokeWidth='2.2' strokeLinecap='round' strokeLinejoin='round'><path d={d} /></svg>
+    <span aria-hidden className={`flex h-[29px] w-[29px] shrink-0 items-center justify-center rounded-[7px] ${danger ? 'bg-danger-soft text-danger' : 'bg-tint-soft text-tint'}`}>
+      <svg width='17' height='17' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2.2' strokeLinecap='round' strokeLinejoin='round'><path d={ICONS[name]} /></svg>
     </span>
   )
 }

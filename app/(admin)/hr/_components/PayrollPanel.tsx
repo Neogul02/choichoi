@@ -23,6 +23,7 @@ import { DEFAULT_DEDUCTIONS, isSameDeduction, quickDeductionAmount, type Default
 import CopyText, { copyToClipboard } from '@/components/CopyText'
 import { ROLE_LABELS } from './constants'
 import PayrollDetailModal, { type PayrollPeriod } from './PayrollDetailModal'
+import { ListSkeleton } from '@/components/Skeleton'
 
 // 근로 자료 미리보기 창은 react-pdf·exceljs를 끌고 오므로 버튼을 누를 때만 불러온다
 const InsuranceExportModal = dynamic(() => import('./InsuranceExportModal'), { ssr: false })
@@ -526,7 +527,7 @@ export default function PayrollPanel({ defaultRole, onRetire }: Props) {
 
       {/* 본문 */}
       {isLoading ? (
-        <p className="text-ink-faint text-sm p-6 text-center m-0">불러오는 중…</p>
+        <div className="px-4"><ListSkeleton rows={6} label="급여 불러오는 중" /></div>
       ) : rows.length === 0 ? (
         <p className="text-ink-faint text-sm p-6 text-center m-0">
           {search.trim()

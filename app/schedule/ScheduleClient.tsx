@@ -12,6 +12,7 @@ import { DAY_NAMES } from '@/lib/staffing'
 import { showMsg } from '@/lib/toast'
 import NavBar from '@/components/NavBar'
 import { Group, LargeTitle, Row, StaffPage, Switch } from '@/components/ios'
+import { GroupSkeleton, Skeleton } from '@/components/Skeleton'
 
 function pad(n: number) { return String(n).padStart(2, '0') }
 function todayStr() {
@@ -20,7 +21,8 @@ function todayStr() {
 }
 function hhmm(t: string) { return t.slice(0, 5) }
 function dayColor(day: number, fallback = 'text-ink-muted') {
-  return day === 0 ? 'text-red-500' : day === 6 ? 'text-blue-500' : fallback
+  // 색 체계상 일요일만 빨강 — 토요일 파랑은 쓰지 않는다
+  return day === 0 ? 'text-danger' : fallback
 }
 function won(n: number) { return `${n.toLocaleString('ko-KR')}원` }
 
@@ -130,7 +132,7 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
   const totalHours = minutesToHours(details.reduce((s, d) => s + d.paidMinutes, 0))
 
   if (!loaded || !cursor) {
-    return <Shell><p className="m-0 py-16 text-center text-[15px] text-label-2">불러오는 중…</p></Shell>
+    return <Shell><div className="flex flex-col gap-7"><Skeleton className="h-8 w-32" /><Skeleton className="h-12 w-48" /><GroupSkeleton rows={4} /></div></Shell>
   }
 
   if (!viewingId) {
@@ -173,7 +175,7 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
         </div>
 
         <Group
-          header={isLoading ? '불러오는 중…' : totalDays === 0 ? '이 달 배정된 근무가 없어요' : `근무 ${totalDays}일 · 유급 ${totalHours}시간`}
+          header={isLoading ? '\u00a0' : totalDays === 0 ? '이 달 배정된 근무가 없어요' : `근무 ${totalDays}일 · 유급 ${totalHours}시간`}
         >
           <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-1">
             <h2 className="m-0 text-[20px] font-bold tracking-[-0.01em] text-label">{cursor.y}년 {cursor.m + 1}월</h2>
@@ -188,8 +190,8 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
             </div>
           </div>
           {isLoading ? (
-            <div className="grid grid-cols-7 gap-y-2 px-2 pb-4 pt-6 animate-pulse">
-              {Array.from({ length: 35 }).map((_, i) => <div key={i} className="mx-auto h-9 w-9 rounded-full bg-grouped" />)}
+            <div role="status" aria-label="근무 달력 불러오는 중" className="grid grid-cols-7 gap-y-2 px-2 pb-4 pt-6">
+              {Array.from({ length: 35 }).map((_, i) => <Skeleton key={i} className="mx-auto h-9 w-9 rounded-full" />)}
             </div>
           ) : (
             <>
@@ -308,7 +310,7 @@ function PayEstimate({ month, details, payInfo, isLoading }: {
           {paid && <span className="text-[12px] font-semibold text-tint bg-tint-soft rounded-full px-2 py-[1px]">지급 완료</span>}
         </div>
         {isLoading ? (
-          <p className="m-0 mt-1 h-[48px] w-48 rounded-lg bg-white/70 animate-pulse" />
+          <Skeleton className="mt-1 h-[48px] w-48" />
         ) : estimate == null ? (
           <>
             <p className="m-0 mt-1 text-[22px] font-semibold text-label">시급이 아직 등록되지 않았어요</p>
@@ -387,9 +389,9 @@ function WorkDetailList({ details }: { details: StaffDayDetail[] }) {
             label={<>{Number(d.date.slice(5, 7))}월 {Number(d.date.slice(8))}일 <span className={dayColor(day, 'text-label-2')}>{DAY_NAMES[day]}</span></>}
             sub={
               <>
-                <span className={d.isCustomTime ? 'text-[#0a60c9]' : undefined}>{formatTimeRange(d.startTime, d.endTime)}</span>
+                <span className={d.isCustomTime ? 'text-tint' : undefined}>{formatTimeRange(d.startTime, d.endTime)}</span>
                 {' · '}
-                <span className={d.isCustomBreak ? 'text-[#0a60c9]' : undefined}>{d.breakMinutes > 0 ? `휴게 ${formatBreakMinutes(d.breakMinutes)}` : '휴게 없음'}</span>
+                <span className={d.isCustomBreak ? 'text-tint' : undefined}>{d.breakMinutes > 0 ? `휴게 ${formatBreakMinutes(d.breakMinutes)}` : '휴게 없음'}</span>
                 {d.shiftName && <> · {d.shiftName}</>}
               </>
             }
