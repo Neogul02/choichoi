@@ -98,6 +98,8 @@ export function Row({ label, sub, value, href, onClick, tone, chevron, children,
     </>
   )
   const cls = (icon ? 'has-icon ' : '') + 'ios-row relative flex w-full items-center gap-3 min-h-[44px] px-4 py-2.5 bg-white text-left no-underline border-0'
+  // 바깥 사이트(정부24 등)는 새 탭으로
+  if (href && /^https?:\/\//.test(href)) return <a href={href} target='_blank' rel='noopener noreferrer' className={`${cls} active:bg-fill`}>{body}</a>
   if (href) return <Link href={href} className={`${cls} active:bg-fill`}>{body}</Link>
   if (onClick) return <button type='button' onClick={onClick} className={`${cls} cursor-pointer active:bg-fill focus-visible:outline-2 focus-visible:outline-tint focus-visible:-outline-offset-2`}>{body}</button>
   return <div className={cls}>{body}</div>
