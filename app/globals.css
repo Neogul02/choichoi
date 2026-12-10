@@ -157,8 +157,10 @@ button, a {
 
 /* ── 모바일 입력 확대 방지 ──
    iOS Safari는 16px 미만 입력에 포커스하면 화면 전체를 강제 줌한다.
-   유틸리티 클래스(text-[13px] 등)보다 우선해야 해서 !important 사용 */
-@media (max-width: 767px) {
+   유틸리티 클래스(text-[13px] 등)보다 우선해야 해서 !important 사용.
+   예전엔 폭 767px 이하만 막아 아이패드·가로 모드 아이폰(폭 768px+)에서 계속 확대됐다 — 터치 기기면 폭과 상관없이 적용.
+   layout.tsx의 iOS 전용 maximum-scale=1이 함께 막는다(iOS는 그래도 손가락 확대는 허용). */
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
   input:not([type='checkbox']):not([type='radio']),
   select,
   textarea {
@@ -313,3 +315,6 @@ button, a {
   ::view-transition-old(*), ::view-transition-new(*) { translate: none !important; animation-duration: 120ms !important; }
   ::view-transition-group(*) { animation-duration: 0s !important; }
 }
+
+/* 내비를 접어 둔 사람의 첫 그림 — layout.tsx 스크립트가 붙인 표식으로 헤더를 바로 숨긴다(React가 깨어나면 상태가 이어받는다) */
+html[data-nav-collapsed] [data-nav-header] { display: none; }
