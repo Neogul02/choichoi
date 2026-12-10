@@ -34,7 +34,7 @@
 
   /* ── 직원 화면 색 체계 — 이 목록 밖의 색은 쓰지 않는다 ──
      중립 6개(바탕·글자 3단·선·채움) + 의미 3개(초록=브랜드·선택·진행 / 주황=확인 필요 / 빨강=위험·오류·일요일).
-     등급처럼 단계를 보여야 할 때는 새 색 대신 초록 한 가지를 7단계 명도로 쓴다(tier-1 연함 → tier-7 진함). */
+     예외 하나: 근무 등급(브론즈·실버·골드…)은 이름이 곧 색이라 등급 색을 그대로 쓴다(lib/tiers.ts). */
   --color-grouped:   #f2f2f7;  /* 바탕 */
   --color-label:     #1c1c1e;  /* 본문 */
   --color-label-2:   #6c6c70;  /* 보조 글자 — 흰 바탕 대비 4.9:1 */
@@ -50,14 +50,6 @@
 }
 
 :root {
-  /* 등급 명도 7단계 — JS가 var(--color-tier-N)으로만 읽어 Tailwind가 @theme에 두면 지워버린다. 그래서 여기 둔다 */
-  --color-tier-1: #9fd0b8;
-  --color-tier-2: #7cbf9f;
-  --color-tier-3: #56ab84;
-  --color-tier-4: #34966b;
-  --color-tier-5: #1a8058;
-  --color-tier-6: #0b6b4a;
-  --color-tier-7: #064f36;
   /* 다크모드 미지원 — 입력칸·스크롤바 같은 기본 컨트롤도, 브라우저 자동 어둡게도 밝게 고정 (layout.tsx viewport.colorScheme과 짝) */
   color-scheme: only light;
   font-family: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
