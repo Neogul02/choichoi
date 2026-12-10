@@ -4,7 +4,7 @@ import { hardNavigate } from '@/lib/hardNavigate'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { formatBankAccountInput, normalizeBankAccount, isValidBankAccount, BANK_ACCOUNT_MAX_DIGITS, BANK_ACCOUNT_RULE_MESSAGE } from '@/lib/bank'
 import { toast } from 'sonner'
-import { getWorkerTier, WORKER_TIERS } from '@/lib/tiers'
+import { getWorkerTier, TIER_DOT_COLORS, WORKER_TIERS } from '@/lib/tiers'
 import { DAY_NAMES } from '@/lib/staffing'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import NavBar from '@/components/NavBar'
@@ -731,45 +731,51 @@ function UserPicker({ users, ownUserId, viewingUserId, disabled, onPick }: {
   )
 }
 
-// ── 근무 등급 — 새 색을 들이지 않고 초록 한 가지의 명도 7단계로 높낮이를 보여준다(globals.css tier-1~7) ──
+// ── 근무 등급 — 색 체계의 유일한 예외. 브론즈·실버·골드처럼 이름 자체가 색이라 등급마다 제 색을 쓴다(lib/tiers.ts) ──
 type WorkerTier = ReturnType<typeof getWorkerTier>
-const tierColor = (idx: number) => `var(--color-tier-${Math.min(7, idx + 1)})`
+// 흰 바탕 위 등급 이름 글자색 — 메달 색 그대로면 실버·플래티넘이 흐려 읽기 힘들어 한 단계 진하게(대비 4.5:1 이상)
+const TIER_TEXT_COLORS = ['#9a4d1a', '#5f6b79', '#b45309', '#0f766e', '#1d4ed8', '#6d28d9', '#b45309']
 
-/** 메달 — 등급 명도의 원 + 레벨 숫자 */
+/** 메달 — 등급 색 그라데이션 원. 아직 못 간 등급은 회색 */
 function TierMedal({ idx, size, muted }: { idx: number; size: number; muted?: boolean }) {
   return (
-    <span aria-hidden className='flex shrink-0 items-center justify-center rounded-full'
-      style={{ width: size, height: size, backgroundColor: muted ? 'var(--color-fill)' : tierColor(idx) }}>
-      <span className={`font-bold tabular-nums ${muted ? 'text-label-3' : 'text-white'}`} style={{ fontSize: size * 0.42 }}>{WORKER_TIERS[idx].lv}</span>
-    </span>
+    <span aria-hidden className='block shrink-0 rounded-full'
+      style={{
+        width: size, height: size,
+        background: muted ? 'var(--color-fill)' : WORKER_TIERS[idx].bg,
+        boxShadow: muted ? undefined : 'inset 0 1px 1px rgba(255,255,255,0.45), inset 0 -1px 2px rgba(0,0,0,0.12)',
+      }} />
   )
 }
 
 /** 순위 목록 이름 앞 작은 메달 */
 function TierBadge({ hours }: { hours: number }) {
-  return <TierMedal idx={getWorkerTier(hours).idx} size={20} />
+  const { idx, current } = getWorkerTier(hours)
+  return <span title={current.ko}><TierMedal idx={idx} size={16} /></span>
 }
 
 function TierCard({ tier, hours, progress, toNext }: { tier: WorkerTier; hours: number; progress: number; toNext: number | null }) {
+  const color = TIER_DOT_COLORS[tier.idx]
+  const nextColor = tier.next ? TIER_DOT_COLORS[tier.idx + 1] : color
   return (
     <Group header='근무 등급' footer={tier.next ? `${tier.next.ko}까지 ${toNext}시간 남았어요.` : '가장 높은 등급이에요.'}>
       <div className='flex items-center gap-4 px-4 py-4'>
-        <TierMedal idx={tier.idx} size={64} />
+        <TierMedal idx={tier.idx} size={56} />
         <div className='min-w-0 flex-1'>
-          <p className='m-0 text-[24px] font-bold leading-tight tracking-[-0.02em] text-tint'>{tier.current.ko}</p>
+          <p className='m-0 text-[24px] font-bold leading-tight tracking-[-0.02em]' style={{ color: TIER_TEXT_COLORS[tier.idx] }}>{tier.current.ko}</p>
           <p className='m-0 mt-0.5 text-[15px] text-label-2 tabular-nums'>누적 {hours}시간</p>
         </div>
       </div>
       <div className='px-4 pb-4'>
         <div className='h-2 overflow-hidden rounded-full bg-fill'>
-          <div className='h-full rounded-full bg-tint' style={{ width: `${progress}%` }} />
+          <div className='h-full rounded-full' style={{ width: `${progress}%`, background: tier.current.bar ?? `linear-gradient(90deg, ${color}, ${nextColor})` }} />
         </div>
-        {/* 전체 등급 사다리 — 지나온 등급은 초록 명도, 남은 등급은 회색 */}
+        {/* 전체 등급 단계 — 지나온 등급은 제 색, 남은 등급은 회색 */}
         <ol className='m-0 mt-3 flex list-none justify-between p-0' aria-label='등급 단계'>
           {WORKER_TIERS.map((t, i) => (
             <li key={t.name} className='flex flex-col items-center gap-1' aria-current={i === tier.idx ? 'step' : undefined}>
-              <TierMedal idx={i} size={i === tier.idx ? 26 : 20} muted={i > tier.idx} />
-              <span className={`text-[11px] ${i === tier.idx ? 'font-semibold text-label' : 'text-label-3'}`}>{t.ko}</span>
+              <span className='flex h-[22px] items-center'><TierMedal idx={i} size={i === tier.idx ? 22 : 16} muted={i > tier.idx} /></span>
+              <span className={`text-[11px] ${i === tier.idx ? 'font-semibold' : 'text-label-3'}`} style={i === tier.idx ? { color: TIER_TEXT_COLORS[i] } : undefined}>{t.ko}</span>
             </li>
           ))}
         </ol>
