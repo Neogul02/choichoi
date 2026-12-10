@@ -31,6 +31,18 @@
   --color-gold:      #b8842f;
   --color-gold-soft: #f6ecd7;
   --color-gold-line: #e3cd9c;
+
+  /* ── 직원 화면(MY·내 근무·내비) — Apple 그룹 목록 체계. 관리자 화면은 위 토큰을 그대로 쓴다 ── */
+  --color-grouped:   #f2f2f7;  /* 그룹 목록 바탕 */
+  --color-label:     #1c1c1e;
+  --color-label-2:   #6c6c70;  /* 보조 글자 — 흰 바탕 대비 4.9:1 */
+  --color-label-3:   #aeaeb2;
+  --color-separator: #e3e3e8;
+  --color-fill:      #e9e9ee;  /* 세그먼트·스위치 바탕 */
+  --color-tint:      #0b6b4a;  /* 브랜드 초록을 화면용으로 한 단계 밝힌 값 */
+  --color-tint-soft: #e3f1ea;
+  --color-warn:      #c15c00;  /* 주의 글자(흰 바탕 대비 4.6:1) */
+  --color-danger:    #d70015;
 }
 
 :root {
@@ -196,3 +208,22 @@ button, a {
 @media (prefers-reduced-motion: reduce) {
   .attendance-working { animation: none; }
 }
+
+/* ── 직원 화면 유리 막대 — 내용이 비쳐 보이는 흐림 배경 ── */
+@utility glass {
+  background-color: rgba(249, 249, 251, 0.72);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+/* 그룹 목록의 줄 구분선 — 왼쪽 16px 들여 그린다(iOS inset separator) */
+.ios-row + .ios-row { box-shadow: inset 0 0.5px 0 0 var(--color-separator); }
+.ios-row + .ios-row::before {
+  content: ''; position: absolute; left: 0; top: 0; width: 16px; height: 1px; background: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ios-anim { transition: none !important; }
+}
+
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
