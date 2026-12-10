@@ -44,7 +44,15 @@ async function getGateInitial(): Promise<GateInitial> {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const gateInitial = await getGateInitial();
   return (
-    <html lang="ko">
+    // suppressHydrationWarning(html) — 아래 스크립트가 하이드레이션 전에 data-nav-collapsed를 붙인다
+    <html lang="ko" suppressHydrationWarning>
+      <head>
+        {/* 내비를 접어 둔 사람은 첫 그림부터 접힌 상태로 — React가 깨어나기 전에 펼쳐졌다 접히며 화면이 흔들리던 것 방지 */}
+        <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('choichoi_nav_collapsed')==='true')document.documentElement.dataset.navCollapsed='1'}catch(e){}" }} />
+        {/* iOS 입력 포커스 확대 방지 — iOS만 maximum-scale=1을 붙인다. iOS는 이 값이 있어도 두 손가락 확대는 허용하지만,
+            안드로이드는 확대 자체를 막아버려 접근성이 깨지므로 안드로이드에는 붙이지 않는다(안드로이드는 원래 자동 확대가 없다) */}
+        <script dangerouslySetInnerHTML={{ __html: "try{if(/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)){var f=function(){var m=document.querySelector('meta[name=viewport]');if(m&&m.content.indexOf('maximum-scale')<0)m.content+=', maximum-scale=1'};f();document.addEventListener('DOMContentLoaded',f)}}catch(e){}" }} />
+      </head>
       {/* suppressHydrationWarning — 브라우저 확장이 React 하이드레이션 전에 <body>에 제 표식을
           심는다(`__processed_<uuid>__="true"` 같은 속성). 확장이 고친 DOM이 React에게는 "서버가 보낸
           HTML"로 보여 매번 하이드레이션 불일치로 잡힌다. 우리 코드는 <body>에 속성을 하나도 주지 않으므로

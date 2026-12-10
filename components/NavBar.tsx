@@ -5,7 +5,7 @@ import { FEATURES } from '@/lib/features';
 import { hardNavigate } from '@/lib/hardNavigate';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePresence, type PresenceUser } from '@/hooks/usePresence';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
@@ -49,13 +49,13 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
   const [cashierName, setCashierName] = useState<string | null>(null);
   const [popupName, setPopupName] = useState<string | null>(null);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => { setMounted(true); }, []);
 
   const ownActiveCashiers = usePresence(activeCashiersProp !== undefined ? null : cashierName);
   const activeCashiers = activeCashiersProp ?? ownActiveCashiers;
 
-  useEffect(() => {
+  // 저장된 값(접힘·이름·근무지·역할)은 화면을 그리기 전에 반영한다 — useEffect면 기본값으로 한 번 그려진 뒤
+  // 바뀌어 내비가 깜빡이고 높이가 흔들렸다. NavBar는 페이지마다 새로 마운트되므로 이동할 때마다 그 일이 있었다.
+  useLayoutEffect(() => {
     try {
       setCollapsed(localStorage.getItem(NAV_COLLAPSED_KEY) === 'true');
       setCashierName(localStorage.getItem(CASHIER_NAME_KEY));
@@ -64,7 +64,11 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
       const cachedRole = localStorage.getItem(APP_ROLE_KEY);
       if (cachedRole === 'admin' || cachedRole === 'manager') setRole(cachedRole);
       if (cachedRole === 'kiosk') setIsKiosk(true);
+      setIsKitchen(localStorage.getItem(WORKER_ROLE_KEY) === 'kitchen');
     } catch { /* ignore */ }
+  }, []);
+
+  useEffect(() => {
 
     const supabase = createSupabaseBrowserClient();
 
@@ -149,6 +153,9 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
     setCollapsed((prev) => {
       const next = !prev;
       try { localStorage.setItem(NAV_COLLAPSED_KEY, String(next)); } catch { /* ignore */ }
+      // layout.tsx의 첫 그림용 표식도 같이 — 남아 있으면 CSS가 펼친 헤더를 숨긴다
+      if (next) document.documentElement.dataset.navCollapsed = '1';
+      else delete document.documentElement.dataset.navCollapsed;
       return next;
     });
   };
@@ -168,12 +175,8 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
     <>
       {/* 화면 전환 때 내비는 제자리에 둔다(globals.css site-nav) — 내용만 움직여야 어디로 갔는지 읽힌다 */}
       <div className="relative z-30" style={{ viewTransitionName: 'site-nav' }}>
-        {/* mounted가 되기 전(=localStorage에서 교정된 collapsed 값이 아직 반영되기 전)에는
-            숨겨서, 이전에 접어둔 사용자가 열린 상태로 반짝였다가 닫히는 플래시를 방지한다.
-            AnimatePresence 자체는 항상 마운트돼 있어 이 래퍼는 순수 CSS 토글이며,
-            헤더는 최초 렌더부터 트리에 존재하므로 collapsed=false인 사용자에게는
-            새로운 진입 애니메이션이 추가로 재생되지 않는다. */}
-        <div className={mounted ? undefined : 'invisible h-0 overflow-hidden'}>
+        {/* 접어 둔 사람의 첫 그림(하이드레이션 전)은 layout.tsx 스크립트가 <html data-nav-collapsed>로 숨긴다(globals.css) */}
+        <div>
         <AnimatePresence initial={false}>
           {!collapsed && (
             <motion.header
@@ -182,19 +185,20 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.22, ease: 'easeInOut' }}
+              data-nav-header
               className="overflow-hidden glass shadow-[inset_0_-0.5px_0_rgba(60,60,67,0.29)]"
             >
               <div className="px-3 lg:px-5 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 lg:gap-0">
-                {/* 1단: 로고 + 접속자 + 모바일 전용 액션 */}
-                <div className="flex items-center justify-between gap-3">
+                {/* 1단: 로고 + 접속자 + 모바일 전용 액션 — 높이 고정(h-9): 늦게 채워지는 이름·근무지 배지가 줄 높이를 바꾸지 않게 */}
+                <div className="flex h-9 items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <Link href={visibleLinks[0]?.href ?? '/my'} className="m-0 text-[20px] lg:text-[22px] font-bold tracking-[-0.02em] text-label shrink-0 no-underline hover:opacity-70 transition-opacity">ChoiChoi</Link>
                     {/* 근무지 배지 — 눌러서 로그아웃 없이 바꾼다(권한은 서버가 확인) */}
                     {popupName && <PopupSwitcher popupName={popupName} />}
                     {activeCashiers.length > 0 && (
-                      <div className="flex items-center gap-1.5 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
                         <span className="hidden lg:inline text-[12px] text-label-3 shrink-0">접속 중</span>
-                        <div className="flex gap-1 flex-wrap">
+                        <div className="flex gap-2 flex-nowrap whitespace-nowrap">
                           {activeCashiers.map((u) => (
                               <span
                                 key={u.name}
@@ -239,7 +243,7 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
                 </div>
 
                 {/* 2단: 네비게이션 + 데스크탑 전용 액션 */}
-                <div className="flex items-center justify-between lg:justify-end gap-2 min-w-0">
+                <div className="flex h-9 items-center justify-between lg:justify-end gap-2 min-w-0">
                   <nav className="min-w-0 flex-1 lg:flex-initial">
                     <ul className="flex gap-1.5 lg:gap-2 m-0 p-0 list-none flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                       {visibleLinks.map(({ href, label }) => (
