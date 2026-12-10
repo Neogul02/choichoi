@@ -10,6 +10,8 @@ import type { CalendarSalesData, ManualSalesEntry } from '@/types/api';
 import type { PopupEvent } from '@/types/database';
 import DayDetailModal from './DayDetailModal';
 import SectionHeader from './SectionHeader';
+import SalesRollupView from './SalesRollupView';
+import type { RollupUnit } from '@/lib/salesRollup';
 import { DAY_NAMES } from '@/lib/staffing';
 
 
@@ -44,6 +46,28 @@ interface Props {
 
 export default function CalendarSection({ calendarSales, popupEvents, calendarMonth, isLoading, todayStr, onMonthChange, saveDay, removeDay, onPopupSaved }: Props) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  // 보기 단위 — 기본은 월별(전체 매출을 한눈에). 일별이 기존 달력이다
+  const [view, setView] = useState<'day' | RollupUnit>('month');
+  const openMonth = (ym: string) => {
+    const offset = (Number(ym.slice(0, 4)) - calendarMonth.getFullYear()) * 12 + (Number(ym.slice(5, 7)) - 1 - calendarMonth.getMonth());
+    if (offset !== 0) onMonthChange(offset);
+    setView('day');
+  };
+  const viewTabs = (
+    <div role="tablist" aria-label="매출 보기 단위" className="flex w-full rounded-lg border border-hairline-strong bg-canvas p-0.5">
+      {([['day', '일별'], ['month', '월별'], ['year', '연도별']] as const).map(([v, label]) => (
+        <button
+          key={v}
+          role="tab"
+          aria-selected={view === v}
+          onClick={() => setView(v)}
+          className={`flex-1 px-2.5 h-8 rounded-md border-0 text-[12px] font-bold cursor-pointer transition ${view === v ? 'bg-primary-700 text-white' : 'bg-transparent text-ink-muted hover:text-ink'}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
   // ?? {}가 매 렌더 새 객체를 만들어 아래 useMemo 의존성이 매번 바뀌는 것을 막는다
   const manualByDate: Record<string, ManualSalesEntry> = useMemo(
     () => calendarSales.manualByDate ?? {},
@@ -94,14 +118,20 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
     <div className="min-w-0 bg-canvas-soft rounded-xl p-4 border border-hairline">
       <SectionHeader
         title="날짜별 매출 프리뷰"
-        right={
+        right={view !== 'day' ? undefined : (
           <div className="flex items-center gap-1.5">
             <button className="w-8 h-8 rounded-lg bg-canvas border border-hairline-strong flex items-center justify-center cursor-pointer text-ink-secondary hover:bg-canvas-soft text-lg leading-none font-bold" onClick={() => onMonthChange(-1)}>‹</button>
             <strong className="min-w-[104px] text-center text-[13px] font-bold text-ink-secondary">{monthYearLabel}</strong>
             <button className="w-8 h-8 rounded-lg bg-canvas border border-hairline-strong flex items-center justify-center cursor-pointer text-ink-secondary hover:bg-canvas-soft text-lg leading-none font-bold" onClick={() => onMonthChange(1)}>›</button>
           </div>
-        }
+        )}
       />
+      {/* 좁은 화면에서도 달 이동 버튼과 겹치지 않게 보기 탭은 제목 아래 한 줄 */}
+      <div className="mb-3">{viewTabs}</div>
+
+      {view !== 'day' ? (
+        <SalesRollupView unit={view} todayStr={todayStr} onOpenMonth={openMonth} />
+      ) : (<>
 
       <div className="grid grid-cols-2 gap-2 mb-3">
         <div className="bg-canvas border border-hairline rounded-xl px-3 py-2.5 text-center">
@@ -270,6 +300,7 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
           )}
         </div>
       )}
+      </>)}
 
     </div>
 
