@@ -8,6 +8,7 @@ import { DAY_NAMES as DAY_KO } from '@/lib/staffing'
 import { decryptResidentId } from '@/lib/pii-crypto'
 import { isDefaultDeduction, splitSocialInsurance, type DefaultDeduction } from '@/lib/payroll-deductions'
 import { evaluatePension, type PensionResult } from '@/lib/nationalPension'
+import { FEATURES } from '@/lib/features'
 import { averageDailyHours, continuousStartDate, JOB_CODE } from '@/lib/insuranceReport'
 import { selectAllRows } from '@/lib/selectAllRows'
 import { basePayByDate, type PaySegment } from '@/lib/wagePolicy'
@@ -739,7 +740,10 @@ export async function fetchStaffPayEstimateInfo(
         .select('staff_id', { count: 'exact', head: true })
         .eq('period_key', periodKey)
         .eq('staff_id', staffId),
-      personStaffIds(staffId).then(ids => computePensionStatusUnchecked(year, month, ids)),
+      // 3.3% 정산 기간(lib/features)에는 근무자 화면에 국민연금·건강보험 예상 공제·안내를 내지 않는다
+      FEATURES.socialInsuranceAuto
+        ? personStaffIds(staffId).then(ids => computePensionStatusUnchecked(year, month, ids))
+        : Promise.resolve({} as Record<number, PensionRow>),
     ])
     if (adjError) throw new Error(adjError.message)
     if (paidError) throw new Error(paidError.message)

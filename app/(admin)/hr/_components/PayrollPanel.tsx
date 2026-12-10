@@ -17,6 +17,7 @@ import { formatPhoneNumber } from '@/lib/utils'
 import { phoneMatches } from '@/lib/phone'
 import { DAY_NAMES } from '@/lib/staffing'
 import { pensionReportDeadline } from '@/lib/nationalPension'
+import { FEATURES } from '@/lib/features'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import { DEFAULT_DEDUCTIONS, isSameDeduction, quickDeductionAmount, type DefaultDeduction } from '@/lib/payroll-deductions'
 import CopyText, { copyToClipboard } from '@/components/CopyText'
@@ -25,6 +26,7 @@ import PayrollDetailModal, { type PayrollPeriod } from './PayrollDetailModal'
 
 // 근로 자료 미리보기 창은 react-pdf·exceljs를 끌고 오므로 버튼을 누를 때만 불러온다
 const InsuranceExportModal = dynamic(() => import('./InsuranceExportModal'), { ssr: false })
+type InsuranceExportKind = import('./InsuranceExportModal').InsuranceExportKind
 
 interface Props {
   defaultRole: StaffRole
@@ -196,9 +198,10 @@ export default function PayrollPanel({ defaultRole, onRetire }: Props) {
       if (!res.success) throw new Error(res.error || '국민연금 판정 조회 실패')
       return res.data ?? {}
     },
-    enabled: mode === 'month' && cursor != null,
+    // 3.3% 정산 기간에는 판정을 아예 하지 않는다 — 배너·배지·자동 공제·상세 안내가 모두 사라진다(lib/features)
+    enabled: FEATURES.socialInsuranceAuto && mode === 'month' && cursor != null,
   })
-  const pension = mode === 'month' ? pensionQuery.data ?? null : null
+  const pension = FEATURES.socialInsuranceAuto && mode === 'month' ? pensionQuery.data ?? null : null
 
   const defaultsQuery = useQuery<Record<number, DefaultDeduction>>({
     queryKey: ['payroll-default-deductions'],
@@ -282,9 +285,9 @@ export default function PayrollPanel({ defaultRole, onRetire }: Props) {
   // 돈이 움직이는 일괄 작업은 확인 창을 한 번 거친다
   const [defaultsConfirmOpen, setDefaultsConfirmOpen] = useState(false)
   // 세무사에게 보내는 월별 4대보험 자료 — 역할 탭과 무관하게 그 달 일한 모든 사람(주방·캐셔 합산)
-  const [exportingInsurance, setExportingInsurance] = useState<'excel' | 'pdf' | null>(null)
-  const [exportTarget, setExportTarget] = useState<{ kind: 'excel' | 'pdf'; rows: InsuranceReportRow[]; y: number; m: number } | null>(null)
-  const handleExportInsurance = async (kind: 'excel' | 'pdf') => {
+  const [exportingInsurance, setExportingInsurance] = useState<InsuranceExportKind | null>(null)
+  const [exportTarget, setExportTarget] = useState<{ kind: InsuranceExportKind; rows: InsuranceReportRow[]; y: number; m: number } | null>(null)
+  const handleExportInsurance = async (kind: InsuranceExportKind) => {
     if (!cursor) return
     setExportingInsurance(kind)
     try {
@@ -470,6 +473,14 @@ export default function PayrollPanel({ defaultRole, onRetire }: Props) {
                 className="shrink-0 px-3 py-1.5 rounded-xl bg-canvas border border-hairline text-[12px] font-bold text-ink-muted cursor-pointer hover:bg-canvas-strong transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {exportingInsurance === 'pdf' ? '불러오는 중…' : '근로내용 확인신고서(PDF)'}
+              </button>
+              <button
+                onClick={() => handleExportInsurance('business')}
+                disabled={exportingInsurance != null || cursor == null}
+                title="3.3% 원천징수 신고용 — 홈택스 간이지급명세서(거주자의 사업소득) 항목: 귀속·지급연월, 업종코드, 성명, 주민번호, 지급액, 소득세·지방소득세"
+                className="shrink-0 px-3 py-1.5 rounded-xl bg-canvas border border-hairline text-[12px] font-bold text-ink-muted cursor-pointer hover:bg-canvas-strong transition disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {exportingInsurance === 'business' ? '불러오는 중…' : '사업소득 간이지급명세서(엑셀)'}
               </button>
             </>
           )}
