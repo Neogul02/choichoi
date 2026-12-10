@@ -9,7 +9,7 @@ import { DAY_NAMES } from '@/lib/staffing';
 
 const PopupDayPanel = dynamic(() => import('./PopupDayPanel'), {
   ssr: false,
-  loading: () => <div className="h-60 rounded-lg bg-canvas-soft animate-pulse" />,
+  loading: () => <div className="h-60 rounded-lg skeleton" />,
 });
 
 const label = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일 (${DAY_NAMES[new Date(`${d}T00:00:00`).getDay()]})`;

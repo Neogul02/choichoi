@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchSalesHistory, type SalesHistory } from '@/app/actions/stats';
 import { rollupSales, rollupTotal, type RollupUnit } from '@/lib/salesRollup';
 import { formatPrice } from '@/lib/utils';
+import { ListSkeleton } from '@/components/Skeleton';
 
 interface Props {
   unit: RollupUnit;
@@ -40,7 +41,7 @@ export default function SalesRollupView({ unit, todayStr, onOpenMonth }: Props) 
   const first = rows[0]?.key;
   const last = rows[rows.length - 1]?.key;
 
-  if (isPending) return <div className="py-10 text-center text-ink-faint text-sm">전체 매출을 불러오는 중입니다...</div>;
+  if (isPending) return <div className="py-2"><ListSkeleton rows={6} label="전체 매출 불러오는 중" /></div>;
   if (isError || !data) return <div className="py-10 text-center text-rose-600 text-sm">매출 기록을 불러오지 못했습니다. 새로고침해 주세요.</div>;
   if (rows.length === 0) return <div className="py-10 text-center text-ink-faint text-sm">아직 매출 기록이 없습니다.</div>;
 

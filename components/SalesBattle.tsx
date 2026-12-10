@@ -17,7 +17,7 @@ interface Props {
 // 통계탭과 같은 방식으로 지연 로드한다 — 블라인드 상태에선 아예 불러오지도 않는다.
 const SalesBattleChart = dynamic(() => import('./SalesBattleChart'), {
   ssr: false,
-  loading: () => <div className="h-[128px] rounded-lg bg-canvas-soft animate-pulse" />,
+  loading: () => <div className="h-[128px] rounded-lg skeleton" />,
 });
 
 // globals.css의 primary 음영은 50·100·200·600·700·800만 정의돼 있다.

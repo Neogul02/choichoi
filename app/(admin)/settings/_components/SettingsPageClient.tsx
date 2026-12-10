@@ -12,6 +12,7 @@ import type { MenuItem } from '@/types/database';
 import DevToolsSection from './DevToolsSection';
 import UserManagementSection from './UserManagementSection';
 import PopupManagementSection from './PopupManagementSection';
+import { ListSkeleton } from '@/components/Skeleton';
 
 type ActiveTab = 'menu' | 'popups' | 'users' | 'devtools';
 
@@ -330,7 +331,7 @@ export default function SettingsPageClient({ initialMenuItems }: { initialMenuIt
                   )}
                 </div>
               )}
-              {isLoading ? <p className="text-ink-muted text-sm">불러오는 중…</p> : (
+              {isLoading ? <ListSkeleton rows={5} /> : (
                 <ul className="m-0 p-0 list-none space-y-1.5">
                   {activeMenuItems.map(item => {
                     const draft = inlineEdits[item.id];

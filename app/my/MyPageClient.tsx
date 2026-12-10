@@ -8,6 +8,7 @@ import { getWorkerTier, WORKER_TIERS } from '@/lib/tiers'
 import { DAY_NAMES } from '@/lib/staffing'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import NavBar from '@/components/NavBar'
+import { GroupSkeleton, Skeleton } from '@/components/Skeleton'
 import {
   getMyProfile, getMyOrderStats, updateMyProfile, changeMyPassword, deleteMyAccount, setMyResidentId,
   getUserProfileAsAdmin, getOrderStatsAsAdmin, fetchAllUserProfiles,
@@ -29,7 +30,7 @@ const WorkerSignModal = dynamic(() => import('@/components/WorkerSignModal'), { 
 // recharts(무거운 차트 라이브러리)를 본 번들에서 분리 — 차트가 보이는 경우에만 로드
 const DailyRevenueChart = dynamic(() => import('./_components/DailyRevenueChart'), {
   ssr: false,
-  loading: () => <div className='h-[200px] rounded-lg bg-grouped animate-pulse' />,
+  loading: () => <div className='h-[200px] rounded-lg skeleton' />,
 })
 
 function pad(n: number) { return String(n).padStart(2, '0') }
@@ -107,8 +108,8 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
 
   const [contracts, setContracts] = useState<ContractRecord[]>(initial?.contracts ?? [])
   const [signingContract, setSigningContract] = useState<ContractRecord | null>(null)
-  const [tierRanking, setTierRanking] = useState<WorkerTierRankingByRole>({ kitchen: [], cashier: [] })
-  const [rankingTab, setRankingTab] = useState<'cashier' | 'kitchen'>('cashier')
+  const [tierRanking, setTierRanking] = useState<WorkerTierRankingByRole>({ all: [], kitchen: [], cashier: [] })
+  const [rankingTab, setRankingTab] = useState<'all' | 'cashier' | 'kitchen'>('all')
   const [showAllRanking, setShowAllRanking] = useState(false)
 
   // 근무 티어 랭킹 — 조회 대상과 무관한 전체 순위라 프리페치 여부와 별개로 한 번만 불러온다
@@ -317,13 +318,15 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
       <>
         <NavBar />
         <StaffPage>
-          <div className='flex flex-col items-center gap-3 pt-6 animate-pulse'>
-            <div className='h-[76px] w-[76px] rounded-full bg-white' />
-            <div className='h-6 w-28 rounded-md bg-white' />
+          <div role='status' aria-label='내 정보 불러오는 중' className='flex flex-col items-center gap-3 pt-6'>
+            <Skeleton className='h-[76px] w-[76px] rounded-full' />
+            <Skeleton className='h-6 w-28' />
+            <Skeleton className='h-4 w-40' />
           </div>
-          <div className='h-8 rounded-[9px] bg-white/70' />
-          <div className='h-[176px] rounded-[12px] bg-white' />
-          <div className='h-[220px] rounded-[12px] bg-white' />
+          <Skeleton className='h-8 rounded-[9px]' />
+          <Skeleton className='h-[180px] rounded-[12px]' />
+          <GroupSkeleton rows={2} />
+          <GroupSkeleton rows={5} />
         </StaffPage>
       </>
     )
@@ -411,16 +414,16 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
           })()}
 
           {/* 근무 시간 순위 — 주방/캐셔 부문 분리, 이름 가운데 글자 가림 */}
-          {(tierRanking.cashier.length > 0 || tierRanking.kitchen.length > 0) && (() => {
+          {tierRanking.all.length > 0 && (() => {
             const activeRanking = tierRanking[rankingTab]
             const shown = showAllRanking ? activeRanking : activeRanking.slice(0, 5)
             return (
               <Group
                 header='근무 시간 순위'
                 headerRight={
-                  <div className='w-[132px]'>
-                    <Segmented<'cashier' | 'kitchen'> size='sm' label='순위 부문' value={rankingTab}
-                      options={[['cashier', '캐셔'], ['kitchen', '주방']] as const}
+                  <div className='w-[180px]'>
+                    <Segmented<'all' | 'cashier' | 'kitchen'> size='sm' label='순위 부문' value={rankingTab}
+                      options={[['all', '전체'], ['cashier', '캐셔'], ['kitchen', '주방']] as const}
                       onChange={v => { setRankingTab(v); setShowAllRanking(false) }} />
                   </div>
                 }

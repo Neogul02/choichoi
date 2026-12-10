@@ -11,6 +11,7 @@ import { CHART_GRID_STROKE, CHART_TICK_STYLE, CHART_VALUE_LABEL_STYLE, CHART_ACC
 import ChartTooltipCard from './ChartTooltipCard';
 import type { PopupDayDetail } from '@/types/api';
 import type { MenuItem } from '@/types/database';
+import { ListSkeleton } from '@/components/Skeleton';
 
 const num = (raw: string) => { const n = parseInt(raw.replace(/[^0-9]/g, ''), 10); return isNaN(n) ? 0 : n; };
 
@@ -58,7 +59,7 @@ export default function PopupDayPanel({ popupId, date, onChanged }: {
     return rows;
   }, [detail, menuItems]);
 
-  if (loading) return <p className="m-0 py-8 text-center text-sm text-ink-faint">불러오는 중…</p>;
+  if (loading) return <ListSkeleton rows={5} label="날짜 매출 불러오는 중" />;
   if (!detail) return <p className="m-0 py-8 text-center text-sm text-ink-faint">불러오지 못했습니다.</p>;
 
   const avg = detail.orders > 0 ? Math.round(detail.revenue / detail.orders) : 0;
