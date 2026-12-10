@@ -115,3 +115,43 @@ export async function downloadInsuranceExcel(rows: InsuranceReportRow[], year: n
   a.click()
   URL.revokeObjectURL(url)
 }
+
+/**
+ * 사업소득 간이지급명세서 자료 — 3.3% 원천징수 신고(매달, 지급한 달의 다음 달 말일까지)용 한 시트.
+ * 항목은 홈택스 간이지급명세서(거주자의 사업소득) 입력 칸 순서. 주민번호는 계정에 등록된 값으로 매칭한다.
+ */
+export async function downloadBusinessIncomeExcel(rows: InsuranceReportRow[], year: number, month: number): Promise<void> {
+  const { businessIncomeLine, businessPaidYearMonth, BUSINESS_INCOME_CODE } = await import('@/lib/insuranceReport')
+  const ExcelJS = (await import('exceljs')).default
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet('사업소득 간이지급명세서')
+  const paid = businessPaidYearMonth(year, month)
+  ws.addRow([`사업소득 간이지급명세서 자료 — ${year}년 ${month + 1}월 근무분 (지급 ${paid.year}년 ${paid.month}월)`]).font = { bold: true, size: 14 }
+  ws.addRow([`원천징수의무자 ${BUSINESS_INFO.name} · 사업자등록번호 ${BUSINESS_INFO.registrationNo} · 업종코드 ${BUSINESS_INCOME_CODE}(기타자영업) · 세율 3%`])
+  ws.addRow([])
+  const h = ws.addRow(['번호', '귀속연도', '귀속월', '지급연도', '지급월', '업종코드', '소득자 성명', '주민등록번호', '내외국인', '지급액', '세율(%)', '소득세', '지방소득세', '실지급액'])
+  h.eachCell(cell => { cell.font = { bold: true }; cell.fill = HEADER_FILL; cell.border = BORDER; cell.alignment = { horizontal: 'center' } })
+  const lines = groupByRole(rows).flatMap(g => g.rows).filter(r => r.pay > 0).map(businessIncomeLine)
+  lines.forEach((l, i) => {
+    const row = ws.addRow([i + 1, year, month + 1, paid.year, paid.month, BUSINESS_INCOME_CODE, l.name, l.residentId || '(미등록)', '1', l.pay, 3, l.incomeTax, l.localTax, l.netPay])
+    row.eachCell(cell => { cell.border = BORDER })
+    ;[10, 12, 13, 14].forEach(c => { row.getCell(c).numFmt = WON })
+    row.getCell(8).numFmt = '@'
+  })
+  const sum = (k: 'pay' | 'incomeTax' | 'localTax' | 'netPay') => lines.reduce((s, l) => s + l[k], 0)
+  const t = ws.addRow(['합계', '', '', '', '', '', `${lines.length}명`, '', '', sum('pay'), '', sum('incomeTax'), sum('localTax'), sum('netPay')])
+  t.eachCell(cell => { cell.font = { bold: true }; cell.border = BORDER })
+  ;[10, 12, 13, 14].forEach(c => { t.getCell(c).numFmt = WON })
+  ws.addRow([])
+  ws.addRow(['※ 지급액 = 그 달 세전 보수(기본급 + 수당). 소득세 3%·지방소득세(소득세의 10%) 각 10원 미만 절사. 내외국인 1 = 내국인.'])
+  ws.addRow(['※ 지급연월은 매월 25일 지급 기준(다음 달). 실제 지급일이 다르면 고쳐서 신고하세요. 제출 기한: 지급한 달의 다음 달 말일.'])
+  ;[5, 8, 6, 8, 6, 9, 10, 16, 8, 13, 7, 11, 11, 13].forEach((w, i) => { ws.getColumn(i + 1).width = w })
+
+  const buf = await wb.xlsx.writeBuffer()
+  const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `초이초이_사업소득간이지급명세서_${year}년${month + 1}월분.xlsx`
+  a.click()
+  URL.revokeObjectURL(url)
+}
