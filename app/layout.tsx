@@ -23,6 +23,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  // 입력칸 누를 때 화면 확대 방지 — 예전엔 iOS에만 스크립트로 붙였는데, Next가 head의 viewport meta를
+  // 다시 그리면서 값이 지워지고 삼성 인터넷 등 안드로이드 브라우저도 확대돼 계속 확대됐다(2026-12-10).
+  // 처음부터 meta에 넣는다. globals.css의 입력 글자 16px과 짝.
+  maximumScale: 1,
   viewportFit: 'cover',
   themeColor: '#084431',
   // 다크모드 미지원 — 기기가 다크모드여도(크롬·삼성 인터넷의 자동 어둡게 포함) 항상 밝은 화면으로 그린다.
@@ -49,9 +53,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         {/* 내비를 접어 둔 사람은 첫 그림부터 접힌 상태로 — React가 깨어나기 전에 펼쳐졌다 접히며 화면이 흔들리던 것 방지 */}
         <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('choichoi_nav_collapsed')==='true')document.documentElement.dataset.navCollapsed='1'}catch(e){}" }} />
-        {/* iOS 입력 포커스 확대 방지 — iOS만 maximum-scale=1을 붙인다. iOS는 이 값이 있어도 두 손가락 확대는 허용하지만,
-            안드로이드는 확대 자체를 막아버려 접근성이 깨지므로 안드로이드에는 붙이지 않는다(안드로이드는 원래 자동 확대가 없다) */}
-        <script dangerouslySetInnerHTML={{ __html: "try{if(/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)){var f=function(){var m=document.querySelector('meta[name=viewport]');if(m&&m.content.indexOf('maximum-scale')<0)m.content+=', maximum-scale=1'};f();document.addEventListener('DOMContentLoaded',f)}}catch(e){}" }} />
       </head>
       {/* suppressHydrationWarning — 브라우저 확장이 React 하이드레이션 전에 <body>에 제 표식을
           심는다(`__processed_<uuid>__="true"` 같은 속성). 확장이 고친 DOM이 React에게는 "서버가 보낸
