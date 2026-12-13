@@ -384,8 +384,8 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
   }
 
   const displayName = profile?.name ?? (isOwnView ? authName : viewingUserName) ?? '—'
-  // authEmail은 로그인 계정 본인의 이메일 — 다른 근무자 조회 중에는 보여줄 이메일이 없다
-  const displayEmail = isOwnView ? (authEmail ?? '—') : null
+  // 본인은 세션 이메일, 관리자가 다른 근무자를 볼 때는 getUserProfileAsAdmin이 채운 이메일
+  const displayEmail = isOwnView ? (authEmail ?? '—') : (profile?.email ?? null)
   const popupTabs: PopupOrderStat[] = allPopupStat ? [allPopupStat, ...(stats?.byPopup ?? [])] : (stats?.byPopup ?? [])
   const activePopup: PopupOrderStat | undefined = popupTabs[activePopupIdx]
   const isViewedAdmin = profile?.worker_role === 'admin'
@@ -425,8 +425,9 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
             })()}
             <h1 className='m-0 mt-3 text-[26px] font-bold leading-tight tracking-[-0.02em] text-label'>{displayName}</h1>
             <p className='m-0 mt-0.5 text-[15px] text-label-2'>
-              {isViewedAdmin ? '관리자' : displayEmail}
+              {displayEmail}
             </p>
+            {isViewedAdmin && <p className='m-0 mt-1.5 text-[13px] font-semibold text-label-2'>관리자</p>}
             {!loading && !isViewedAdmin && (
               <p className='m-0 mt-1.5 text-[13px] font-semibold' style={{ color: TIER_TEXT_COLORS[headerTier.idx] }}>{headerTier.current.ko}</p>
             )}

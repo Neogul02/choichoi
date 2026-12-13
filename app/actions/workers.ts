@@ -47,6 +47,8 @@ export interface UserProfile {
   kakao_only?: boolean
   /** 서버에 카카오 키가 설정돼 연결 버튼을 보여도 되는지 */
   kakao_available?: boolean
+  /** 로그인 이메일(auth.users) — 관리자 조회에서만 채운다 */
+  email?: string | null
 }
 
 /** DB 행 → 화면용: 프사·보건증은 비공개 버킷이라 서명 URL로 바꿔 내준다(health_cert_url 칸에 URL을 담아 보냄) */
@@ -149,7 +151,8 @@ export async function getUserProfileAsAdmin(userId: string): Promise<ApiResponse
       .maybeSingle()
     if (error) throw new Error(error.message)
     if (!data) throw new Error('프로필 없음')
-    return withSignedFiles(data as UserProfile)
+    const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(userId)
+    return { ...(await withSignedFiles(data as UserProfile)), email: authUser?.user?.email ?? null }
   })
 }
 
@@ -722,6 +725,19 @@ export async function resetWorkerPassword(userId: string): Promise<ApiResponse<{
   })
 }
 
+/** auth.users의 id → 이메일 (페이지를 끝까지 넘긴다) */
+async function fetchAuthEmails(): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 })
+    if (error) throw new Error(error.message)
+    const users = data.users as { id: string; email?: string }[]
+    for (const u of users) if (u.email) out.set(u.id, u.email)
+    if (users.length < 1000) break
+  }
+  return out
+}
+
 export async function fetchAllUserProfiles(): Promise<ApiResponse<UserProfile[]>> {
   return wrap(async () => {
     await requireAdmin()
@@ -732,10 +748,13 @@ export async function fetchAllUserProfiles(): Promise<ApiResponse<UserProfile[]>
     if (error) throw new Error(error.message)
     const rows = (data ?? []) as UserProfile[]
     // 보건증은 비공개 버킷 — 목록 전체를 요청 하나로 서명
-    const certUrls = await signStoragePaths(HEALTH_CERT_BUCKET, rows.map(r => healthCertPath(r.health_cert_url)).filter((p): p is string => !!p))
+    const [certUrls, emails] = await Promise.all([
+      signStoragePaths(HEALTH_CERT_BUCKET, rows.map(r => healthCertPath(r.health_cert_url)).filter((p): p is string => !!p)),
+      fetchAuthEmails(),
+    ])
     return rows.map(r => {
       const path = healthCertPath(r.health_cert_url)
-      return { ...r, health_cert_url: path ? certUrls.get(path) ?? null : null, kakao_id: undefined, kakao_linked: !!r.kakao_id }
+      return { ...r, health_cert_url: path ? certUrls.get(path) ?? null : null, kakao_id: undefined, kakao_linked: !!r.kakao_id, email: emails.get(r.id) ?? null }
     })
   })
 }
