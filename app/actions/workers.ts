@@ -321,6 +321,8 @@ export interface CreateWorkerAccountInput {
   residentIdBack: string
   /** 카카오로 가입 — 서버가 카카오 확인 쿠키를 다시 읽어 회원번호를 붙이고, 비밀번호는 아무도 모르는 랜덤 값으로 둔다 */
   kakao?: boolean
+  /** 가입 화면에서 고른 근무지 — 인사에 같은 사람이 없으면 이 근무지로 자동 배치한다(팝업 → 그 팝업 캐셔, 'kitchen' → 주방) */
+  workplace?: number | 'kitchen'
 }
 
 /**
@@ -572,6 +574,8 @@ export async function createWorkerAccount(
 
     // 인사관리(staff_profiles)에 같은 이름의 미연결 프로필이 있으면 자동 연결
     // → 가입 즉시 마이페이지에서 본인 근무 일정을 볼 수 있다
+    // 없으면 가입 화면에서 고른 근무지로 새로 만든다 — 관리자가 배치하기 전까지 로그인조차 못 하던 걸 막는다
+    let placedAt: string | null = null
     try {
       const { data: staffMatches } = await supabaseAdmin
         .from('staff_profiles')
@@ -586,8 +590,32 @@ export async function createWorkerAccount(
       })
       if (match) {
         await supabaseAdmin.from('staff_profiles').update({ user_profile_id: userId }).eq('id', match.id)
+      } else if (input.workplace != null) {
+        let popupId: number | null = null
+        if (input.workplace === 'kitchen') {
+          placedAt = '주방'
+        } else {
+          // 지금 운영 중인 활성 팝업만 — 직접 호출로 아무 팝업 id나 넣지 못하게
+          const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)
+          const { data: popup } = await supabaseAdmin.from('popup_events').select('id, name, is_active')
+            .eq('id', input.workplace).lte('start_date', today).gte('end_date', today).maybeSingle()
+          if (popup && popup.is_active !== false) { popupId = popup.id as number; placedAt = popup.name as string }
+        }
+        if (placedAt) {
+          const { error: staffError } = await supabaseAdmin.from('staff_profiles').insert([{
+            name: input.name.trim(),
+            phone: phone || null,
+            bank_name: input.bankName?.trim() || null,
+            bank_account: bankAccount || null,
+            staff_role: popupId != null ? 'cashier' : 'kitchen',
+            popup_id: popupId,
+            status: 'confirmed',
+            user_profile_id: userId,
+          }])
+          if (staffError) placedAt = null
+        }
       }
-    } catch { /* 자동 연결 실패는 가입을 막지 않는다 */ }
+    } catch { placedAt = null /* 자동 연결·배치 실패는 가입을 막지 않는다 */ }
 
     // 카카오 가입은 비밀번호 로그인이 없으니 여기서 바로 세션을 만든다
     if (kakaoPending) {
@@ -597,7 +625,8 @@ export async function createWorkerAccount(
 
     after(async () => {
       const { notifyDiscord } = await import('@/lib/discord')
-      await notifyDiscord('add', kakaoPending ? '👤 새 직원 가입 (카카오)' : '👤 새 직원 가입', `**${input.name.trim()}**`)
+      await notifyDiscord('add', kakaoPending ? '👤 새 직원 가입 (카카오)' : '👤 새 직원 가입',
+        `**${input.name.trim()}**${placedAt ? ` · ${placedAt}(으)로 자동 배치 — 다르면 인사에서 바꿔 주세요` : ''}`)
     })
 
     return { success: true, data: { userId } }
