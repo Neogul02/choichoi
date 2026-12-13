@@ -7,7 +7,8 @@ import { formatBankAccountInput, isValidBankAccount, normalizeBankAccount, BANK_
 import { usePathname } from 'next/navigation'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import { fetchActivePopupEvents } from '@/app/actions/schedule'
-import { createWorkerAccount, resolveLoginEmail, checkAdminLoginCode, checkPopupAccess, updateMyProfile, uploadMyAvatar } from '@/app/actions/workers'
+import { createWorkerAccount, resolveLoginEmail, checkAdminLoginCode, checkPopupAccess, updateMyProfile, uploadMyAvatar, changeMyPassword } from '@/app/actions/workers'
+import { isPhonePassword, newPasswordProblem, MIN_PASSWORD_LENGTH } from '@/lib/passwordPolicy'
 import { isValidResidentRegistrationNumber } from '@/lib/resident-id'
 import { formatPhoneInput, isValidKoreanPhone, normalizePhone } from '@/lib/phone'
 import { notifyLoginEvent } from '@/app/actions/discord'
@@ -23,7 +24,7 @@ import {
   setPopupIdCookie, clearChoichoiStorage,
 } from '@/lib/storage-keys'
 
-type View = 'login' | 'signup' | 'admin-code'
+type View = 'login' | 'signup' | 'admin-code' | 'set-password'
 
 /**
  * 서버(루트 레이아웃)가 세션 쿠키·근무지 쿠키로 미리 판정한 초기 상태.
@@ -88,6 +89,10 @@ export default function PasswordGate({ children, initial }: { children: React.Re
   // 관리자 2차 코드 단계 — 로그인은 통과했지만 아직 화면을 열어주지 않은 상태의 보류 정보
   const [adminCode, setAdminCode] = useState('')
   const [pendingAuth, setPendingAuth] = useState<{ user: AuthUser; email: string } | null>(null)
+  // 비밀번호가 아직 초기값(전화번호)인 사람 — 들어가기 전에 새 비밀번호를 만들게 한다
+  const [pwChange, setPwChange] = useState<{ user: AuthUser; email: string; current: string; phone: string | null } | null>(null)
+  const [newPw, setNewPw] = useState('')
+  const [newPwConfirm, setNewPwConfirm] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
   const loginPasswordRef = useRef<HTMLInputElement>(null)
   const signupEmailRef = useRef<HTMLInputElement>(null)
@@ -177,7 +182,7 @@ export default function PasswordGate({ children, initial }: { children: React.Re
 
   // 로그인 성공(비밀번호 로그인 또는 회원가입 직후 자동 로그인) 후 공통 후처리.
   // 권한은 서버가 app_metadata.role에 기록한다(setUserRole·createWorkerAccount) — 여기서는 이름만 동기화한다.
-  const finishAuth = async (user: AuthUser, email: string) => {
+  const finishAuth = async (user: AuthUser) => {
     const supabase = createSupabaseBrowserClient()
 
     // user_profiles에서 이름 조회 — localStorage 기록(캐셔 이름 등)에 필요하므로 이것만 기다린다
@@ -211,7 +216,7 @@ export default function PasswordGate({ children, initial }: { children: React.Re
       localStorage.setItem(APP_ROLE_KEY, syncedRole)
     } catch { /* ignore */ }
 
-    notifyLoginEvent(name, email).catch(() => {})
+    notifyLoginEvent(name).catch(() => {})
     setIsAuthed(true)
 
     if (syncedRole === 'kiosk') {
@@ -224,6 +229,52 @@ export default function PasswordGate({ children, initial }: { children: React.Re
     if (isKitchen && !window.location.pathname.startsWith('/schedule')) {
       hardNavigate('/schedule')
     }
+  }
+
+  // 비밀번호까지 확인된 뒤 — 초기 비밀번호(전화번호) 그대로면 새 비밀번호부터 만들게 하고, 아니면 바로 들어간다
+  const afterVerified = async (user: AuthUser, email: string, password: string | null) => {
+    if (password) {
+      const { data: me } = await withTimeout(
+        Promise.resolve(createSupabaseBrowserClient().from('user_profiles').select('phone').eq('id', user.id).maybeSingle()),
+        8000,
+        '프로필 조회',
+      )
+      const phone = (me as { phone: string | null } | null)?.phone ?? null
+      if (isPhonePassword(password, phone)) {
+        setPwChange({ user, email, current: password, phone })
+        setNewPw(''); setNewPwConfirm(''); setError('')
+        setView('set-password')
+        return
+      }
+    }
+    await finishAuth(user)
+  }
+
+  const onSetPassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!pwChange) { setView('login'); return }
+    const problem = newPasswordProblem(newPw, newPwConfirm, pwChange.phone)
+    if (problem) { setError(problem); return }
+    setError('')
+    setIsSubmitting(true)
+    try {
+      const r = await withTimeout(changeMyPassword(pwChange.current, newPw), 10000, '비밀번호 변경')
+      if (!r.success) { setError(r.error ?? '비밀번호를 바꾸지 못했어요.'); return }
+      const done = pwChange
+      setPwChange(null); setNewPw(''); setNewPwConfirm(''); setLoginPassword('')
+      await finishAuth(done.user)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '비밀번호 변경 중 오류가 발생했습니다.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  // 새 비밀번호를 안 만들고 나가면 세션도 남기지 않는다
+  const onSetPasswordCancel = async () => {
+    setPwChange(null); setNewPw(''); setNewPwConfirm(''); setError('')
+    setView('login')
+    await createSupabaseBrowserClient().auth.signOut()
   }
 
   const onLogin = async (e: React.FormEvent) => {
@@ -294,7 +345,7 @@ export default function PasswordGate({ children, initial }: { children: React.Re
         return
       }
 
-      await finishAuth(data.user, resolved.data.email)
+      await afterVerified(data.user, resolved.data.email, loginPassword)
     } catch (err) {
       setError(err instanceof Error ? err.message : '로그인 중 오류가 발생했습니다.')
     } finally {
@@ -319,8 +370,9 @@ export default function PasswordGate({ children, initial }: { children: React.Re
         window.location.reload()
         return
       }
-      await finishAuth(pendingAuth.user, pendingAuth.email)
+      const done = pendingAuth
       setPendingAuth(null)
+      await afterVerified(done.user, done.email, loginPassword || null)
       setAdminCode('')
     } catch (err) {
       setError(err instanceof Error ? err.message : '확인 중 오류가 발생했습니다.')
@@ -414,7 +466,7 @@ export default function PasswordGate({ children, initial }: { children: React.Re
         .upload(path, signupHealthCert, { upsert: true })
       const saved = uploadError
         ? { success: false, error: uploadError.message }
-        : await updateMyProfile({ healthCertUrl: supabase.storage.from('health-certs').getPublicUrl(path).data.publicUrl })
+        : await updateMyProfile({ healthCertUrl: path })
       if (!saved.success) console.error('[signup] 보건증 저장 실패:', saved.error)
     }
     if (signupAvatar) {
@@ -424,7 +476,8 @@ export default function PasswordGate({ children, initial }: { children: React.Re
       if (!saved.success) console.error('[signup] 프로필 사진 저장 실패:', saved.error)
     }
 
-    await finishAuth(data.user, email)
+    // 가입 직후 비밀번호는 전화번호 — 바로 새 비밀번호를 만들게 한다
+    await afterVerified(data.user, email, password)
     setSignupName(''); setSignupEmail(''); setSignupPhone('')
     setSignupBankName(''); setSignupBankAccount(''); setSignupHealthCert(null); clearSignupAvatar(); setSignupInviteCode(''); setSignupConsent(false)
   }
@@ -474,10 +527,10 @@ export default function PasswordGate({ children, initial }: { children: React.Re
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src='/choichoi-logo.png' alt='' width={64} height={64} className='rounded-[14px]' />
             <h1 className='m-0 mt-4 text-[28px] font-bold leading-tight tracking-[-0.02em] text-label'>
-              {view === 'signup' ? '직원 계정 만들기' : view === 'admin-code' ? '관리자 확인' : '로그인'}
+              {view === 'signup' ? '직원 계정 만들기' : view === 'admin-code' ? '관리자 확인' : view === 'set-password' ? '새 비밀번호 만들기' : '로그인'}
             </h1>
             <p className='m-0 mt-1 text-[15px] text-label-2'>
-              {view === 'signup' ? '초대 코드를 받은 직원만 가입할 수 있어요.' : view === 'admin-code' ? '관리자 코드를 입력하면 로그인이 끝나요.' : '히요리산도 직원 화면'}
+              {view === 'signup' ? '초대 코드를 받은 직원만 가입할 수 있어요.' : view === 'admin-code' ? '관리자 코드를 입력하면 로그인이 끝나요.' : view === 'set-password' ? '처음 비밀번호(전화번호)는 남도 알기 쉬워요.' : '히요리산도 직원 화면'}
             </p>
           </div>
 
@@ -496,6 +549,26 @@ export default function PasswordGate({ children, initial }: { children: React.Re
               <div className='flex flex-col gap-3'>
                 <Button type='submit' disabled={isSubmitting}>{isSubmitting ? '확인하는 중…' : '확인'}</Button>
                 <Button variant='plain' onClick={onAdminCodeCancel} disabled={isSubmitting} className='self-center'>다른 계정으로 로그인</Button>
+              </div>
+            </form>
+          )}
+
+          {view === 'set-password' && (
+            <form className='flex flex-col gap-6' onSubmit={onSetPassword}>
+              <Group footer={error ? <span role='alert' className='text-danger'>{error}</span> : `${MIN_PASSWORD_LENGTH}자 이상, 영문과 숫자를 섞어 나만 아는 비밀번호로 만들어 주세요.`}>
+                <FieldRow label='새 비밀번호'>
+                  <input type='password' autoFocus className={fieldInputCls} value={newPw} name='newPassword'
+                    onChange={(e) => setNewPw(e.target.value)} onKeyDown={nextOnEnter('newPasswordConfirm')}
+                    placeholder={`${MIN_PASSWORD_LENGTH}자 이상`} autoComplete='new-password' enterKeyHint='next' />
+                </FieldRow>
+                <FieldRow label='한 번 더'>
+                  <input type='password' className={fieldInputCls} value={newPwConfirm} name='newPasswordConfirm'
+                    onChange={(e) => setNewPwConfirm(e.target.value)} placeholder='같은 비밀번호' autoComplete='new-password' enterKeyHint='go' />
+                </FieldRow>
+              </Group>
+              <div className='flex flex-col gap-3'>
+                <Button type='submit' disabled={isSubmitting}>{isSubmitting ? '바꾸는 중…' : '비밀번호 바꾸고 들어가기'}</Button>
+                <Button variant='plain' onClick={onSetPasswordCancel} disabled={isSubmitting} className='self-center'>나중에 하기 (로그아웃)</Button>
               </div>
             </form>
           )}

@@ -7,6 +7,9 @@ import { cookies } from 'next/headers'
 // 실제로는 user_profiles 기반 계정 관리 액션 — staff_profiles(근무자 프로필)와는 별개.
 import { supabaseAdmin } from '@/lib/supabase-admin-client'
 import { AVATAR_BUCKET, signAvatarPath } from '@/lib/avatar-server'
+import { signStoragePath, signStoragePaths } from '@/lib/storage-sign'
+import { HEALTH_CERT_BUCKET, healthCertPath } from '@/lib/healthCert'
+import { newPasswordProblem } from '@/lib/passwordPolicy'
 import { getAuthUser, isNextInternalControlFlowError, requireAdmin, requireAuth, wrap } from './_base'
 import { ADMIN_CODE_COOKIE, adminCodeProof } from '@/lib/auth-role'
 import { afterFailure, codeMatches, lockedMinutesLeft } from '@/lib/adminCodeLock'
@@ -36,8 +39,13 @@ export interface UserProfile {
   avatar_url?: string | null
 }
 
-async function withAvatarUrl(p: UserProfile): Promise<UserProfile> {
-  return { ...p, avatar_url: await signAvatarPath(p.avatar_path) }
+/** DB 행 → 화면용: 프사·보건증은 비공개 버킷이라 서명 URL로 바꿔 내준다(health_cert_url 칸에 URL을 담아 보냄) */
+async function withSignedFiles(p: UserProfile): Promise<UserProfile> {
+  const [avatar_url, health_cert_url] = await Promise.all([
+    signAvatarPath(p.avatar_path),
+    signStoragePath(HEALTH_CERT_BUCKET, healthCertPath(p.health_cert_url)),
+  ])
+  return { ...p, avatar_url, health_cert_url }
 }
 
 export async function getMyProfile(): Promise<ApiResponse<UserProfile>> {
@@ -53,7 +61,7 @@ export async function getMyProfile(): Promise<ApiResponse<UserProfile>> {
 
     if (error) return { success: false, error: error.message }
     if (!data) return { success: false, error: '프로필 없음' }
-    return { success: true, data: await withAvatarUrl(data as UserProfile) }
+    return { success: true, data: await withSignedFiles(data as UserProfile) }
   } catch (err) {
     if (isNextInternalControlFlowError(err)) throw err
     return { success: false, error: String(err) }
@@ -131,7 +139,7 @@ export async function getUserProfileAsAdmin(userId: string): Promise<ApiResponse
       .maybeSingle()
     if (error) throw new Error(error.message)
     if (!data) throw new Error('프로필 없음')
-    return withAvatarUrl(data as UserProfile)
+    return withSignedFiles(data as UserProfile)
   })
 }
 
@@ -205,7 +213,12 @@ export async function updateMyProfile(input: UpdateProfileInput): Promise<ApiRes
       if (account && !isValidBankAccount(account)) return { success: false, error: BANK_ACCOUNT_RULE_MESSAGE }
       updates.bank_account = account || null
     }
-    if (input.healthCertUrl !== undefined) updates.health_cert_url = input.healthCertUrl || null
+    if (input.healthCertUrl !== undefined) {
+      // 본인 폴더(<uid>/…)에 올린 파일 경로만 받는다 — 아무 주소나 넣어 관리자 화면 링크로 쓰지 못하게
+      const path = healthCertPath(input.healthCertUrl)
+      if (input.healthCertUrl && (!path || !path.startsWith(`${user.id}/`))) return { success: false, error: '보건증 파일 경로가 올바르지 않습니다.' }
+      updates.health_cert_url = path
+    }
 
     const { error } = await supabaseAdmin
       .from('user_profiles')
@@ -235,6 +248,11 @@ export async function changeMyPassword(currentPassword: string, newPassword: str
     const user = await getAuthUser()
     if (!user) return { success: false, error: '로그인이 필요합니다.' }
     if (!user.email) return { success: false, error: '이메일 계정이 없습니다.' }
+
+    // 새 비밀번호 규칙은 서버가 최종 판정 — 화면 검사를 건너뛰어도 전화번호·짧은 비밀번호로는 못 바꾼다
+    const { data: me } = await supabaseAdmin.from('user_profiles').select('phone').eq('id', user.id).maybeSingle()
+    const problem = newPasswordProblem(newPassword, newPassword, me?.phone ?? null)
+    if (problem) return { success: false, error: problem }
 
     // 현재 비밀번호 검증
     const { createClient } = await import('@supabase/supabase-js')
@@ -549,7 +567,7 @@ export async function createWorkerAccount(
 
     after(async () => {
       const { notifyDiscord } = await import('@/lib/discord')
-      await notifyDiscord('add', '👤 새 직원 가입', `**${input.name.trim()}** (${input.email.trim()})`)
+      await notifyDiscord('add', '👤 새 직원 가입', `**${input.name.trim()}**`)
     })
 
     return { success: true, data: { userId } }
@@ -605,6 +623,14 @@ async function deleteUserAccountById(userId: string, fallbackName: string): Prom
   // deleteUser가 실패하면 목록에서는 사라졌는데 app_metadata.role로 로그인·관리자 권한은 남는 계정이 생긴다.
   const { error } = await supabaseAdmin.auth.admin.deleteUser(userId)
   if (error) return { error: error.message }
+
+  // 본인이 올린 보건증·프사 파일도 지운다 — 계정이 없어진 뒤 개인 서류가 스토리지에 남지 않게.
+  // 인사 기록(staff_profiles, staff/<id>/ 보건증)은 근무 기록이라 그대로 둔다. 실패해도 탈퇴는 끝난 것으로 본다.
+  await Promise.all([HEALTH_CERT_BUCKET, AVATAR_BUCKET].map(async bucket => {
+    const { data: files } = await supabaseAdmin.storage.from(bucket).list(userId, { limit: 100 })
+    const paths = (files ?? []).map(f => `${userId}/${f.name}`)
+    if (paths.length > 0) await supabaseAdmin.storage.from(bucket).remove(paths)
+  })).catch(err => console.error('[deleteUser] 파일 정리 실패:', err))
   return { name }
 }
 
@@ -618,7 +644,7 @@ export async function deleteMyAccount(): Promise<ApiResponse> {
 
     after(async () => {
       const { notifyDiscord } = await import('@/lib/discord')
-      await notifyDiscord('delete', '🚪 직원 탈퇴', `**${result.name}** (${user.email}) 계정이 삭제되었습니다.`)
+      await notifyDiscord('delete', '🚪 직원 탈퇴', `**${result.name}** 계정이 삭제되었습니다.`)
     })
 
     return { success: true }
@@ -664,7 +690,7 @@ export async function resetWorkerPassword(userId: string): Promise<ApiResponse<{
 
     after(async () => {
       const { notifyDiscord } = await import('@/lib/discord')
-      await notifyDiscord('edit', '🔑 비밀번호 초기화', `**${profile.name}** 님의 비밀번호가 초기값(전화번호)으로 재설정되었습니다.`)
+      await notifyDiscord('edit', '🔑 비밀번호 초기화', `**${profile.name}** 님의 비밀번호가 초기값(전화번호)으로 재설정되었습니다. 다음 로그인 때 새 비밀번호를 만들어요.`)
     })
 
     return { name: profile.name }
@@ -679,7 +705,13 @@ export async function fetchAllUserProfiles(): Promise<ApiResponse<UserProfile[]>
       .select(USER_PROFILE_COLUMNS)
       .order('name')
     if (error) throw new Error(error.message)
-    return (data ?? []) as UserProfile[]
+    const rows = (data ?? []) as UserProfile[]
+    // 보건증은 비공개 버킷 — 목록 전체를 요청 하나로 서명
+    const certUrls = await signStoragePaths(HEALTH_CERT_BUCKET, rows.map(r => healthCertPath(r.health_cert_url)).filter((p): p is string => !!p))
+    return rows.map(r => {
+      const path = healthCertPath(r.health_cert_url)
+      return { ...r, health_cert_url: path ? certUrls.get(path) ?? null : null }
+    })
   })
 }
 

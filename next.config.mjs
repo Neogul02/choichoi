@@ -18,6 +18,19 @@ const nextConfig = {
   // 페이지 코드는 그대로 두었으니 다시 켤 때는 이 블록만 지우면 된다.
   // permanent: false(307)여야 브라우저가 리다이렉트를 캐시하지 않아 되돌린 즉시 원래 화면이 열린다.
   // /pos는 proxy.ts를 거치므로 kiosk 계정은 그대로 /attendance로 보내진다.
+  // 기본 보안 헤더 — 다른 사이트가 우리 화면을 iframe에 숨겨 누르게 하는 것(클릭재킹),
+  // 파일 형식 속이기, 주소창 정보 새기, 쓰지 않는 카메라·마이크·위치 권한 요청을 막는다.
+  async headers() {
+    return [{
+      source: '/:path*',
+      headers: [
+        { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+      ],
+    }];
+  },
   async redirects() {
     return [
       { source: '/', destination: '/pos', permanent: false },

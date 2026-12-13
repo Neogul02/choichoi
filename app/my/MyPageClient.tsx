@@ -11,6 +11,7 @@ import NavBar from '@/components/NavBar'
 import TierAvatar from '@/components/TierAvatar'
 import { resizeAvatar } from '@/lib/resizeAvatar'
 import { HEALTH_CERT_ISSUE_URL } from '@/lib/links'
+import { newPasswordProblem } from '@/lib/passwordPolicy'
 import { GroupSkeleton, Skeleton } from '@/components/Skeleton'
 import {
   getMyProfile, getMyOrderStats, uploadMyAvatar, removeMyAvatar, updateMyProfile, changeMyPassword, deleteMyAccount, setMyResidentId,
@@ -321,8 +322,8 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
             toast.error('보건증 업로드 실패: ' + uploadError.message)
             return
           }
-          const { data: urlData } = supabase.storage.from('health-certs').getPublicUrl(path)
-          healthCertUrl = urlData.publicUrl
+          // 비공개 버킷 — 경로만 저장하고 보여줄 땐 서버가 서명 URL을 만든다
+          healthCertUrl = path
         }
       }
 
@@ -656,7 +657,8 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
           {isPwOpen && (
             <Button disabled={isPwPending || !currentPw || !newPw}
               onClick={() => startPwTransition(async () => {
-                if (newPw !== newPwConfirm) { toast.error('새 비밀번호가 서로 달라요.'); return }
+                const problem = newPasswordProblem(newPw, newPwConfirm, profile?.phone)
+                if (problem) { toast.error(problem); return }
                 const res = await changeMyPassword(currentPw, newPw)
                 if (res.success) { toast.success('비밀번호를 바꿨어요.'); setIsPwOpen(false); setCurrentPw(''); setNewPw(''); setNewPwConfirm('') }
                 else toast.error(res.error ?? '비밀번호를 바꾸지 못했어요.')

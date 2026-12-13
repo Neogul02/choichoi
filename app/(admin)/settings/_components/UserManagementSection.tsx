@@ -339,7 +339,7 @@ export default function UserManagementSection() {
       <ConfirmDialog
         open={resetTarget !== null}
         title={`"${resetTarget?.name}" 님의 비밀번호를 초기화할까요?`}
-        description={`비밀번호가 가입 시 초기값(전화번호: ${resetTarget?.phone ?? ''})으로 재설정됩니다.`}
+        description={`비밀번호가 가입 시 초기값(전화번호: ${resetTarget?.phone ?? ''})으로 재설정됩니다. 다음 로그인 때 본인이 새 비밀번호를 만들어요.`}
         confirmLabel="초기화"
         danger
         busy={isResetting}

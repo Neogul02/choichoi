@@ -22,7 +22,7 @@ export async function uploadHealthCert(staffId: number, file: FormData): Promise
     if (uploadError) return { success: false, error: uploadError.message }
     const { data: signed } = await supabaseAdmin.storage
       .from('health-certs')
-      .createSignedUrl(path, 60 * 60 * 24 * 365) // 1년
+      .createSignedUrl(path, 60 * 60) // 1시간 — 비공개 버킷, 다시 볼 땐 getHealthCertUrl로 새로 서명
     if (!signed?.signedUrl) return { success: false, error: '서명 URL 생성 실패' }
     // staff_profiles에 저장 경로 기록
     const { error: dbError } = await supabaseAdmin
