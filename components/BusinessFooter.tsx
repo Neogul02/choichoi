@@ -11,12 +11,11 @@ const ITEMS: Array<{ text: string; href?: string }> = [
 export default function BusinessFooter({ className = '' }: { className?: string }) {
   return (
     <footer className={`text-center text-[11px] leading-[1.7] text-label-3 ${className}`}>
-      <p className='m-0'>
-        {ITEMS.map((it, i) => (
+      {/* 항목 단위로만 줄바꿈 — 폭이 좁으면 항목이 다음 줄로 내려간다 */}
+      <p className='m-0 flex flex-wrap justify-center gap-x-2.5'>
+        {ITEMS.map(it => (
           <span key={it.text} className='whitespace-nowrap'>
-            {i > 0 && <span aria-hidden className='mx-1.5'>|</span>}
             {it.href ? <a href={it.href} className='text-inherit no-underline'>{it.text}</a> : it.text}
-            {' '}
           </span>
         ))}
       </p>
