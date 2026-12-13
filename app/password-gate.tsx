@@ -739,8 +739,13 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
           {view === 'login' && (
             <form className='flex flex-col gap-6' onSubmit={onLogin}>
               {info && <p role='status' className='m-0 rounded-[12px] bg-tint-soft px-4 py-3 text-[14px] leading-snug text-tint'>{info}</p>}
-              <Group footer={error ? <span role='alert' className='text-danger'>{error}</span> : '처음 비밀번호는 가입할 때 쓴 전화번호예요.'}>
+              {/* 근무지부터 — 고르기 전엔 로그인 수단을 숨겨 '카카오 눌렀다가 근무지 고르고 다시 누르기'를 없앤다 */}
+              <Group footer={!selectedPopupId ? (error ? <span role='alert' className='text-danger'>{error}</span> : '근무지를 고르면 로그인할 수 있어요.') : undefined}>
                 {popupSelectField}
+              </Group>
+              {selectedPopupId && (
+              <div className='login-reveal flex flex-col gap-6'>
+              <Group footer={error ? <span role='alert' className='text-danger'>{error}</span> : '처음 비밀번호는 가입할 때 쓴 전화번호예요.'}>
                 <FieldRow label='아이디'>
                   <input type='text' className={fieldInputCls} value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)} onKeyDown={nextOnEnter('loginPassword')}
@@ -761,6 +766,10 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
                     카카오로 로그인
                   </button>
                 )}
+              </div>
+              </div>
+              )}
+              <div className='flex flex-col items-center'>
                 <p className='m-0 text-[15px] text-label-2'>
                   처음이세요?{' '}
                   <button type='button' onClick={() => switchView('signup')} className='border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer'>계정 만들기</button>

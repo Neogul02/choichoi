@@ -242,6 +242,11 @@ button, a {
 
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
+/* 로그인: 근무지를 고르면 아이디·비번·카카오가 한 번 내려오며 나타난다 */
+.login-reveal { animation: login-reveal 220ms ease-out; }
+@keyframes login-reveal { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .login-reveal { animation: none; } }
+
 /* ── 스켈레톤 ──
    회색 칸 위로 옅은 빛 띠가 지나간다. 넓은 화면(마우스)에서는 background-attachment: fixed로 화면 전체에 빛 하나가
    한 번에 훑고 지나가 칸마다 따로 반짝이지 않는다. 폰(터치)은 iOS Safari가 fixed 배경을 무시하므로 칸마다 돌되
