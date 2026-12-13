@@ -7,18 +7,23 @@ import { createSupabaseServerClient } from '@/lib/supabase-server'
 export async function GET(request: NextRequest) {
   const cfg = kakaoConfig()
   const origin = request.nextUrl.origin
-  if (!cfg) return NextResponse.redirect(new URL('/pos?kakao_error=disabled', origin))
+  // format=json: 폰에서 JS SDK(카톡 앱 간편로그인)로 넘어갈 때 — 이동 대신 state·redirectUri만 돌려준다
+  const asJson = request.nextUrl.searchParams.get('format') === 'json'
+  if (!cfg) return asJson ? NextResponse.json({ error: 'disabled' }, { status: 404 }) : NextResponse.redirect(new URL('/pos?kakao_error=disabled', origin))
 
   const mode = request.nextUrl.searchParams.get('mode') === 'link' ? 'link' : 'login'
   const state: KakaoState = { nonce: newNonce(), mode }
   if (mode === 'link') {
     const supabase = await createSupabaseServerClient()
     const { data } = await supabase.auth.getUser()
-    if (!data.user) return NextResponse.redirect(new URL('/pos', origin))
+    if (!data.user) return asJson ? NextResponse.json({ error: 'auth' }, { status: 401 }) : NextResponse.redirect(new URL('/pos', origin))
     state.userId = data.user.id
   }
 
-  const res = NextResponse.redirect(kakaoAuthorizeUrl(cfg, kakaoRedirectUri(origin), state.nonce))
+  const redirectUri = kakaoRedirectUri(origin)
+  const res = asJson
+    ? NextResponse.json({ state: state.nonce, redirectUri }, { headers: { 'Cache-Control': 'no-store' } })
+    : NextResponse.redirect(kakaoAuthorizeUrl(cfg, redirectUri, state.nonce))
   res.cookies.set(KAKAO_STATE_COOKIE, signPayload(state, cfg.stateSecret, KAKAO_STATE_TTL_MS), {
     httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: KAKAO_STATE_TTL_MS / 1000,
   })

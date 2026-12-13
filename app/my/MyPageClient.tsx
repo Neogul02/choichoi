@@ -1,6 +1,7 @@
 'use client'
 
 import { hardNavigate } from '@/lib/hardNavigate'
+import { startKakao } from '@/lib/kakaoClient'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { formatBankAccountInput, normalizeBankAccount, isValidBankAccount, BANK_ACCOUNT_MAX_DIGITS, BANK_ACCOUNT_RULE_MESSAGE } from '@/lib/bank'
 import { toast } from 'sonner'
@@ -667,7 +668,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
               : '연결하면 다음부터 카카오로 바로 로그인해요.'}>
               <Row label='카카오' value={profile.kakao_linked ? '연결됨' : '연결 안 됨'} />
               {!profile.kakao_linked && (
-                <Row label='카카오 연결하기' tone='tint' onClick={() => hardNavigate('/api/auth/kakao/start?mode=link')} chevron />
+                <Row label='카카오 연결하기' tone='tint' onClick={() => void startKakao('link')} chevron />
               )}
               {profile.kakao_linked && !profile.kakao_only && (
                 <Row label='카카오 연결 끊기' tone='danger' onClick={() => {
