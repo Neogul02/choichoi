@@ -1,5 +1,6 @@
 'use client'
 
+import AnimatedNumber from '@/components/AnimatedNumber'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatTimeRange } from '@/lib/workhours';
 import { getMyStaffProfile, type StaffPickerItem } from '@/app/actions/staff'
@@ -318,7 +319,7 @@ function PayEstimate({ month, details, payInfo, isLoading }: {
           </>
         ) : (
           <p className="m-0 mt-0.5 text-[44px] font-bold leading-[1.1] tracking-[-0.03em] text-tint tabular-nums">
-            {estimate.finalPay.toLocaleString('ko-KR')}<span className="ml-1 text-[24px] font-semibold tracking-normal">원</span>
+            <AnimatedNumber value={estimate.finalPay} formatter={(n) => n.toLocaleString('ko-KR')} /><span className="ml-1 text-[24px] font-semibold tracking-normal">원</span>
           </p>
         )}
       </div>

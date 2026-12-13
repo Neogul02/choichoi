@@ -1,25 +1,9 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { motion, useMotionValue, useTransform, useAnimate, AnimatePresence, animate } from 'framer-motion';
+import { motion, useAnimate, AnimatePresence } from 'framer-motion';
 import { getTier } from '@/lib/tiers';
-
-function AnimatedCounter({ value, formatter }: { value: number; formatter: (n: number) => string }) {
-  const mv = useMotionValue(0);
-  const display = useTransform(mv, (v) => formatter(Math.round(v)));
-  const isFirst = useRef(true);
-
-  useEffect(() => {
-    if (isFirst.current) {
-      isFirst.current = false;
-      animate(mv, value, { duration: 1.8, ease: [0.16, 1, 0.3, 1] });
-      return;
-    }
-    animate(mv, value, { type: 'spring', stiffness: 130, damping: 22 });
-  }, [value, mv]);
-
-  return <motion.span>{display}</motion.span>;
-}
+import AnimatedCounter from '@/components/AnimatedNumber';
 
 interface Props {
   totalRevenue: number;
