@@ -9,6 +9,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import { fetchActivePopupEvents } from '@/app/actions/schedule'
 import { createWorkerAccount, resolveLoginEmail, checkAdminLoginCode, checkPopupAccess, updateMyProfile, uploadMyAvatar, changeMyPassword } from '@/app/actions/workers'
 import { isPhonePassword, newPasswordProblem, MIN_PASSWORD_LENGTH } from '@/lib/passwordPolicy'
+import { getKakaoPending, linkKakaoWithPassword, cancelKakaoPending, type KakaoPendingInfo } from '@/app/actions/kakao'
 import { isValidResidentRegistrationNumber } from '@/lib/resident-id'
 import { formatPhoneInput, isValidKoreanPhone, normalizePhone } from '@/lib/phone'
 import { notifyLoginEvent } from '@/app/actions/discord'
@@ -24,7 +25,7 @@ import {
   setPopupIdCookie, clearChoichoiStorage,
 } from '@/lib/storage-keys'
 
-type View = 'login' | 'signup' | 'admin-code' | 'set-password'
+type View = 'login' | 'signup' | 'admin-code' | 'set-password' | 'kakao-link'
 
 /**
  * 서버(루트 레이아웃)가 세션 쿠키·근무지 쿠키로 미리 판정한 초기 상태.
@@ -51,7 +52,19 @@ function routeSkeleton(pathname: string | null) {
   return 'staff' as const
 }
 
-export default function PasswordGate({ children, initial }: { children: React.ReactNode; initial?: GateInitial }) {
+// 카카오로 떠나기 전 고른 근무지 — 돌아와서 같은 근무지로 로그인을 마친다
+const KAKAO_POPUP_KEY = 'choichoi_kakao_popup'
+const parsePopupId = (v: string | null): number | 'kitchen' | '' => v === 'kitchen' ? 'kitchen' : v && Number(v) > 0 ? Number(v) : ''
+
+const KAKAO_ERRORS: Record<string, string> = {
+  disabled: '카카오 로그인이 아직 준비되지 않았어요.',
+  state: '카카오 로그인 확인에 실패했어요. 다시 시도해 주세요.',
+  cancelled: '카카오 로그인을 취소했어요.',
+  taken: '이 카카오 계정은 이미 다른 직원 계정에 연결돼 있어요.',
+  failed: '카카오 로그인 중 문제가 생겼어요. 다시 시도해 주세요.',
+}
+
+export default function PasswordGate({ children, initial, kakao = false }: { children: React.ReactNode; initial?: GateInitial; kakao?: boolean }) {
   const pathname = usePathname()
 
   const [checked, setChecked] = useState(initial?.checked ?? false)
@@ -93,6 +106,11 @@ export default function PasswordGate({ children, initial }: { children: React.Re
   const [pwChange, setPwChange] = useState<{ user: AuthUser; email: string; current: string; phone: string | null } | null>(null)
   const [newPw, setNewPw] = useState('')
   const [newPwConfirm, setNewPwConfirm] = useState('')
+  // 카카오에서 돌아왔는데 연결된 계정이 없을 때 — 기존 계정 연결 또는 카카오로 가입
+  const [kakaoInfo, setKakaoInfo] = useState<KakaoPendingInfo | null>(null)
+  const [kakaoSignup, setKakaoSignup] = useState(false)
+  const [linkId, setLinkId] = useState('')
+  const [linkPw, setLinkPw] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
   const loginPasswordRef = useRef<HTMLInputElement>(null)
   const signupEmailRef = useRef<HTMLInputElement>(null)
@@ -149,6 +167,7 @@ export default function PasswordGate({ children, initial }: { children: React.Re
     if (new URLSearchParams(window.location.search).get('view') === 'signup') setView('signup')
   }, [pathname])
 
+
   useEffect(() => {
     const supabase = createSupabaseBrowserClient()
 
@@ -176,13 +195,10 @@ export default function PasswordGate({ children, initial }: { children: React.Re
     return () => subscription.unsubscribe()
   }, [])
 
-  if (pathname === '/display' || pathname === '/') return <>{children}</>
-  // 확인 중에는 대부분 이미 로그인한 사람이라, 곧 뜰 그 화면 모양으로 자리를 잡는다
-  if (!checked) return <PageSkeleton variant={routeSkeleton(pathname)} />
 
   // 로그인 성공(비밀번호 로그인 또는 회원가입 직후 자동 로그인) 후 공통 후처리.
   // 권한은 서버가 app_metadata.role에 기록한다(setUserRole·createWorkerAccount) — 여기서는 이름만 동기화한다.
-  const finishAuth = async (user: AuthUser) => {
+  const finishAuth = async (user: AuthUser, popupOverride?: { id: number | 'kitchen'; name: string }) => {
     const supabase = createSupabaseBrowserClient()
 
     // user_profiles에서 이름 조회 — localStorage 기록(캐셔 이름 등)에 필요하므로 이것만 기다린다
@@ -205,12 +221,13 @@ export default function PasswordGate({ children, initial }: { children: React.Re
     }).catch(() => { /* 다음 로그인 시 재동기화됨 */ })
 
     const name = profile?.name ?? user.user_metadata?.name ?? ''
-    const isKitchen = selectedPopupId === 'kitchen'
-    const popup = isKitchen ? null : popupEvents.find((p) => p.id === selectedPopupId)
+    const popupId = popupOverride?.id ?? selectedPopupId
+    const isKitchen = popupId === 'kitchen'
+    const popup = isKitchen ? null : (popupOverride ? { name: popupOverride.name } : popupEvents.find((p) => p.id === popupId))
     try {
       if (name) localStorage.setItem(CASHIER_NAME_KEY, name)
-      localStorage.setItem(POPUP_ID_KEY, isKitchen ? '0' : String(selectedPopupId))
-      setPopupIdCookie(isKitchen ? '0' : String(selectedPopupId))
+      localStorage.setItem(POPUP_ID_KEY, isKitchen ? '0' : String(popupId))
+      setPopupIdCookie(isKitchen ? '0' : String(popupId))
       localStorage.setItem(POPUP_NAME_KEY, isKitchen ? '주방' : (popup?.name ?? ''))
       localStorage.setItem(WORKER_ROLE_KEY, isKitchen ? 'kitchen' : '')
       localStorage.setItem(APP_ROLE_KEY, syncedRole)
@@ -275,6 +292,116 @@ export default function PasswordGate({ children, initial }: { children: React.Re
     setPwChange(null); setNewPw(''); setNewPwConfirm(''); setError('')
     setView('login')
     await createSupabaseBrowserClient().auth.signOut()
+  }
+
+  // ── 카카오 ──
+  const onKakaoStart = () => {
+    if (!selectedPopupId) { setError('근무지를 먼저 골라 주세요.'); return }
+    try { sessionStorage.setItem(KAKAO_POPUP_KEY, String(selectedPopupId)) } catch { /* ignore */ }
+    hardNavigate('/api/auth/kakao/start?mode=login')
+  }
+
+  // 서버가 카카오 계정으로 세션을 만든 뒤 — 비밀번호 로그인과 같은 순서(근무지 확인 → 관리자 코드 → 마무리)
+  const finishKakaoLogin = async (popupRaw: string | null) => {
+    const popupId = parsePopupId(popupRaw)
+    const supabase = createSupabaseBrowserClient()
+    try {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user?.email) { setError(KAKAO_ERRORS.failed); setView('login'); return }
+      if (!popupId) {
+        // 근무지 기록이 없다(다른 탭에서 시작 등) — 근무지를 고르고 다시 누르게 한다
+        await supabase.auth.signOut()
+        setError('근무지를 고르고 카카오 로그인을 다시 눌러 주세요.'); setView('login'); return
+      }
+      setIsSubmitting(true)
+      const access = await withTimeout(checkPopupAccess(popupId === 'kitchen' ? null : popupId), 8000, '근무지 확인')
+      if (!access.success || !access.data?.allowed) {
+        await supabase.auth.signOut()
+        setError(access.error ?? '근무지 확인에 실패했습니다. 다시 시도해주세요.'); setView('login'); return
+      }
+      const gate = await withTimeout(checkAdminLoginCode(null), 8000, '관리자 확인')
+      if (!gate.success || !gate.data) {
+        await supabase.auth.signOut()
+        setError(gate.error ?? '관리자 확인에 실패했습니다. 다시 시도해주세요.'); setView('login'); return
+      }
+      if (gate.data.required && !gate.data.verified) {
+        setPendingAuth({ user, email: user.email }); setAdminCode(''); setError(''); setView('admin-code'); return
+      }
+      let name = '주방'
+      if (popupId !== 'kitchen') {
+        const list = await fetchActivePopupEvents()
+        name = (list.success ? list.data?.find(p => p.id === popupId)?.name : undefined) ?? ''
+      }
+      try { sessionStorage.removeItem(KAKAO_POPUP_KEY) } catch { /* ignore */ }
+      await finishAuth(user, { id: popupId, name })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : KAKAO_ERRORS.failed); setView('login')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  // 카카오에서 돌아옴 — ?auth=kakao(연결된 계정, 세션 발급됨) / ?kakao=link(연결·가입 고르기) / ?kakao_error=…
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const auth = params.get('auth'), k = params.get('kakao'), kErr = params.get('kakao_error')
+    if (!auth && !k && !kErr) return
+    window.history.replaceState(null, '', window.location.pathname) // 새로고침해도 다시 돌지 않게
+    let popup: string | null = null
+    try { popup = sessionStorage.getItem(KAKAO_POPUP_KEY) } catch { /* ignore */ }
+    if (popup) setSelectedPopupId(parsePopupId(popup))
+    if (kErr) { setError(KAKAO_ERRORS[kErr] ?? KAKAO_ERRORS.failed); setView('login'); return }
+    if (auth === 'kakao') {
+      resumingAdminCode.current = false
+      void finishKakaoLogin(popup)
+      return
+    }
+    if (k === 'link') {
+      getKakaoPending().then(r => {
+        if (r.success && r.data) {
+          setKakaoInfo(r.data); setLinkId(''); setLinkPw(''); setError(''); setView('kakao-link')
+        } else {
+          setError('카카오 확인 시간이 지났어요. 카카오로 다시 시작해 주세요.'); setView('login')
+        }
+      })
+    }
+    // finishKakaoLogin은 렌더마다 새로 만들어지는 함수 — 돌아온 직후 한 번만 돈다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const onKakaoLink = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const withId = !kakaoInfo?.suggestedName
+    if (withId && !linkId.trim()) { setError('기존 아이디(이메일 또는 이름)를 입력해 주세요.'); return }
+    if (!linkPw) { setError('기존 비밀번호를 입력해 주세요.'); return }
+    setError('')
+    setIsSubmitting(true)
+    try {
+      const r = await withTimeout(linkKakaoWithPassword(withId ? linkId.trim() : null, linkPw), 12000, '카카오 연결')
+      if (!r.success) { setError(r.error ?? '카카오를 연결하지 못했어요.'); return }
+      setLinkPw('')
+      let popup: string | null = null
+      try { popup = sessionStorage.getItem(KAKAO_POPUP_KEY) } catch { /* ignore */ }
+      await finishKakaoLogin(popup ?? (selectedPopupId ? String(selectedPopupId) : null))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '카카오 연결 중 오류가 발생했습니다.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const onKakaoCancel = async () => {
+    setKakaoInfo(null); setKakaoSignup(false); setLinkId(''); setLinkPw(''); setError('')
+    setView('login')
+    await cancelKakaoPending()
+  }
+
+  const onKakaoToSignup = () => {
+    setKakaoSignup(true)
+    if (kakaoInfo?.email) setSignupEmail(kakaoInfo.email)
+    setError(''); setInfo('')
+    setView('signup')
   }
 
   const onLogin = async (e: React.FormEvent) => {
@@ -396,7 +523,7 @@ export default function PasswordGate({ children, initial }: { children: React.Re
     if (!selectedPopupId) { setError('근무지를 골라 주세요.'); return }
     if (!signupName.trim()) { setError('이름을 입력해주세요.'); return }
     if (!signupEmail.trim()) { setError('이메일을 입력해주세요.'); return }
-    if (!signupPhone.trim()) { setError('전화번호를 입력해주세요. (초기 비밀번호로 사용됩니다)'); return }
+    if (!signupPhone.trim()) { setError(kakaoSignup ? '전화번호를 입력해주세요.' : '전화번호를 입력해주세요. (초기 비밀번호로 사용됩니다)'); return }
     if (!isValidKoreanPhone(signupPhone)) { setError('전화번호 형식을 확인해주세요. 0으로 시작하는 국내 번호만 가능합니다. (예: 010-1234-5678)'); return }
     if (!signupInviteCode.trim()) { setError('초대 코드를 입력해주세요.'); return }
     // 계좌는 선택 입력이지만, 넣었다면 자리수까지 맞아야 한다 — 급여 송금에 그대로 쓰는 값이다
@@ -428,6 +555,7 @@ export default function PasswordGate({ children, initial }: { children: React.Re
       bankAccount: normalizeBankAccount(signupBankAccount) || undefined,
       residentIdFront: residentFront,
       residentIdBack: residentBack,
+      kakao: kakaoSignup || undefined,
     })
 
     if (!result.success) {
@@ -438,17 +566,17 @@ export default function PasswordGate({ children, initial }: { children: React.Re
 
     const supabase = createSupabaseBrowserClient()
     // 가입 직후 자동 로그인 (방금 만든 계정 이메일 + 초기 비밀번호로 즉시 세션 발급)
-    const { data, error: authError } = await withTimeout(
-      supabase.auth.signInWithPassword({ email, password }),
-      8000,
-      '로그인',
-    )
+    // 카카오 가입은 서버가 세션 쿠키를 이미 만들었다 — 비밀번호 로그인 대신 그 세션을 읽는다
+    const { data, error: authError } = kakaoSignup
+      ? await supabase.auth.getUser().then(r => ({ data: { user: r.data.user }, error: r.error }))
+      : await withTimeout(supabase.auth.signInWithPassword({ email, password }), 8000, '로그인')
 
     setIsSubmitting(false)
 
     if (authError || !data.user) {
       // 자동 로그인만 실패한 경우 — 계정은 이미 생성됐으므로 로그인 화면으로 안내
-      setInfo(`가입 완료! 초기 비밀번호는 전화번호(${password})입니다. 로그인해주세요.${signupHealthCert || signupAvatar ? ' 보건증·프로필 사진은 로그인 후 MY에서 올려주세요.' : ''}`)
+      setInfo(`${kakaoSignup ? '가입 완료! 카카오로 로그인해 주세요.' : `가입 완료! 초기 비밀번호는 전화번호(${password})입니다. 로그인해주세요.`}${signupHealthCert || signupAvatar ? ' 보건증·프로필 사진은 로그인 후 MY에서 올려주세요.' : ''}`)
+      setKakaoSignup(false)
       setView('login')
       setSignupName(''); setSignupEmail(''); setSignupPhone('')
       setSignupBankName(''); setSignupBankAccount(''); setSignupResidentFront(''); setSignupResidentBack('')
@@ -477,7 +605,8 @@ export default function PasswordGate({ children, initial }: { children: React.Re
     }
 
     // 가입 직후 비밀번호는 전화번호 — 바로 새 비밀번호를 만들게 한다
-    await afterVerified(data.user, email, password)
+    await afterVerified(data.user, email, kakaoSignup ? null : password)
+    setKakaoSignup(false)
     setSignupName(''); setSignupEmail(''); setSignupPhone('')
     setSignupBankName(''); setSignupBankAccount(''); setSignupHealthCert(null); clearSignupAvatar(); setSignupInviteCode(''); setSignupConsent(false)
   }
@@ -516,6 +645,12 @@ export default function PasswordGate({ children, initial }: { children: React.Re
     const el = e.currentTarget.form?.elements.namedItem(name)
     if (el instanceof HTMLElement) el.focus()
   }
+  // 아래 이른 return은 함수 정의들 뒤에 둔다 — 카카오에서 돌아온 직후 effect가 이 함수들을 부르므로
+  // 첫 렌더에서 return이 먼저 나면 함수가 만들어지지 않은 채(TDZ) 불려 깨진다
+  if (pathname === '/display' || pathname === '/') return <>{children}</>
+  // 확인 중에는 대부분 이미 로그인한 사람이라, 곧 뜰 그 화면 모양으로 자리를 잡는다
+  if (!checked) return <PageSkeleton variant={routeSkeleton(pathname)} />
+
   const switchView = (v: View) => { setError(''); if (v === 'signup') setInfo(''); setView(v) }
   const errorText = error && <p role='alert' className='m-0 px-4 text-[14px] text-danger'>{error}</p>
 
@@ -527,10 +662,10 @@ export default function PasswordGate({ children, initial }: { children: React.Re
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src='/choichoi-logo.png' alt='' width={64} height={64} className='rounded-[14px]' />
             <h1 className='m-0 mt-4 text-[28px] font-bold leading-tight tracking-[-0.02em] text-label'>
-              {view === 'signup' ? '직원 계정 만들기' : view === 'admin-code' ? '관리자 확인' : view === 'set-password' ? '새 비밀번호 만들기' : '로그인'}
+              {view === 'signup' ? (kakaoSignup ? '카카오로 가입하기' : '직원 계정 만들기') : view === 'admin-code' ? '관리자 확인' : view === 'set-password' ? '새 비밀번호 만들기' : view === 'kakao-link' ? '카카오 연결' : '로그인'}
             </h1>
             <p className='m-0 mt-1 text-[15px] text-label-2'>
-              {view === 'signup' ? '초대 코드를 받은 직원만 가입할 수 있어요.' : view === 'admin-code' ? '관리자 코드를 입력하면 로그인이 끝나요.' : view === 'set-password' ? '처음 비밀번호(전화번호)는 남도 알기 쉬워요.' : '히요리산도 직원 화면'}
+              {view === 'signup' ? '초대 코드를 받은 직원만 가입할 수 있어요.' : view === 'admin-code' ? '관리자 코드를 입력하면 로그인이 끝나요.' : view === 'set-password' ? '처음 비밀번호(전화번호)는 남도 알기 쉬워요.' : view === 'kakao-link' ? '이 카카오 계정은 아직 직원 계정과 연결되지 않았어요.' : '히요리산도 직원 화면'}
             </p>
           </div>
 
@@ -573,6 +708,34 @@ export default function PasswordGate({ children, initial }: { children: React.Re
             </form>
           )}
 
+          {view === 'kakao-link' && (
+            <form className='flex flex-col gap-6' onSubmit={onKakaoLink}>
+              <Group
+                header={kakaoInfo?.suggestedName ? `${kakaoInfo.suggestedName} 님 계정이 있어요` : '이미 계정이 있다면'}
+                footer={error ? <span role='alert' className='text-danger'>{error}</span> : '기존 비밀번호를 한 번 확인하면 다음부터 카카오로 바로 들어와요.'}>
+                {!kakaoInfo?.suggestedName && (
+                  <FieldRow label='아이디'>
+                    <input type='text' className={fieldInputCls} value={linkId} name='linkId' autoFocus
+                      onChange={(e) => setLinkId(e.target.value)} onKeyDown={nextOnEnter('linkPw')}
+                      placeholder='이메일 또는 이름' autoComplete='username' autoCapitalize='off' enterKeyHint='next' />
+                  </FieldRow>
+                )}
+                <FieldRow label='비밀번호'>
+                  <input type='password' className={fieldInputCls} value={linkPw} name='linkPw' autoFocus={!!kakaoInfo?.suggestedName}
+                    onChange={(e) => setLinkPw(e.target.value)} placeholder='기존 비밀번호' autoComplete='current-password' enterKeyHint='go' />
+                </FieldRow>
+              </Group>
+              <div className='flex flex-col gap-3'>
+                <Button type='submit' disabled={isSubmitting}>{isSubmitting ? '연결하는 중…' : '카카오 연결하고 들어가기'}</Button>
+                <p className='m-0 text-center text-[15px] text-label-2'>
+                  처음이세요?{' '}
+                  <button type='button' onClick={onKakaoToSignup} className='border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer'>카카오로 가입하기</button>
+                </p>
+                <Button variant='plain' onClick={onKakaoCancel} disabled={isSubmitting} className='self-center'>취소</Button>
+              </div>
+            </form>
+          )}
+
           {view === 'login' && (
             <form className='flex flex-col gap-6' onSubmit={onLogin}>
               {info && <p role='status' className='m-0 rounded-[12px] bg-tint-soft px-4 py-3 text-[14px] leading-snug text-tint'>{info}</p>}
@@ -590,6 +753,14 @@ export default function PasswordGate({ children, initial }: { children: React.Re
               </Group>
               <div className='flex flex-col items-center gap-4'>
                 <Button type='submit' disabled={isSubmitting} className='w-full'>{isSubmitting ? '로그인하는 중…' : '로그인'}</Button>
+                {kakao && (
+                  // 카카오 디자인 가이드 — 노란 바탕(#FEE500), 검은 85% 글자, 말풍선 심볼
+                  <button type='button' onClick={onKakaoStart} disabled={isSubmitting}
+                    className='flex h-[50px] w-full items-center justify-center gap-2 rounded-[12px] border-0 bg-[#FEE500] text-[17px] font-semibold text-black/85 cursor-pointer active:opacity-80 disabled:opacity-50'>
+                    <svg width='18' height='18' viewBox='0 0 24 24' aria-hidden><path fill='currentColor' d='M12 3C6.48 3 2 6.48 2 10.78c0 2.77 1.86 5.2 4.66 6.58l-.95 3.48c-.08.3.26.54.52.37l4.15-2.74c.53.06 1.06.09 1.62.09 5.52 0 10-3.48 10-7.78S17.52 3 12 3z' /></svg>
+                    카카오로 로그인
+                  </button>
+                )}
                 <p className='m-0 text-[15px] text-label-2'>
                   처음이세요?{' '}
                   <button type='button' onClick={() => switchView('signup')} className='border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer'>계정 만들기</button>
@@ -630,6 +801,7 @@ export default function PasswordGate({ children, initial }: { children: React.Re
                 </FieldRow>
                 <FieldRow label='이메일'>
                   <input ref={signupEmailRef} name='signupEmail' type='email' className={fieldInputCls} value={signupEmail} onChange={(e) => setSignupEmail(e.target.value)}
+                    readOnly={kakaoSignup && !!kakaoInfo?.emailVerified}
                     onKeyDown={nextOnEnter('signupPhone')} placeholder='name@example.com' autoComplete='email' autoCapitalize='off' enterKeyHint='next' />
                 </FieldRow>
                 <FieldRow label='전화번호'>

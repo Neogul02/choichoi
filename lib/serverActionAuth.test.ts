@@ -16,6 +16,9 @@ const PUBLIC_ACTIONS: Record<string, string> = {
   'schedule.ts:fetchActivePopupEvents': '진행 중 팝업 이름 — 로그인 화면의 근무지 선택',
   'workers.ts:resolveLoginEmail': '이름으로 로그인 — 로그인 전 이메일 확인',
   'workers.ts:createWorkerAccount': '회원가입 — 초대 코드로 내부에서 검사',
+  'kakao.ts:getKakaoPending': '카카오 연결 대기 — 서명된 kakao_pending 쿠키로만 동작',
+  'kakao.ts:cancelKakaoPending': '카카오 연결 취소 — pending 쿠키만 지운다',
+  'kakao.ts:linkKakaoWithPassword': '카카오 연결 — pending 쿠키 + 기존 비번 확인 + 잠금',
 }
 
 // 함수 본문 맨 앞쪽에서 세션을 확인하는 호출. 본문이 다른 액션에 위임만 하는 경우는 여기 걸리지 않으니 목록에 올린다.

@@ -296,6 +296,11 @@ export default function UserManagementSection() {
 
               {/* 보건증 */}
               <div className="flex items-center gap-1.5 shrink-0">
+                {u.kakao_linked && (
+                  <span title={u.kakao_only ? '카카오로 가입' : '카카오 연결됨'} className="text-[10px] font-semibold px-2 py-1 rounded-md bg-[#FEE500] text-black/80">
+                    카카오
+                  </span>
+                )}
                 {u.health_cert_url ? (
                   <a href={u.health_cert_url} target="_blank" rel="noopener noreferrer"
                     className="text-[10px] font-semibold px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors no-underline">

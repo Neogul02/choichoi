@@ -1,0 +1,26 @@
+import { NextResponse, type NextRequest } from 'next/server'
+import { KAKAO_STATE_COOKIE, KAKAO_STATE_TTL_MS, kakaoAuthorizeUrl, kakaoConfig, kakaoRedirectUri, newNonce, signPayload, type KakaoState } from '@/lib/kakao'
+import { createSupabaseServerClient } from '@/lib/supabase-server'
+
+// 카카오 로그인 시작 — state(위조 방지)를 서명 쿠키에 담고 카카오 동의 화면으로 보낸다.
+// mode=login: 로그인 화면에서 / mode=link: 로그인한 사람이 MY에서 카카오를 연결
+export async function GET(request: NextRequest) {
+  const cfg = kakaoConfig()
+  const origin = request.nextUrl.origin
+  if (!cfg) return NextResponse.redirect(new URL('/pos?kakao_error=disabled', origin))
+
+  const mode = request.nextUrl.searchParams.get('mode') === 'link' ? 'link' : 'login'
+  const state: KakaoState = { nonce: newNonce(), mode }
+  if (mode === 'link') {
+    const supabase = await createSupabaseServerClient()
+    const { data } = await supabase.auth.getUser()
+    if (!data.user) return NextResponse.redirect(new URL('/pos', origin))
+    state.userId = data.user.id
+  }
+
+  const res = NextResponse.redirect(kakaoAuthorizeUrl(cfg, kakaoRedirectUri(origin), state.nonce))
+  res.cookies.set(KAKAO_STATE_COOKIE, signPayload(state, cfg.stateSecret, KAKAO_STATE_TTL_MS), {
+    httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: KAKAO_STATE_TTL_MS / 1000,
+  })
+  return res
+}
