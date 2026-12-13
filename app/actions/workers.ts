@@ -24,7 +24,7 @@ import { isValidBankAccount, normalizeBankAccount, BANK_ACCOUNT_RULE_MESSAGE } f
 import type { ApiResponse } from '@/types/api'
 import { ACCOUNT_ROLE_LABEL, type AccountRole } from '@/types/database'
 
-const USER_PROFILE_COLUMNS = 'id, name, phone, bank_name, bank_account, health_cert_url, worker_role, resident_reg_no_masked, created_at, avatar_path, kakao_id, kakao_only'
+const USER_PROFILE_COLUMNS = 'id, name, phone, bank_name, bank_account, health_cert_url, worker_role, resident_reg_no_masked, created_at, avatar_path, kakao_id, kakao_only, kakao_linked_at'
 
 export interface UserProfile {
   id: string
@@ -47,6 +47,7 @@ export interface UserProfile {
   kakao_only?: boolean
   /** 서버에 카카오 키가 설정돼 연결 버튼을 보여도 되는지 */
   kakao_available?: boolean
+  kakao_linked_at?: string | null
   /** 로그인 이메일(auth.users) — 관리자 조회에서만 채운다 */
   email?: string | null
 }

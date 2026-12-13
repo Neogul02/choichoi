@@ -12,6 +12,7 @@ import NavBar from '@/components/NavBar'
 import TierAvatar from '@/components/TierAvatar'
 import { resizeAvatar } from '@/lib/resizeAvatar'
 import { HEALTH_CERT_ISSUE_URL } from '@/lib/links'
+import { utcToKstDateStr } from '@/lib/date'
 import { newPasswordProblem } from '@/lib/passwordPolicy'
 import { unlinkMyKakao } from '@/app/actions/kakao'
 import { GroupSkeleton, Skeleton } from '@/components/Skeleton'
@@ -589,6 +590,14 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
                 <Row label={<span className='text-label-2'>직원 프로필이 아직 연결되지 않았어요{isOwnView && isAdmin ? ' (관리자 계정)' : ''}</span>} />
               ) : (
                 <>
+                  {profile.kakao_linked && (
+                    <Row label='카카오' value={
+                      <span className='inline-flex items-center gap-1.5'>
+                        <span className='rounded-full bg-[#FEE500] px-2 py-0.5 text-[12px] font-semibold text-black/85'>연결됨</span>
+                        {profile.kakao_linked_at && <span className='text-[13px] text-label-3'>{utcToKstDateStr(profile.kakao_linked_at)}</span>}
+                      </span>
+                    } />
+                  )}
                   <Row label='전화번호' value={profile.phone ?? '없음'} />
                   <Row label='계좌' value={profile.bank_name && profile.bank_account ? `${profile.bank_name} ${profile.bank_account}` : profile.bank_account ?? '없음'} />
                   <Row label='보건증' value={profile.health_cert_url
@@ -675,7 +684,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
                   if (!confirm('카카오 연결을 끊을까요? 이메일·비밀번호로는 계속 로그인할 수 있어요.')) return
                   unlinkMyKakao().then(r => {
                     if (!r.success) { toast.error(r.error ?? '연결을 끊지 못했어요.'); return }
-                    setProfile(p => p ? { ...p, kakao_linked: false } : p)
+                    setProfile(p => p ? { ...p, kakao_linked: false, kakao_linked_at: null } : p)
                     toast.success('카카오 연결을 끊었어요.')
                   })
                 }} />
