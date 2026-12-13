@@ -87,6 +87,7 @@ export default function UserManagementSection() {
       if (roleFilter !== 'all' && toAccountRole(u.worker_role) !== roleFilter) return false
       if (!q) return true
       return u.name.toLowerCase().includes(q)
+        || (u.email ?? '').toLowerCase().includes(q)
         || phoneMatches(u.phone, q)
         || bankAccountMatches(u.bank_account, q)
         || (u.bank_name ?? '').toLowerCase().includes(q)
@@ -159,7 +160,7 @@ export default function UserManagementSection() {
         <input
           type="text" value={query}
           onChange={e => setQuery(e.target.value)}
-          placeholder="이름, 전화번호, 계좌 검색..."
+          placeholder="이름, 이메일, 전화번호, 계좌 검색..."
           className="w-full pl-8 pr-8 py-1.5 border border-hairline rounded-lg text-[12px] focus:outline-none focus:border-primary-700 bg-canvas"
         />
         {query && (
@@ -232,12 +233,17 @@ export default function UserManagementSection() {
                 </div>
               </div>
 
-              {/* 전화 + 계좌 */}
+              {/* 전화 + 이메일 + 계좌 */}
               <div className="flex-1 min-w-0 flex flex-col gap-0.5 text-[11px] text-ink-muted">
                 <span className="truncate">
                   {u.phone
                     ? <CopyText value={formatPhoneNumber(u.phone)} label="전화번호">{formatPhoneNumber(u.phone)}</CopyText>
                     : <span className="text-ink-faint">전화 미등록</span>}
+                </span>
+                <span className="truncate">
+                  {u.email
+                    ? <CopyText value={u.email} label="이메일">{u.email}</CopyText>
+                    : <span className="text-ink-faint">이메일 없음</span>}
                 </span>
                 <span className="truncate">
                   {u.bank_account ? (
