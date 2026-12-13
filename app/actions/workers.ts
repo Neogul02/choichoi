@@ -10,6 +10,9 @@ import { AVATAR_BUCKET, signAvatarPath } from '@/lib/avatar-server'
 import { signStoragePath, signStoragePaths } from '@/lib/storage-sign'
 import { HEALTH_CERT_BUCKET, healthCertPath } from '@/lib/healthCert'
 import { newPasswordProblem } from '@/lib/passwordPolicy'
+import { clearPending, findUserIdByKakaoId, issueSessionForUser, readPending } from '@/lib/kakao-server'
+import { kakaoEnabled } from '@/lib/kakao'
+import { randomBytes } from 'crypto'
 import { getAuthUser, isNextInternalControlFlowError, requireAdmin, requireAuth, wrap } from './_base'
 import { ADMIN_CODE_COOKIE, adminCodeProof } from '@/lib/auth-role'
 import { afterFailure, codeMatches, lockedMinutesLeft } from '@/lib/adminCodeLock'
@@ -21,7 +24,7 @@ import { isValidBankAccount, normalizeBankAccount, BANK_ACCOUNT_RULE_MESSAGE } f
 import type { ApiResponse } from '@/types/api'
 import { ACCOUNT_ROLE_LABEL, type AccountRole } from '@/types/database'
 
-const USER_PROFILE_COLUMNS = 'id, name, phone, bank_name, bank_account, health_cert_url, worker_role, resident_reg_no_masked, created_at, avatar_path'
+const USER_PROFILE_COLUMNS = 'id, name, phone, bank_name, bank_account, health_cert_url, worker_role, resident_reg_no_masked, created_at, avatar_path, kakao_id, kakao_only'
 
 export interface UserProfile {
   id: string
@@ -37,6 +40,13 @@ export interface UserProfile {
   /** avatars 버킷 안 경로 — 화면엔 avatar_url(signed)로 내준다 */
   avatar_path?: string | null
   avatar_url?: string | null
+  /** 카카오 회원번호는 화면에 내보내지 않는다 — 연결 여부만 */
+  kakao_id?: string | null
+  kakao_linked?: boolean
+  /** 카카오로 가입해 비밀번호가 없는 계정 */
+  kakao_only?: boolean
+  /** 서버에 카카오 키가 설정돼 연결 버튼을 보여도 되는지 */
+  kakao_available?: boolean
 }
 
 /** DB 행 → 화면용: 프사·보건증은 비공개 버킷이라 서명 URL로 바꿔 내준다(health_cert_url 칸에 URL을 담아 보냄) */
@@ -45,7 +55,7 @@ async function withSignedFiles(p: UserProfile): Promise<UserProfile> {
     signAvatarPath(p.avatar_path),
     signStoragePath(HEALTH_CERT_BUCKET, healthCertPath(p.health_cert_url)),
   ])
-  return { ...p, avatar_url, health_cert_url }
+  return { ...p, avatar_url, health_cert_url, kakao_id: undefined, kakao_linked: !!p.kakao_id, kakao_available: kakaoEnabled() }
 }
 
 export async function getMyProfile(): Promise<ApiResponse<UserProfile>> {
@@ -304,6 +314,8 @@ export interface CreateWorkerAccountInput {
   bankAccount?: string
   residentIdFront: string
   residentIdBack: string
+  /** 카카오로 가입 — 서버가 카카오 확인 쿠키를 다시 읽어 회원번호를 붙이고, 비밀번호는 아무도 모르는 랜덤 값으로 둔다 */
+  kakao?: boolean
 }
 
 /**
@@ -499,8 +511,14 @@ export async function createWorkerAccount(
     if (!isValidKoreanPhone(phone)) {
       return { success: false, error: '전화번호 형식이 올바르지 않습니다. 0으로 시작하는 국내 번호를 입력해주세요. (예: 010-1234-5678)' }
     }
-    // 비밀번호는 클라이언트가 보낸 값이 아니라 정규화된 전화번호로 고정한다
-    const password = phone
+    // 비밀번호는 클라이언트가 보낸 값이 아니라 정규화된 전화번호로 고정한다.
+    // 카카오 가입은 카카오로만 들어오므로 아무도 모르는 랜덤 비밀번호(전화번호로 남이 로그인하는 길을 막음)
+    const kakaoPending = input.kakao ? await readPending() : null
+    if (input.kakao && !kakaoPending) return { success: false, error: '카카오 확인 시간이 지났어요. 카카오로 다시 시작해 주세요.' }
+    if (kakaoPending && await findUserIdByKakaoId(kakaoPending.kakaoId)) return { success: false, error: '이 카카오 계정은 이미 다른 직원 계정에 연결돼 있어요.' }
+    const password = kakaoPending ? randomBytes(32).toString('base64url') : phone
+    // 카카오가 인증한 이메일이 있으면 그걸 쓴다(화면에서 바꿔 보내도 무시)
+    const email = kakaoPending?.email && kakaoPending.emailVerified ? kakaoPending.email : input.email.trim()
 
     // 1-3. 계좌번호도 숫자만으로 강제 — 하이픈이 섞이면 송금 붙여넣기가 깨지고 같은 계좌가 중복 저장된다
     const bankAccount = normalizeBankAccount(input.bankAccount)
@@ -510,7 +528,7 @@ export async function createWorkerAccount(
 
     // 2. admin API로 유저 생성 (이메일 인증 메일 없음, rate limit 없음)
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
-      email: input.email.trim(),
+      email,
       password,
       email_confirm: true,
       user_metadata: { name: input.name.trim() },
@@ -538,6 +556,7 @@ export async function createWorkerAccount(
       worker_role: 'user',
       resident_reg_no_enc: encryptResidentId(`${residentFront}${residentBack}`),
       resident_reg_no_masked: maskResidentId(residentFront, residentBack),
+      ...(kakaoPending ? { kakao_id: kakaoPending.kakaoId, kakao_linked_at: new Date().toISOString(), kakao_only: true } : {}),
     }])
 
     if (profileError) {
@@ -565,9 +584,15 @@ export async function createWorkerAccount(
       }
     } catch { /* 자동 연결 실패는 가입을 막지 않는다 */ }
 
+    // 카카오 가입은 비밀번호 로그인이 없으니 여기서 바로 세션을 만든다
+    if (kakaoPending) {
+      await issueSessionForUser(userId)
+      await clearPending()
+    }
+
     after(async () => {
       const { notifyDiscord } = await import('@/lib/discord')
-      await notifyDiscord('add', '👤 새 직원 가입', `**${input.name.trim()}**`)
+      await notifyDiscord('add', kakaoPending ? '👤 새 직원 가입 (카카오)' : '👤 새 직원 가입', `**${input.name.trim()}**`)
     })
 
     return { success: true, data: { userId } }
@@ -710,7 +735,7 @@ export async function fetchAllUserProfiles(): Promise<ApiResponse<UserProfile[]>
     const certUrls = await signStoragePaths(HEALTH_CERT_BUCKET, rows.map(r => healthCertPath(r.health_cert_url)).filter((p): p is string => !!p))
     return rows.map(r => {
       const path = healthCertPath(r.health_cert_url)
-      return { ...r, health_cert_url: path ? certUrls.get(path) ?? null : null }
+      return { ...r, health_cert_url: path ? certUrls.get(path) ?? null : null, kakao_id: undefined, kakao_linked: !!r.kakao_id }
     })
   })
 }

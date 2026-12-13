@@ -12,6 +12,7 @@ import TierAvatar from '@/components/TierAvatar'
 import { resizeAvatar } from '@/lib/resizeAvatar'
 import { HEALTH_CERT_ISSUE_URL } from '@/lib/links'
 import { newPasswordProblem } from '@/lib/passwordPolicy'
+import { unlinkMyKakao } from '@/app/actions/kakao'
 import { GroupSkeleton, Skeleton } from '@/components/Skeleton'
 import {
   getMyProfile, getMyOrderStats, uploadMyAvatar, removeMyAvatar, updateMyProfile, changeMyPassword, deleteMyAccount, setMyResidentId,
@@ -118,6 +119,21 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
   const [isAvatarPending, startAvatarTransition] = useTransition()
   const avatarFileRef = useRef<HTMLInputElement>(null)
   const headerTier = getWorkerTier(workedHours)
+
+  // 카카오 연결에서 돌아옴(/my?kakao=linked | kakao_error=…)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const ok = params.get('kakao'), err = params.get('kakao_error')
+    if (!ok && !err) return
+    window.history.replaceState(null, '', window.location.pathname)
+    if (ok === 'linked') {
+      toast.success('카카오를 연결했어요. 다음부터 카카오로 로그인할 수 있어요.')
+      getMyProfile().then(r => { if (r.success && r.data) setProfile(r.data) })
+      setMyTab('account')
+    } else {
+      toast.error(err === 'taken' ? '이 카카오 계정은 이미 다른 직원 계정에 연결돼 있어요.' : err === 'cancelled' ? '카카오 연결을 취소했어요.' : '카카오를 연결하지 못했어요. 다시 시도해 주세요.')
+    }
+  }, [])
 
   const refreshRanking = () => getWorkerTierRanking().then(res => { if (res.success && res.data) setTierRanking(res.data) })
 
@@ -644,17 +660,37 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
           </>)}
 
           {activeTab === 'account' && isOwnView && (<>
-          <Group>
+          {profile?.kakao_available && (
+            <Group header='로그인 방법' footer={profile.kakao_linked
+              ? (profile.kakao_only ? '카카오로 가입한 계정이에요. 카카오로만 로그인해요.' : '카카오 또는 이메일·비밀번호로 로그인할 수 있어요.')
+              : '연결하면 다음부터 카카오로 바로 로그인해요.'}>
+              <Row label='카카오' value={profile.kakao_linked ? '연결됨' : '연결 안 됨'} />
+              {!profile.kakao_linked && (
+                <Row label='카카오 연결하기' tone='tint' onClick={() => hardNavigate('/api/auth/kakao/start?mode=link')} chevron />
+              )}
+              {profile.kakao_linked && !profile.kakao_only && (
+                <Row label='카카오 연결 끊기' tone='danger' onClick={() => {
+                  if (!confirm('카카오 연결을 끊을까요? 이메일·비밀번호로는 계속 로그인할 수 있어요.')) return
+                  unlinkMyKakao().then(r => {
+                    if (!r.success) { toast.error(r.error ?? '연결을 끊지 못했어요.'); return }
+                    setProfile(p => p ? { ...p, kakao_linked: false } : p)
+                    toast.success('카카오 연결을 끊었어요.')
+                  })
+                }} />
+              )}
+            </Group>
+          )}
+          {!profile?.kakao_only && <Group>
             <Row icon='lock' label='비밀번호 변경' onClick={() => setIsPwOpen(v => !v)} chevron={!isPwOpen} value={isPwOpen ? <span className='text-tint'>닫기</span> : undefined} />
             {isPwOpen && (
               <>
                 <FieldRow label='현재'><input type='password' value={currentPw} onChange={e => setCurrentPw(e.target.value)} placeholder='현재 비밀번호' className={fieldInputCls} autoComplete='current-password' /></FieldRow>
-                <FieldRow label='새 비밀번호'><input type='password' value={newPw} onChange={e => setNewPw(e.target.value)} placeholder='6자 이상' className={fieldInputCls} autoComplete='new-password' /></FieldRow>
+                <FieldRow label='새 비밀번호'><input type='password' value={newPw} onChange={e => setNewPw(e.target.value)} placeholder='8자 이상' className={fieldInputCls} autoComplete='new-password' /></FieldRow>
                 <FieldRow label='확인'><input type='password' value={newPwConfirm} onChange={e => setNewPwConfirm(e.target.value)} placeholder='한 번 더 입력' className={fieldInputCls} autoComplete='new-password' /></FieldRow>
               </>
             )}
-          </Group>
-          {isPwOpen && (
+          </Group>}
+          {isPwOpen && !profile?.kakao_only && (
             <Button disabled={isPwPending || !currentPw || !newPw}
               onClick={() => startPwTransition(async () => {
                 const problem = newPasswordProblem(newPw, newPwConfirm, profile?.phone)
