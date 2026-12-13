@@ -12,8 +12,8 @@ export default function LandingPage() {
     <div className="min-h-[100dvh] bg-grouped">
       <div className="mx-auto w-full max-w-[420px] px-4 pt-[max(64px,env(safe-area-inset-top))] pb-10">
         <div className="flex flex-col items-center text-center">
-          <Image src="/choichoi-logo.png" alt="" width={64} height={64} priority className="rounded-[14px]" />
-          <h1 className="m-0 mt-4 text-[28px] font-bold leading-tight tracking-[-0.02em] text-label">히요리산도</h1>
+          <Image src="/brand/hiyori-logo.png" alt="" width={180} height={178} priority />
+          <h1 className="sr-only">히요리산도</h1>
           <p className="m-0 mt-1 text-[15px] text-label-2">어느 화면을 열까요?</p>
         </div>
 
