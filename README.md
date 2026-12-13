@@ -12,18 +12,20 @@ It covers the full back-office workload a pop-up store operation needs in one sy
 
 | Module | Description |
 |--------|-------------|
-| **POS** | Touch/keyboard-friendly cashier checkout showing only the menus each pop-up sells, tier-based revenue banners and confetti, a "today" panel (per-menu sales, cumulative curve, vs. yesterday / same weekday last week / the same run-day of the store's previous pop-up, all at the same minute), a warning when checking out under a pop-up that has already ended, a live sales battle between pop-ups running the same day, and a shared co-edited note |
+| **Login & signup** | Pick a workplace (pop-up or kitchen) first, then sign in with email/password or **Kakao** — on phones the KakaoTalk app opens directly (Kakao JS SDK), and login finishes even when Kakao returns in a new tab. Show-password buttons, the last workplace is remembered, a "forgot password? ask an admin" hint appears only after a wrong password. Signup needs an invite code; a new member who isn't in HR yet gets a **temporary profile at the workplace they chose**, so they can log in right away |
+| **POS** | Touch/keyboard-friendly cashier checkout showing only the menus each pop-up sells, tier-based revenue banners and confetti, a "today" panel (per-menu sales, cumulative curve, vs. yesterday / same weekday last week / the same run-day of the store's previous pop-up, all at the same minute), a warning when checking out under a pop-up that has already ended, a live sales battle between pop-ups running the same day, and a shared co-edited note. Checkout never waits behind data loads (reads go through a GET route, not the one-at-a-time Server Action queue), and a retried checkout can't save the same order twice (client request id + unique index) |
 | **Customer display** | Real-time cart mirroring screen relayed purely over WebSocket, no checkout capability |
 | **Inventory** | Dual-unit tracking of sealed/opened ingredient remainders, restock history, a visual storage board (drag-and-drop shelves/fridges) — *temporarily disabled (`lib/features.ts`)* |
-| **HR management (HRM)** | Candidate/active/retired worker status, per-popup/per-part roster assignment (optimistic-update grid, last-week copy, auto-fill), per-popup closed days (department-store holidays) excluded from bulk assignment; workers active at multiple stores are tracked via an N:M popup-assignment history table. A pop-up's default shift follows its period when the dates are edited |
+| **HR management (HRM)** | Candidate/active/retired worker status, per-popup/per-part roster assignment (optimistic-update grid, last-week copy, auto-fill), per-popup closed days (department-store holidays) excluded from bulk assignment; workers active at multiple stores are tracked via an N:M popup-assignment history table. A pop-up's default shift follows its period when the dates are edited. Profiles created at signup carry a "가입 · 시급 필요" badge and a "배치 필요" filter until an hourly rate is set |
 | **Attendance kiosk** | A kitchen iPad logged in with a dedicated `kiosk` role: clock-in/out by phone number; clock-out overwrites that day's roster assignment with the actual times (planned times kept for audit). Days with a roster entry but no clock-in are flagged in payroll and sent to Discord every morning |
 | **Payroll** | Paid hours from a single work-hour module (break rules, overnight shifts), monthly (kitchen) or per-pop-up (cashier) settlement, saved adjustments and paid checkmarks, quick deductions (3.3% withholding, employment insurance 0.9%, national pension 4.75%, health insurance 3.595% + long-term care), per-worker default deductions with bulk apply, national pension/health insurance eligibility per month, KakaoTalk-ready pay slip text. Hourly rates apply by work date — from 2027-01-01 a company floor of ₩13,000 (above minimum wage ₩10,700 × 1.2 weekly-holiday factor), and periods spanning Dec–Jan are split by date |
 | **Labor reports** | One click per month: an Excel file for the tax accountant (1–31 day grid, days/hours/pay, eligible-for-insurance list with national ID and start date) and the official *근로내용 확인신고서 (daily workers)* form rendered as PDF, 4 workers per page |
-| **My shifts** (내 근무) | Workers see their monthly calendar and an estimated pay card that mirrors the admin payroll detail (base pay, adjustments, optional 3.3% preview, insurance deductions, paid status, per-day breakdown) |
+| **My shifts** (내 근무) | Workers see their monthly calendar and an estimated pay card that mirrors the admin payroll detail (base pay, adjustments, optional 3.3% preview, insurance deductions, paid status, per-day breakdown). The pay figure counts up on open |
+| **MY** | Profile, bank account, health certificate, avatar, email, Kakao link status (linked date), password change, order stats, contracts to sign. A new member waiting for an hourly rate sees a "근무 준비 중" notice |
 | **E-signed employment contracts** | Standard employment contract PDF generated and previewed server-side in real time, signed by workers directly in the app. States the weekly-holiday-inclusive wage breakdown, blocks saving below minimum wage, notes a mid-contract rate change (2027), and uses each day's scheduled break |
 | **Sales analytics** | One screen: ① today (revenue card, per-pop-up curves, yesterday / last week / previous pop-up comparison, item ranking; the order list loads only when expanded) ② monthly calendar — tap a date for a per-pop-up day sheet to view and correct revenue, orders, hours and menu quantities in place ③ pop-up analysis (loads when expanded; paste an Excel sales sheet, report PDF) ④ lifetime total (loads when scrolled into view). Per-pop-up fixed fee rates give an expected settlement (revenue − fee), and a floating calculator bubble (settlement / deductions) opens from anywhere |
 | **Settings** | Menu CRUD and per-pop-up menu on/off, pop-up periods / closed days / fee rates, users and roles, developer tools (deployed version, disabled features, server-action checks, DB schema) |
-| **Notifications** | Discord webhooks for contract signing, logins, order/menu/role events, server-action failures, and a daily 09:00 KST missing-clock-in digest (Vercel Cron) |
+| **Notifications** | Discord webhooks — tapping the title opens the related screen. Logins (workplace, Kakao/password), signups (how they signed up, HR placement), orders ("today's Nth order", line amounts, cashier, today's totals, best sellers), role changes (before → after), contract signing, account deletion, Kakao link/unlink, password resets, server-action failures, and a daily 09:00 KST missing-clock-in digest (Vercel Cron). No phone numbers, national IDs, bank accounts or emails are sent |
 
 ---
 
@@ -69,7 +71,7 @@ It covers the full back-office workload a pop-up store operation needs in one sy
 | Server state | TanStack Query v5 | Optimistic updates + query cache invalidation |
 | Form validation | Zod | Schema validation of Server Action inputs |
 | Charts | Recharts | Sales analytics visualization |
-| Auth | Supabase Auth (email + password) | 3-tier role system (admin > manager > user), route-level protection in `proxy.ts` |
+| Auth | Supabase Auth (email + password) + Kakao Login | 3-tier role system (admin > manager > user), route-level protection in `proxy.ts` |
 | Realtime | Supabase Realtime Broadcast + Presence | No need to manage WebSocket infrastructure directly; fully compatible with Vercel serverless |
 | Database | Supabase (PostgreSQL) | Principle of least privilege via RLS + separated service role |
 | PDF generation | @react-pdf/renderer + pdfjs-dist | Employment contracts, pop-up reports and the labor-report form; the preview reuses the same component (mobile falls back to pdfjs-dist canvas rendering since iframe PDF viewers aren't supported) |
@@ -110,6 +112,18 @@ app/actions/
 ### Migrating from a temporary password/token scheme to a unified Supabase Auth system
 **Decision:** Retire the env-based staff password + localStorage token scheme in favor of unifying all staff and admins under Supabase Auth (email + password) accounts, introducing a 3-tier role system (`admin > manager > user`).
 **Why:** The old scheme became more cumbersome to operate as headcount grew (shared passwords), and the server had no way to identify who was actually logged in. After the switch to Supabase Auth, the source of truth for roles lives in `user_profiles.worker_role` and a database trigger mirrors it into the Auth `app_metadata.role` claim in the same transaction (users cannot edit `app_metadata`, unlike `user_metadata`). Signup is gated by invite code only. Initial passwords are set to the worker's phone number so onboarding requires no separate instructions, and if forgotten, an admin can instantly reset it to that default from the Settings tab.
+
+### POS reads through a GET route, not Server Actions
+**Decision:** The POS screen's data loads (menu, today's sales, recent orders, per-pop-up sales, comparisons) go through `GET /api/pos/read` (`lib/posRead.ts`); only `saveOrder` stays a Server Action.
+**Why:** The Next.js client sends Server Actions one at a time. After each checkout about six refreshes queued up, and the next customer's `saveOrder` waited behind them. Reads over GET run in parallel and never block a checkout. The route calls the same action functions, so auth checks are unchanged.
+
+### Kakao login without a Supabase OAuth provider
+**Decision:** Kakao OAuth is handled directly (`app/api/auth/kakao/start`, `/callback`, `lib/kakao.ts`) with HMAC-signed `kakao_state` / `kakao_pending` cookies; once a Kakao user is matched to an account, the server issues a normal Supabase session (admin `generateLink` + `verifyOtp`). The chosen workplace rides in the signed state so login completes even when KakaoTalk returns in a new tab.
+**Why:** Accounts stay one Supabase Auth system with the same role claims, workplace check and admin second code; Kakao is only another way to prove who you are. Existing staff link Kakao with their password once.
+
+### Migration versions checked at build
+**Decision:** `prebuild` runs `scripts/check-migrations.mjs`, which compares the versions applied on the remote DB (service-role-only RPC `list_migration_versions()`) with `supabase/migrations/*.sql`. A remote version missing locally fails the build and names the file to rename; a local file not yet applied only warns. `lib/migrations.test.ts` checks file-name format and duplicate versions offline.
+**Why:** Migrations applied through the Supabase MCP get the apply time as their version; a hand-named local file drifted and the deploy reported "Remote migration versions not found in local migrations directory".
 
 ### Broadcast vs DB polling
 **Decision:** Use Supabase Realtime Broadcast for cart state synchronization.
@@ -183,12 +197,14 @@ proxy.ts (Next.js 16, replaces middleware.ts — creating both causes a conflict
 
 app/password-gate.tsx (client, wraps the whole app)
   Public paths (bypassed): /, /display
-  Login: supabase.auth.signInWithPassword() → popup-access check
+  Login: supabase.auth.signInWithPassword() or Kakao (server-issued session) → popup-access check
          → admins must enter ADMIN_LOGIN_CODE (verified server-side, stored as an
            httpOnly per-session proof cookie; without it proxy/actions treat them as user)
   Signup: createWorkerAccount() Server Action — after invite-code verification,
           creates the Auth account + inserts into user_profiles; initial
-          password = phone number
+          password = phone number (Kakao signups get a random password nobody knows).
+          If HR has no matching person, a staff_profiles row is created at the
+          chosen workplace (auto_created) so the new member can log in
 
 app/(admin)/layout.tsx, app/(staff)/layout.tsx (server components)
   Additional protection via getSession() — since proxy.ts has already
@@ -246,6 +262,8 @@ app/
 ├── schedule/                         # Worker-facing schedule + estimated pay
 ├── attendance/                        # Kitchen attendance kiosk (kiosk / admin)
 ├── api/cron/attendance-alerts/        # Daily missing-clock-in digest (Vercel Cron, CRON_SECRET)
+├── api/auth/kakao/                     # Kakao OAuth start / callback
+├── api/pos/read/                       # POS reads over GET (keeps checkout out of the Server Action queue)
 ├── (admin)/                             # Protected by proxy.ts + layout.tsx (admin only)
 │   ├── stats/                            # Sales analytics (split into custom hooks/components)
 │   ├── settings/                          # Menu/popup management + user basics + dev tools
@@ -275,8 +293,13 @@ lib/
 ├── salesCurve.ts / dayDetail.ts     # Sales curve and minute-accurate comparisons, single-day drill-down
 ├── staffing.ts                    # Roster assignment candidate filtering/sorting
 ├── tiers.ts                        # Revenue tier system definitions
-├── discord.ts                       # Discord webhook notifications
+├── discord.ts                       # Discord webhook notifications (Discord length limits, deep links)
+├── kakao.ts / kakao-server.ts / kakaoClient.ts  # Kakao OAuth, signed cookies, JS SDK (KakaoTalk app login)
+├── posRead.ts                       # Client helper for GET /api/pos/read
 └── utils.ts / date.ts                # Formatting / KST date utilities
+
+scripts/
+└── check-migrations.mjs             # prebuild: remote vs local migration versions
 
 types/
 ├── api.ts                        # ApiResponse<T> and each action's return type
@@ -295,7 +318,7 @@ types/
 |-------|-------------|-------|
 | `menu_items` | `id`, `name`, `price`, `color` (hex), `emoji`, `is_active`, `display_order` | Soft delete |
 | `popup_menu_hidden` | `popup_id`, `menu_item_id` | Menus a pop-up does not sell (no row = sold) |
-| `orders` | `id`, `total_price`, `payment_method`, `payment_status`, `cashier_name`, `is_prepared`, `popup_id`, `created_at` | KST filtering is applied at query time |
+| `orders` | `id`, `total_price`, `payment_method`, `payment_status`, `cashier_name`, `is_prepared`, `popup_id`, `client_request_id` (unique), `created_at` | KST filtering is applied at query time; `client_request_id` makes a retried checkout save once |
 | `order_items` | `order_id`, `menu_item_id`, `quantity`, `unit_price`, `subtotal` | Kept for FK integrity |
 | `popup_events` | `id`, `name`, `start_date`, `end_date`, `is_active`, `fee_percent` | The popup name itself doubles as the store identity; the fee rate drives the expected settlement in analytics |
 | `daily_sales` | `sale_date` (UNIQUE), `total_revenue`, `total_orders`, `note` | Whole-day manual sales entry |
@@ -315,8 +338,8 @@ types/
 
 | Table | Key columns | Notes |
 |-------|-------------|-------|
-| `user_profiles` | `id`, `name`, `phone`, `bank_name`, `bank_account`, `worker_role`, `resident_reg_no_enc/masked` | 1:1 with Auth account, source of truth for role |
-| `staff_profiles` | `id`, `name`, `staff_role` (`kitchen`\|`cashier`), `popup_id`, `status` (`candidate`\|`confirmed`\|`inactive`), `hourly_rate`, `user_profile_id` | Single source of truth for workers |
+| `user_profiles` | `id`, `name`, `phone`, `bank_name`, `bank_account`, `worker_role`, `resident_reg_no_enc/masked`, `avatar_path`, `kakao_id`, `kakao_linked_at`, `kakao_only` | 1:1 with Auth account, source of truth for role |
+| `staff_profiles` | `id`, `name`, `staff_role` (`kitchen`\|`cashier`), `popup_id`, `status` (`candidate`\|`confirmed`\|`inactive`), `hourly_rate`, `user_profile_id`, `auto_created` | Single source of truth for workers; `auto_created` = made at signup, shown as "needs setup" until an hourly rate is set |
 | `staff_popup_assignments` | `staff_id`, `popup_id` | Worker ↔ popup many-to-many assignment |
 | `roster_shifts` | `id`, `staff_role`, `popup_id`, `name`, `start_time`, `end_time`, `break_minutes` | Part definitions |
 | `roster_shift_requirements` | `work_date`, `shift_id`, `required` | Required headcount per date |
@@ -360,7 +383,10 @@ cp .env.example .env
 | `ADMIN_LOGIN_CODE` | Second code admins must enter after their password; proxy and Server Actions treat an admin as a regular user until it is entered in that session. Changing it signs every admin out of admin rights. Empty = gate off | **Server only** |
 | `PII_ENCRYPTION_KEY` | Encryption key for highly sensitive data such as national ID numbers (32 bytes, base64) | **Server only** |
 | `CRON_SECRET` | Bearer token Vercel Cron sends to `/api/cron/attendance-alerts` | **Server only** |
-| `DISCORD_WEBHOOK_URL` | Notifications for login / signup / order completion / menu reorder / role change / staff removal / password reset / action-failure alerts (optional) | Server only |
+| `DISCORD_WEBHOOK_URL` | Notifications for login / signup / order completion / contract signing / menu reorder / role change / account deletion / Kakao link / password reset / action-failure alerts (optional) | Server only |
+| `KAKAO_REST_API_KEY` / `KAKAO_CLIENT_SECRET` | Kakao Login (server-side token exchange). The redirect URI `/api/auth/kakao/callback` must be registered in the Kakao console for both the REST and JS keys | **Server only** |
+| `KAKAO_STATE_SECRET` | HMAC key for the signed Kakao state / pending cookies | **Server only** |
+| `NEXT_PUBLIC_KAKAO_JS_KEY` | Kakao JS SDK key — opens the KakaoTalk app for login on phones | Public (browser) |
 
 To make someone an admin, use Settings → user management (it writes both `app_metadata.role` and `user_profiles.worker_role`). If you edit `user_profiles.worker_role` directly in the dashboard/SQL instead, the `user_profiles_sync_role` trigger copies it into `app_metadata.role`; either way the change takes effect on the user's next token refresh (≤ 1 hour) or re-login. Accounts created in Authentication → Users need a `user_profiles` row before they get any role.
 
@@ -371,7 +397,7 @@ To make someone an admin, use Settings → user management (it writes both `app_
 ```bash
 yarn install
 yarn dev      # http://localhost:3000
-yarn build    # Production build (includes TypeScript type checking)
+yarn build    # Production build (prebuild checks migration versions, then TypeScript type checking)
 yarn lint     # ESLint check
 yarn test     # Vitest — unit tests for pure logic like payroll and work-hour calculations
 ```

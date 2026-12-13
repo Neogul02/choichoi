@@ -12,18 +12,20 @@
 
 | 모듈 | 설명 |
 |------|------|
-| **POS** | 터치·키보드 친화적 캐셔 결제 화면, 팝업별 판매 메뉴만 표시, 티어별 매출 배너·컨페티, '오늘 현황'(메뉴별 판매·누적 곡선·어제/지난주·같은 매장 지난 회차의 같은 운영 일차와 같은 시각(분 단위) 대비), 운영 기간이 끝난 팝업으로 결제 중이면 경고, 같은 날 운영하는 팝업 간 매출 배틀, 여러 기기가 동시에 편집하는 공유 메모 |
+| **로그인·가입** | 근무지(팝업·주방)를 먼저 고르고 이메일·비밀번호 또는 **카카오**로 로그인 — 폰에선 카카오톡 앱이 바로 열리고(카카오 JS SDK), 카카오가 새 탭으로 돌아와도 로그인이 끝난다. 비밀번호 보기 버튼, 지난 근무지 기억, 비밀번호가 틀렸을 때만 '관리자에게 초기화 요청' 안내. 가입은 초대 코드가 필요하고, 인사에 아직 없는 사람은 **고른 근무지에 임시 프로필**이 생겨 바로 로그인할 수 있다 |
+| **POS** | 터치·키보드 친화적 캐셔 결제 화면, 팝업별 판매 메뉴만 표시, 티어별 매출 배너·컨페티, '오늘 현황'(메뉴별 판매·누적 곡선·어제/지난주·같은 매장 지난 회차의 같은 운영 일차와 같은 시각(분 단위) 대비), 운영 기간이 끝난 팝업으로 결제 중이면 경고, 같은 날 운영하는 팝업 간 매출 배틀, 여러 기기가 동시에 편집하는 공유 메모. 결제가 화면 조회 뒤에 줄 서지 않고(조회는 한 번에 하나씩 나가는 서버 액션 대신 GET 경로로), '다시 시도'해도 같은 주문이 두 번 저장되지 않는다(요청 id + unique 인덱스) |
 | **고객 디스플레이** | 결제 없이 WebSocket으로만 중계되는 실시간 장바구니 미러링 화면 |
 | **재고관리(Inventory)** | 식재료 미개봉/개봉 잔량 이중 단위 추적, 입고 이력, 선반·냉장고를 끌어다 배치하는 비주얼 보관함 — *현재 일시 비활성(`lib/features.ts`)* |
-| **인사관리(HRM)** | 근무자 후보/재직/퇴사 상태 관리, 팝업·파트별 로스터 배정(낙관적 업데이트 그리드, 지난주 복사, 자동 채우기), 팝업 휴무일(백화점 정기휴점)은 일괄 배정에서 제외, 다매장 근무자는 팝업 간 N:M 배정 테이블로 이력 추적. 팝업 기간을 수정하면 기본 파트 기간도 따라간다 |
+| **인사관리(HRM)** | 근무자 후보/재직/퇴사 상태 관리, 팝업·파트별 로스터 배정(낙관적 업데이트 그리드, 지난주 복사, 자동 채우기), 팝업 휴무일(백화점 정기휴점)은 일괄 배정에서 제외, 다매장 근무자는 팝업 간 N:M 배정 테이블로 이력 추적. 팝업 기간을 수정하면 기본 파트 기간도 따라간다. 가입 때 자동으로 만들어진 프로필은 시급을 넣을 때까지 '가입 · 시급 필요' 뱃지와 '배치 필요' 필터로 보인다 |
 | **출근부(키오스크)** | 주방 아이패드에 전용 `kiosk` 역할로 상시 로그인 — 전화번호로 출근·퇴근, 퇴근 시 그날 배정이 실측 시간으로 바뀐다(계획값은 따로 보관). 근무표엔 있는데 출근을 안 찍은 날은 급여정산에 표시하고 매일 아침 Discord로 알린다 |
 | **급여(Payroll)** | 단일 근무시간 모듈로 유급시간 계산(휴게 규칙·자정 넘김), 월별(주방)·팝업별(캐셔) 정산, 조정 항목·지급 완료 저장, 바로 공제(3.3% 원천징수·고용보험 0.9%·국민연금 4.75%·건강보험 3.595%+장기요양), 직원별 기본 공제 일괄 적용, 월별 국민연금·건강보험 가입 대상 판정, 카톡으로 보내는 급여 내역 문구. 시급은 근무일 기준으로 적용 — 2027-01-01 근무분부터 회사 기준 13,000원(최저임금 10,700원 × 주휴 1.2 이상) 하한, 12~1월에 걸친 구간은 날짜별로 나눠 계산 |
 | **근로 자료 내보내기** | 월별 버튼 하나로 세무사 전달용 엑셀(1~31일 근무 표시·근로일수·시간·보수, 주민번호·입사일이 담긴 4대보험 가입 대상 명단)과 고용·산재 *근로내용 확인신고서(일용근로자용)* 서식 PDF(한 장 4명) |
-| **내 근무** | 근무자가 자기 달력과 '이달 예상 급여'를 본다 — 관리자 급여정산 상세와 같은 식(기본급·조정 항목·3.3% 미리보기·4대보험 공제·지급 완료·날짜별 근무 상세) |
+| **내 근무** | 근무자가 자기 달력과 '이달 예상 급여'를 본다 — 관리자 급여정산 상세와 같은 식(기본급·조정 항목·3.3% 미리보기·4대보험 공제·지급 완료·날짜별 근무 상세). 금액은 열 때 카운트되며 올라간다 |
+| **MY** | 프로필·계좌·보건증·프로필 사진·이메일·카카오 연결 상태(연결일)·비밀번호 변경·주문 통계·서명할 계약서. 시급 배치를 기다리는 새 직원에겐 '근무 준비 중' 안내 |
 | **근로계약서 전자서명** | 표준근로계약서 PDF를 서버에서 실시간 생성·미리보기, 근무자가 앱에서 직접 서명. 주휴수당 포함 시급 내역(기본시급+주휴수당) 표기, 최저임금 미달 저장 차단, 계약기간 중 시급 인상(2027) 자동 표기, 날짜별 휴게를 스케줄 값으로 |
 | **매출 통계** | 한 화면 구성 — ① 오늘(매출 카드·팝업별 곡선·어제/지난주/지난 팝업 비교·판매 품목, 주문 목록은 펼칠 때만 조회) ② 월간 달력: 날짜를 누르면 팝업별 탭의 하루 상세 창에서 매출·주문·시간대·메뉴를 보고 바로 정정 ③ 팝업 분석(펼칠 때만 조회, 엑셀 정산표 붙여넣기·보고서 PDF) ④ 누적 총매출(보일 때 조회). 팝업별 고정 수수료율로 정산 예상(매출 − 수수료), 화면 어디서나 여는 계산기 버블(정산·공제) |
 | **설정** | 메뉴 CRUD·팝업별 판매 메뉴 켜기/끄기, 팝업 기간·휴무일·수수료율, 사용자·권한, 개발자 도구(배포 버전·꺼 둔 기능·서버 액션 점검·DB 스키마) |
-| **알림** | Discord 웹훅 — 계약 서명·로그인·주문/메뉴/권한 이벤트·서버 액션 오류, 매일 09:00(KST) 출근 누락 알림(Vercel Cron) |
+| **알림** | Discord 웹훅 — 제목을 누르면 관련 화면이 열린다. 로그인(근무지·카카오/비밀번호), 가입(가입 방식·인사 배치 상태), 주문('오늘 N번째 주문'·품목별 금액·캐셔·오늘 누적·많이 팔린 메뉴), 권한 변경(이전 → 이후), 계약서 서명, 계정 삭제, 카카오 연결·해제, 비밀번호 초기화, 서버 액션 오류, 매일 09:00(KST) 출근 누락 알림(Vercel Cron). 연락처·주민번호·계좌·이메일은 보내지 않는다 |
 
 ---
 
@@ -69,7 +71,7 @@
 | 서버 상태 | TanStack Query v5 | 낙관적 업데이트 + 쿼리 캐시 무효화 |
 | 폼 검증 | Zod | Server Action 입력값 스키마 검증 |
 | 차트 | Recharts | 매출 통계 시각화 |
-| 인증 | Supabase Auth (이메일+비밀번호) | admin > manager > user 3단계 역할, `proxy.ts`에서 라우트 단위로 보호 |
+| 인증 | Supabase Auth (이메일+비밀번호) + 카카오 로그인 | admin > manager > user 3단계 역할, `proxy.ts`에서 라우트 단위로 보호 |
 | 실시간 | Supabase Realtime Broadcast + Presence | WebSocket 인프라 직접 관리 불필요, Vercel 서버리스와 완전 호환 |
 | 데이터베이스 | Supabase (PostgreSQL) | RLS + service role 분리로 최소 권한 원칙 구현 |
 | PDF 생성 | @react-pdf/renderer + pdfjs-dist | 근로계약서·팝업 보고서·근로내용 확인신고서, 미리보기는 동일 컴포넌트 재사용(모바일은 pdfjs-dist 캔버스 렌더로 iframe PDF 뷰어 미지원 대응) |
@@ -110,6 +112,18 @@ app/actions/
 ### 임시 비밀번호·토큰 인증 → Supabase Auth 단일 시스템 전환
 **결정:** 직원용 env 비밀번호 + localStorage 토큰 방식을 폐기하고, 전 직원·관리자를 Supabase Auth(이메일+비밀번호) 계정으로 통일, `admin > manager > user` 3단계 역할 도입
 **이유:** 기존 방식은 인원이 늘어날수록 비밀번호 공유 운영이 번거롭고, 누가 로그인했는지 서버에서 식별할 수 없었음. Supabase Auth로 전환하면서 역할 원본은 `user_profiles.worker_role`에 두고 DB 트리거가 같은 트랜잭션에서 Auth `app_metadata.role`에 반영(`user_metadata`와 달리 본인이 바꿀 수 없음). 회원가입은 초대 코드로만 제한. 초기 비밀번호를 전화번호로 설정해 별도 안내 비용 없이 온보딩하고, 비밀번호를 잊으면 관리자가 설정 탭에서 초기값으로 즉시 리셋 가능.
+
+### POS 조회는 서버 액션이 아니라 GET 경로로
+**결정:** POS 화면의 조회(메뉴·오늘 매출·최근 주문·팝업별 매출·비교)는 `GET /api/pos/read`(`lib/posRead.ts`)로 하고, 서버 액션은 `saveOrder`만 남긴다.
+**이유:** Next.js 클라이언트는 서버 액션을 한 번에 하나씩 보낸다. 결제마다 새로고침 조회가 6개쯤 줄을 섰고, 다음 손님의 `saveOrder`가 그 뒤에서 기다렸다. GET 조회는 병렬로 나가 결제를 막지 않는다. 같은 액션 함수를 부르므로 인증 검사는 그대로다.
+
+### 카카오 로그인 — Supabase OAuth 공급자 없이
+**결정:** 카카오 OAuth는 직접 처리한다(`app/api/auth/kakao/start`·`/callback`, `lib/kakao.ts`). `kakao_state`·`kakao_pending`은 HMAC 서명 쿠키이고, 카카오 사용자를 계정에 맞추면 서버가 일반 Supabase 세션을 만든다(admin `generateLink` + `verifyOtp`). 고른 근무지를 서명된 state에 실어, 카카오톡이 새 탭으로 돌아와도 로그인이 끝난다.
+**이유:** 계정은 Supabase Auth 하나로 두고 역할 클레임·근무지 확인·관리자 2차 코드를 그대로 쓴다. 카카오는 본인 확인 방법이 하나 더 생긴 것뿐이다. 기존 직원은 비밀번호로 한 번 카카오를 연결한다.
+
+### 마이그레이션 버전은 빌드 때 검사
+**결정:** `prebuild`가 `scripts/check-migrations.mjs`를 돌려 원격 DB에 적용된 버전(service-role 전용 RPC `list_migration_versions()`)과 `supabase/migrations/*.sql`을 맞춰 본다. 원격에만 있는 버전은 빌드 실패 + 바꿀 파일 이름 안내, 로컬에만 있는 파일은 경고만. `lib/migrations.test.ts`가 네트워크 없이 파일 이름 형식·버전 중복을 본다.
+**이유:** Supabase MCP로 적용하면 적용 시각이 버전이 되는데, 로컬 파일 이름을 따로 지어 어긋나면서 배포에 "Remote migration versions not found in local migrations directory"가 떴다.
 
 ### Broadcast vs DB Polling
 **결정:** 카트 상태 동기화에 Supabase Realtime Broadcast 사용
@@ -181,11 +195,13 @@ proxy.ts (Next.js 16, middleware.ts 대체 — 동시 생성 시 충돌하므로
 
 app/password-gate.tsx (클라이언트, 전체 페이지 wrap)
   공개 경로 (바이패스): /, /display
-  로그인: supabase.auth.signInWithPassword() → 근무지 접근 확인
+  로그인: supabase.auth.signInWithPassword() 또는 카카오(서버가 세션 발급) → 근무지 접근 확인
           → admin은 ADMIN_LOGIN_CODE 입력(서버 검증, 세션별 httpOnly 증명 쿠키 —
             없으면 proxy·서버 액션이 일반 user로 판정)
   회원가입: createWorkerAccount() 서버 액션 — 초대 코드 검증 후
             Auth 계정 생성 + user_profiles INSERT, 초기 비밀번호 = 전화번호
+            (카카오 가입은 아무도 모르는 랜덤 비밀번호). 인사에 같은 사람이 없으면
+            고른 근무지로 staff_profiles를 만든다(auto_created) — 바로 로그인 가능
 
 app/(admin)/layout.tsx, app/(staff)/layout.tsx (서버 컴포넌트)
   getSession()으로 추가 보호 — proxy.ts가 이미 세션을 검증했으므로
@@ -241,6 +257,8 @@ app/
 ├── schedule/                         # 내 근무 — 근무자 달력 + 이달 예상 급여
 ├── attendance/                        # 주방 출근부 (kiosk·admin)
 ├── api/cron/attendance-alerts/        # 매일 출근 누락 알림 (Vercel Cron, CRON_SECRET)
+├── api/auth/kakao/                     # 카카오 OAuth 시작·콜백
+├── api/pos/read/                       # POS 조회 GET (결제가 서버 액션 큐에 안 밀리게)
 ├── (admin)/                             # proxy.ts + layout.tsx 보호 (admin 전용)
 │   ├── stats/                            # 매출 통계 (커스텀 훅/컴포넌트 분리)
 │   ├── settings/                          # 메뉴·팝업 관리 + 유저 기본정보 + 개발자 도구
@@ -270,8 +288,13 @@ lib/
 ├── salesCurve.ts / dayDetail.ts     # 매출 곡선·분 단위 비교, 날짜별 상세
 ├── staffing.ts                    # 로스터 배정 후보 필터링·정렬
 ├── tiers.ts                        # 매출 등급 시스템 정의
-├── discord.ts                       # Discord 웹훅 알림
+├── discord.ts                       # Discord 웹훅 알림 (길이 한도 자르기, 화면 바로가기)
+├── kakao.ts / kakao-server.ts / kakaoClient.ts  # 카카오 OAuth·서명 쿠키·JS SDK(카카오톡 앱 로그인)
+├── posRead.ts                       # GET /api/pos/read 클라이언트 헬퍼
 └── utils.ts / date.ts                # 포맷·KST 날짜 유틸
+
+scripts/
+└── check-migrations.mjs             # prebuild: 원격·로컬 마이그레이션 버전 대조
 
 types/
 ├── api.ts                        # ApiResponse<T>, 각 액션 반환 타입
@@ -290,7 +313,7 @@ Supabase(PostgreSQL) 기준 31개 테이블.
 |--------|-----------|------|
 | `menu_items` | `id`, `name`, `price`, `color`(hex), `emoji`, `is_active`, `display_order` | 소프트 딜리트 |
 | `popup_menu_hidden` | `popup_id`, `menu_item_id` | 그 팝업에서 팔지 않는 메뉴만 기록(없으면 판매) |
-| `orders` | `id`, `total_price`, `payment_method`, `payment_status`, `cashier_name`, `is_prepared`, `popup_id`, `created_at` | KST 기준 필터링은 조회 시점에 처리 |
+| `orders` | `id`, `total_price`, `payment_method`, `payment_status`, `cashier_name`, `is_prepared`, `popup_id`, `client_request_id`(unique), `created_at` | KST 기준 필터링은 조회 시점에 처리, `client_request_id`로 '다시 시도'해도 한 번만 저장 |
 | `order_items` | `order_id`, `menu_item_id`, `quantity`, `unit_price`, `subtotal` | FK 보존 목적 |
 | `popup_events` | `id`, `name`, `start_date`, `end_date`, `is_active`, `fee_percent` | 팝업 이름 자체가 매장을 겸함, 수수료율은 통계 정산 예상에 사용 |
 | `daily_sales` | `sale_date`(UNIQUE), `total_revenue`, `total_orders`, `note` | 날짜 전체 수동 매출 입력 |
@@ -310,8 +333,8 @@ Supabase(PostgreSQL) 기준 31개 테이블.
 
 | 테이블 | 주요 컬럼 | 비고 |
 |--------|-----------|------|
-| `user_profiles` | `id`, `name`, `phone`, `bank_name`, `bank_account`, `worker_role`, `resident_reg_no_enc/masked` | Auth 계정 1:1, 역할 원본 |
-| `staff_profiles` | `id`, `name`, `staff_role`(`kitchen`\|`cashier`), `popup_id`, `status`(`candidate`\|`confirmed`\|`inactive`), `hourly_rate`, `user_profile_id` | 근무자 단일 소스 |
+| `user_profiles` | `id`, `name`, `phone`, `bank_name`, `bank_account`, `worker_role`, `resident_reg_no_enc/masked`, `avatar_path`, `kakao_id`, `kakao_linked_at`, `kakao_only` | Auth 계정 1:1, 역할 원본 |
+| `staff_profiles` | `id`, `name`, `staff_role`(`kitchen`\|`cashier`), `popup_id`, `status`(`candidate`\|`confirmed`\|`inactive`), `hourly_rate`, `user_profile_id`, `auto_created` | 근무자 단일 소스. `auto_created` = 가입 때 생성, 시급을 넣을 때까지 '배치 필요'로 표시 |
 | `staff_popup_assignments` | `staff_id`, `popup_id` | 근무자↔팝업 다대다 배정 |
 | `roster_shifts` | `id`, `staff_role`, `popup_id`, `name`, `start_time`, `end_time`, `break_minutes` | 파트 정의 |
 | `roster_shift_requirements` | `work_date`, `shift_id`, `required` | 날짜별 필요 인원 |
@@ -355,7 +378,10 @@ cp .env.example .env
 | `ADMIN_LOGIN_CODE` | 관리자가 비밀번호 다음에 입력하는 2차 코드. 그 세션에서 입력하기 전까지 proxy·서버 액션은 일반 user로 판정한다. 바꾸면 모든 관리자가 다시 입력해야 한다. 비우면 게이트 끔 | **서버 전용** |
 | `PII_ENCRYPTION_KEY` | 주민등록번호 등 고민감 정보 암호화 키(32바이트, base64) | **서버 전용** |
 | `CRON_SECRET` | Vercel Cron이 `/api/cron/attendance-alerts`에 보내는 Bearer 토큰 | **서버 전용** |
-| `DISCORD_WEBHOOK_URL` | 로그인/가입/주문 완료/메뉴 순서 변경/권한 변경/직원 탈퇴/비밀번호 초기화/오류 알림 (선택) | 서버 전용 |
+| `DISCORD_WEBHOOK_URL` | 로그인/가입/주문 완료/계약서 서명/메뉴 순서 변경/권한 변경/계정 삭제/카카오 연결/비밀번호 초기화/오류 알림 (선택) | 서버 전용 |
+| `KAKAO_REST_API_KEY` / `KAKAO_CLIENT_SECRET` | 카카오 로그인(서버 토큰 교환). 리다이렉트 URI `/api/auth/kakao/callback`을 카카오 콘솔에 REST 키·JS 키 모두 등록해야 한다 | **서버 전용** |
+| `KAKAO_STATE_SECRET` | 카카오 state·pending 쿠키 서명용 HMAC 키 | **서버 전용** |
+| `NEXT_PUBLIC_KAKAO_JS_KEY` | 카카오 JS SDK 키 — 폰에서 카카오톡 앱으로 로그인 | 브라우저 공개 |
 
 관리자 지정은 설정 → 사용자 관리에서 합니다(`app_metadata.role`과 `user_profiles.worker_role`을 함께 씀). 대시보드·SQL로 `user_profiles.worker_role`을 직접 고쳐도 `user_profiles_sync_role` 트리거가 `app_metadata.role`에 반영합니다. 어느 쪽이든 그 사람의 다음 토큰 갱신(최대 1시간) 또는 재로그인부터 적용됩니다. Authentication → Users에서 만든 계정은 `user_profiles` 행이 있어야 역할이 생깁니다.
 
@@ -366,7 +392,7 @@ cp .env.example .env
 ```bash
 yarn install
 yarn dev      # http://localhost:3000
-yarn build    # 프로덕션 빌드 (TypeScript 타입 검사 포함)
+yarn build    # 프로덕션 빌드 (prebuild에서 마이그레이션 버전 검사 → TypeScript 타입 검사)
 yarn lint     # ESLint 검사
 yarn test     # Vitest — 급여·근무시간 등 순수 로직 단위 테스트
 ```
