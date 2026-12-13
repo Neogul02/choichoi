@@ -50,6 +50,8 @@ export interface UserProfile {
   kakao_linked_at?: string | null
   /** 로그인 이메일(auth.users) — 관리자 조회에서만 채운다 */
   email?: string | null
+  /** 가입 때 자동 생성된 인사 프로필에 아직 시급이 없다 — MY에 '근무 준비 중' 안내 (본인 조회에서만 채운다) */
+  awaiting_setup?: boolean
 }
 
 /** DB 행 → 화면용: 프사·보건증은 비공개 버킷이라 서명 URL로 바꿔 내준다(health_cert_url 칸에 URL을 담아 보냄) */
@@ -66,15 +68,26 @@ export async function getMyProfile(): Promise<ApiResponse<UserProfile>> {
     const user = await getAuthUser()
     if (!user) return { success: false, error: '로그인이 필요합니다.' }
 
-    const { data, error } = await supabaseAdmin
-      .from('user_profiles')
-      .select(USER_PROFILE_COLUMNS)
-      .eq('id', user.id)
-      .maybeSingle()
+    const [{ data, error }, setupRes] = await Promise.all([
+      supabaseAdmin
+        .from('user_profiles')
+        .select(USER_PROFILE_COLUMNS)
+        .eq('id', user.id)
+        .maybeSingle(),
+      supabaseAdmin
+        .from('staff_profiles')
+        .select('id')
+        .eq('user_profile_id', user.id)
+        .eq('auto_created', true)
+        .is('hourly_rate', null)
+        .neq('status', 'inactive')
+        .limit(1),
+    ])
 
     if (error) return { success: false, error: error.message }
     if (!data) return { success: false, error: '프로필 없음' }
-    return { success: true, data: await withSignedFiles(data as UserProfile) }
+    const profile = await withSignedFiles(data as UserProfile)
+    return { success: true, data: { ...profile, awaiting_setup: (setupRes.data ?? []).length > 0 } }
   } catch (err) {
     if (isNextInternalControlFlowError(err)) throw err
     return { success: false, error: String(err) }
@@ -610,8 +623,8 @@ export async function createWorkerAccount(
             staff_role: popupId != null ? 'cashier' : 'kitchen',
             popup_id: popupId,
             status: 'confirmed',
-            // 임시 프로필 표시 — 관리자가 시급·스케줄을 넣으면 지우면 된다
-            notes: '가입 때 자동 생성 — 시급·스케줄 배치 필요',
+            // 임시 프로필 표시 — 시급이 들어가면 인사의 '가입 · 시급 필요' 뱃지가 저절로 사라진다
+            auto_created: true,
             user_profile_id: userId,
           }])
           if (staffError) placedAt = null

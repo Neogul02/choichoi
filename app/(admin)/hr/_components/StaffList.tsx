@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import type { StaffProfile, StaffStatus, PopupEvent } from '@/types/database';
 import { formatPhoneNumber } from '@/lib/utils';
 import CopyText from '@/components/CopyText';
+import { needsSetup } from './useStaffFilters';
 import { STATUS_LABELS, STATUS_COLORS, MANAGED_STATUSES, normalizeStatus } from './constants';
 
 /**
@@ -54,6 +55,16 @@ function PersonalLine({ personal, className = '' }: { personal: StaffPersonal | 
   );
 }
 
+/** 가입 때 자동 생성된 임시 프로필 — 시급을 넣으면 저절로 사라진다 */
+function SetupBadge() {
+  return (
+    <span title="가입 때 고른 근무지로 자동 생성됐어요. 시급·스케줄을 넣어 주세요."
+      className="shrink-0 text-[10px] font-bold px-1.5 py-[1px] rounded-full bg-amber-100 text-amber-700 whitespace-nowrap">
+      가입 · 시급 필요
+    </span>
+  );
+}
+
 /** 이름/전화 — 클릭하면 복사, 드래그하면 선택. 행 클릭(정보 수정)과는 stopPropagation으로 분리된다 */
 function StaffIdentity({ staff, personal, popup, nameClassName }: { staff: StaffProfile; personal: StaffPersonal | null; popup: PopupEvent | null; nameClassName: string }) {
   // 소속(주방 / 팝업명)은 이름 바로 옆 — 누가 어디 사람인지가 목록에서 제일 먼저 필요하다
@@ -67,6 +78,7 @@ function StaffIdentity({ staff, personal, popup, nameClassName }: { staff: Staff
           <CopyText value={staff.name} label="이름">{staff.name}</CopyText>
         </span>
         <span className={`text-[11px] font-semibold truncate select-text ${unitTone}`}>{unitLabel}</span>
+        {needsSetup(staff) && <SetupBadge />}
       </div>
       {staff.phone && (
         <div className="text-[12px] text-ink-muted mt-0.5">
@@ -282,6 +294,7 @@ export function StaffCard({ staff, personal, shiftNames, popup, contractDone, on
           <CopyText value={staff.name} label="이름">{staff.name}</CopyText>
         </span>
         <span className={`text-[11px] font-semibold truncate select-text ${unitTone}`}>{unitLabel}</span>
+        {needsSetup(staff) && <SetupBadge />}
         <div className="ml-auto shrink-0" onClick={e => e.stopPropagation()}>
           <StatusSelect status={staff.status} onStatusChange={onStatusChange} />
         </div>
