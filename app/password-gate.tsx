@@ -1,6 +1,7 @@
 'use client'
 
 import { hardNavigate } from '@/lib/hardNavigate'
+import { startKakao } from '@/lib/kakaoClient'
 import { kstToday } from '@/lib/date'
 import { useEffect, useRef, useState } from 'react'
 import { formatBankAccountInput, isValidBankAccount, normalizeBankAccount, BANK_ACCOUNT_MAX_DIGITS, BANK_ACCOUNT_RULE_MESSAGE } from '@/lib/bank'
@@ -298,7 +299,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
   const onKakaoStart = () => {
     if (!selectedPopupId) { setError('근무지를 먼저 골라 주세요.'); return }
     try { sessionStorage.setItem(KAKAO_POPUP_KEY, String(selectedPopupId)) } catch { /* ignore */ }
-    hardNavigate('/api/auth/kakao/start?mode=login')
+    void startKakao('login')
   }
 
   // 서버가 카카오 계정으로 세션을 만든 뒤 — 비밀번호 로그인과 같은 순서(근무지 확인 → 관리자 코드 → 마무리)
