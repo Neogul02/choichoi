@@ -16,8 +16,8 @@ import { fireConfetti, fireTierConfetti } from '@/lib/confetti'
 import FloatingEmojis from '@/components/FloatingEmojis'
 import PosNoteWidget from '@/components/PosNoteWidget'
 import ConfirmDialog from '@/components/ConfirmDialog'
-import { fetchMenuItems } from '@/app/actions/menu';
-import { saveOrder, fetchTodaysOrdersWithItems, fetchTodaysSales, fetchTodaysSalesByPopup } from '@/app/actions/orders'
+import { saveOrder } from '@/app/actions/orders'
+import { posRead } from '@/lib/posRead'
 import type { MenuItem } from '@/types/database'
 import { supabase, type OrderItemInput } from '@/lib/supabase'
 import type {
@@ -33,7 +33,7 @@ import {
   hexWithAlpha,
 } from '@/lib/utils'
 import { getTier } from '@/lib/tiers'
-import { CASHIER_NAME_KEY, POPUP_ID_KEY } from '@/lib/storage-keys'
+import { CASHIER_NAME_KEY, POPUP_ID_KEY, setPopupIdCookie } from '@/lib/storage-keys'
 import { queryKeys } from '@/lib/queryKeys'
 import { ListSkeleton, Skeleton } from '@/components/Skeleton'
 
@@ -177,10 +177,13 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
   useEffect(() => {
     setCashierName(localStorage.getItem(CASHIER_NAME_KEY))
     // localStorage가 원본 — 쿠키(initialPopupId)와 다르면 localStorage 값으로 교정
-    setPopupId(localStorage.getItem(POPUP_ID_KEY) ?? '0')
+    const storedPopupId = localStorage.getItem(POPUP_ID_KEY) ?? '0'
+    setPopupId(storedPopupId)
+    // 쿠키가 어긋나 있으면 맞춰 둔다 — 다음 접속부터 서버 프리페치가 같은 팝업으로 나가 두 번 받지 않게
+    if (storedPopupId !== initialPopupId) setPopupIdCookie(storedPopupId)
     const savedVisible = localStorage.getItem(POS_NOTE_VISIBLE_KEY)
     if (savedVisible !== null) setShowNote(savedVisible === '1')
-  }, [])
+  }, [initialPopupId])
 
   const toggleNote = () => {
     setShowNote((prev) => {
@@ -199,12 +202,17 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'orders', filter: `popup_id=eq.${popupId}` },
-        () => {
-          queryClient.invalidateQueries({ queryKey: queryKeys.todayOrdersRecentAll })
-          queryClient.invalidateQueries({ queryKey: queryKeys.todaySalesAll })
-          queryClient.invalidateQueries({ queryKey: queryKeys.todaySalesByPopup })
-          queryClient.invalidateQueries({ queryKey: queryKeys.todayMenuSalesAll })
-          queryClient.invalidateQueries({ queryKey: queryKeys.pendingOrdersAll })
+        (payload) => {
+          // 내가 방금 낸 주문은 결제 성공 처리에서 이미 갱신했다 — 같은 조회를 또 보내지 않는다
+          const id = (payload.new as { id?: number } | null)?.id
+          if (id != null && ownOrderIdsRef.current.has(id)) return
+          // 진행 중인 조회는 끊지 않고 이어 쓴다(cancelRefetch: false) — 겹치면 한 번만 나간다
+          const opt = { cancelRefetch: false }
+          queryClient.invalidateQueries({ queryKey: queryKeys.todayOrdersRecentAll }, opt)
+          queryClient.invalidateQueries({ queryKey: queryKeys.todaySalesAll }, opt)
+          queryClient.invalidateQueries({ queryKey: queryKeys.todaySalesByPopup }, opt)
+          queryClient.invalidateQueries({ queryKey: queryKeys.todayMenuSalesAll }, opt)
+          queryClient.invalidateQueries({ queryKey: queryKeys.pendingOrdersAll }, opt)
         },
       )
       .on(
@@ -235,11 +243,13 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     }
   }, [queryClient])
 
+  const ownOrderIdsRef = useRef<Set<number>>(new Set())
   const checkoutFnRef = useRef<(() => void) | null>(null)
   const checkoutDebouncingRef = useRef(false)
   const displayChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(
     null,
   )
+  const displaySubscribedRef = useRef(false)
   const countsRef = useRef<Record<number, number>>({})
   const menuItemsRef = useRef<MenuItem[]>([])
 
@@ -276,9 +286,11 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
           payload: { items, totalPrice: total },
         })
       })
-    ch.subscribe()
+    displaySubscribedRef.current = false
+    ch.subscribe((status) => { displaySubscribedRef.current = status === 'SUBSCRIBED' })
     displayChannelRef.current = ch
     return () => {
+      displaySubscribedRef.current = false
       supabase.removeChannel(ch)
     }
   }, [popupId])
@@ -286,7 +298,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
   const salesQuery = useQuery<TodaysSales>({
     queryKey: queryKeys.todaySales(popupId),
     queryFn: async () => {
-      const result = await fetchTodaysSales(popupId)
+      const result = await posRead<TodaysSales>('sales', { popupId })
       if (!result.success) throw new Error(result.error || '매출 로딩 실패')
       return result.data ?? { totalRevenue: 0, totalOrders: 0 }
     },
@@ -310,7 +322,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
   const battleQuery = useQuery<TodayPopupSales[]>({
     queryKey: queryKeys.todaySalesByPopup,
     queryFn: async () => {
-      const result = await fetchTodaysSalesByPopup()
+      const result = await posRead<TodayPopupSales[]>('salesByPopup')
       if (!result.success) throw new Error(result.error || '팝업별 매출 로딩 실패')
       return result.data ?? []
     },
@@ -323,7 +335,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     // 이 팝업에서 파는 메뉴만(설정 > 메뉴의 팝업별 판매) — 팝업이 바뀌면 키도 바뀐다
     queryKey: queryKeys.menuItemsFor(popupId),
     queryFn: async () => {
-      const result = await fetchMenuItems(popupId)
+      const result = await posRead<MenuItem[]>('menu', { popupId })
       if (!result.success) throw new Error(result.error || '메뉴 로딩 실패')
       return result.data ?? []
     },
@@ -332,7 +344,9 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     ...(initialMenu != null && popupId === initialPopupId ? { initialData: initialMenu } : {}),
   })
 
-  const menuItems = useMemo(() => menuQuery.data ?? [], [menuQuery.data])
+  // 팝업이 바뀌는 동안 이전 팝업 메뉴(placeholder)는 보여주지 않는다 — 여기서 안 파는 메뉴를 담지 않게
+  const menuPending = menuQuery.isPlaceholderData
+  const menuItems = useMemo(() => (menuPending ? [] : menuQuery.data ?? []), [menuPending, menuQuery.data])
 
   useEffect(() => {
     countsRef.current = counts
@@ -344,7 +358,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
   const recentOrdersQuery = useQuery<OrderRecordWithItems[]>({
     queryKey: queryKeys.todayOrdersRecent(popupId),
     queryFn: async () => {
-      const result = await fetchTodaysOrdersWithItems(10, popupId)
+      const result = await posRead<OrderRecordWithItems[]>('recentOrders', { limit: 10, popupId })
       if (!result.success)
         throw new Error(result.error || '최근 주문 로딩 실패')
       return result.data ?? []
@@ -377,10 +391,13 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     [counts, menuItems],
   )
 
+  // 장바구니가 바뀔 때만 고객 화면에 보낸다 — 메뉴 재조회로는 다시 보내지 않고, 구독 전엔(REST 폴백) 보내지 않는다.
+  // 구독 뒤 첫 상태는 고객 화면의 request_sync가 받아 간다.
   useEffect(() => {
     const ch = displayChannelRef.current
-    if (!ch) return
-    const items = menuItems
+    if (!ch || !displaySubscribedRef.current) return
+    const m = menuItemsRef.current
+    const items = m
       .filter((item) => (counts[item.id] ?? 0) > 0)
       .map((item) => ({
         id: item.id,
@@ -389,12 +406,13 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
         count: counts[item.id] ?? 0,
         color: item.color,
       }))
+    const total = m.reduce((sum, item) => sum + item.price * (counts[item.id] ?? 0), 0)
     ch.send({
       type: 'broadcast',
       event: 'cart_update',
-      payload: { items, totalPrice },
+      payload: { items, totalPrice: total },
     })
-  }, [counts, menuItems, totalPrice])
+  }, [counts])
 
   const increase = useCallback(
     (id: number) =>
@@ -423,12 +441,15 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
   const checkoutMutation = useMutation<
     SaveOrderResponse,
     Error,
-    { items: OrderItemInput[]; totalPrice: number; cashierName?: string },
-    { previousCounts: Record<number, number> }
+    // requestId: 처음 결제할 때 만든 값을 '다시 시도'에서도 그대로 보낸다 — 응답만 잃은 주문이 두 번 저장되지 않게
+    // retry: 토스트의 '다시 시도' — 그 사이 담아 둔 다음 손님 장바구니를 지우거나 덮어쓰지 않는다
+    { items: OrderItemInput[]; totalPrice: number; cashierName?: string; requestId: string; retry?: boolean },
+    { previousCounts: Record<number, number> | null }
   >({
-    mutationFn: ({ items, totalPrice, cashierName: name }) =>
-      saveOrder(items, totalPrice, name ?? undefined, popupId),
-    onMutate: () => {
+    mutationFn: ({ items, totalPrice, cashierName: name, requestId }) =>
+      saveOrder(items, totalPrice, name ?? undefined, popupId, requestId),
+    onMutate: (vars) => {
+      if (vars.retry) return { previousCounts: null }
       const previousCounts = { ...counts }
       resetOrder()
       return { previousCounts }
@@ -451,7 +472,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
           ? `오늘 ${result.dailyOrderNumber}번째 주문`
           : `주문번호: ${result.orderId}`
         toast.success(`결제 완료! ${label}`, { id: 'checkout-success' })
-        queryClient.invalidateQueries({ queryKey: queryKeys.menuItems })
+        if (result.orderId != null) ownOrderIdsRef.current.add(result.orderId)
 
         if (result.sales) {
           const { tier: newTier } = getTier(result.sales.totalRevenue)
@@ -462,6 +483,8 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
           }
           prevTierLvRef.current = newLv
           setTodaySales(result.sales)
+          // 응답에 온 합계를 캐시에 바로 넣는다 — 다시 조회하지 않는다
+          queryClient.setQueryData(queryKeys.todaySales(popupId), result.sales)
         }
         setFlashKey((k) => k + 1)
 
@@ -474,15 +497,17 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
         )
 
         fireConfetti()
-        queryClient.invalidateQueries({ queryKey: queryKeys.todayOrdersRecentAll })
-        queryClient.invalidateQueries({ queryKey: queryKeys.todaySalesByPopup })
-        queryClient.invalidateQueries({ queryKey: queryKeys.todayMenuSalesAll })
+        // 실시간 INSERT가 먼저 와서 조회가 진행 중이면 끊지 않고 그걸 쓴다(cancelRefetch: false)
+        const opt = { cancelRefetch: false }
+        queryClient.invalidateQueries({ queryKey: queryKeys.todayOrdersRecentAll }, opt)
+        queryClient.invalidateQueries({ queryKey: queryKeys.todaySalesByPopup }, opt)
+        queryClient.invalidateQueries({ queryKey: queryKeys.todayMenuSalesAll }, opt)
       } else {
         if (context?.previousCounts) setCounts(context.previousCounts)
         toast.error(result.error || '결제 오류가 발생했습니다', {
           id: 'checkout-error',
           duration: 10000,
-          action: { label: '다시 시도', onClick: () => checkoutMutation.mutate(vars) },
+          action: { label: '다시 시도', onClick: () => checkoutMutation.mutate({ ...vars, retry: true }) },
         })
       }
     },
@@ -492,7 +517,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
       toast.error(offline ? '네트워크 연결이 끊겼습니다. 연결 확인 후 다시 시도해주세요.' : '네트워크 오류로 결제가 저장되지 않았습니다', {
         id: 'checkout-error',
         duration: 10000,
-        action: { label: '다시 시도', onClick: () => checkoutMutation.mutate(vars) },
+        action: { label: '다시 시도', onClick: () => checkoutMutation.mutate({ ...vars, retry: true }) },
       })
     },
   })
@@ -531,6 +556,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
       items,
       totalPrice,
       cashierName: cashierName ?? undefined,
+      requestId: crypto.randomUUID(),
     })
   }
 
@@ -554,9 +580,10 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
         event.preventDefault()
         if (checkoutDebouncingRef.current) return
         checkoutDebouncingRef.current = true
+        // 키 반복·연타만 막는다 — 결제 중복은 isPending이 막는다
         setTimeout(() => {
           checkoutDebouncingRef.current = false
-        }, 2000)
+        }, 300)
         checkoutFnRef.current?.()
         return
       }
@@ -652,7 +679,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
                   다시 시도
                 </button>
               </p>
-            ) : menuQuery.isLoading && menuItems.length === 0 ? (
+            ) : (menuQuery.isLoading || menuPending) && menuItems.length === 0 ? (
               <>
                 {Array.from({ length: 6 }).map((_, i) => (
                   <div key={i} aria-hidden className="rounded-2xl p-3 md:p-3.5 bg-canvas shadow-level-1 h-[92px]">
