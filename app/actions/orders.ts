@@ -31,14 +31,21 @@ const SaveOrderSchema = z.object({
     count: z.number().int().positive(),
   })).min(1, '주문 항목이 없습니다'),
   totalPrice: z.number().int().min(0, '총 금액이 올바르지 않습니다'),
+  requestId: z.string().uuid().optional(),
 });
 
+/**
+ * 주문 저장 + 오늘 합계를 함께 돌려준다. 합계는 orders만 보므로 주문 행이 생긴 뒤 order_items 삽입과
+ * 동시에 조회한다(결제마다 DB 왕복 1회 절약).
+ * requestId가 이미 저장된 주문이면(응답만 잃고 '다시 시도') 새로 넣지 않고 그 주문을 돌려준다.
+ */
 async function createOrder(
   items: OrderItemInput[],
   totalPrice: number,
   cashierName?: string,
   popupId?: string | number | null,
-): Promise<Order> {
+  requestId?: string,
+): Promise<{ order: Order; sales: TodaysSales }> {
   const { data: order, error: orderError } = await supabaseAdmin
     .from('orders')
     .insert([
@@ -48,12 +55,24 @@ async function createOrder(
         payment_status: 'completed',
         cashier_name: cashierName ?? null,
         popup_id: popupId && popupId !== '0' ? Number(popupId) : null,
+        client_request_id: requestId ?? null,
       },
     ])
     .select()
     .single()
 
-  if (orderError) throw orderError
+  if (orderError) {
+    if (orderError.code === '23505' && requestId) {
+      const { data: existing, error: findError } = await supabaseAdmin
+        .from('orders')
+        .select()
+        .eq('client_request_id', requestId)
+        .maybeSingle()
+      if (findError) throw findError
+      if (existing) return { order: existing as Order, sales: await getTodaysSales(popupId) }
+    }
+    throw orderError
+  }
 
   const orderItems = items
     .filter((item) => item.count > 0)
@@ -65,19 +84,23 @@ async function createOrder(
       subtotal: item.price * item.count,
     }))
 
-  if (orderItems.length > 0) {
-    const { error: itemsError } = await supabaseAdmin
-      .from('order_items')
-      .insert(orderItems)
-    if (itemsError) {
-      // orders와 order_items 삽입이 한 트랜잭션이 아니라, 여기서 실패하면 항목 없는 유령 주문이
-      // 매출 집계에 남는다 — 실패로 보고하기 전에 방금 만든 주문 행을 정리한다 (best-effort)
-      await supabaseAdmin.from('orders').delete().eq('id', order.id)
-      throw itemsError
-    }
+  // 합계 조회 실패가 항목 삽입 실패 정리(아래)를 건너뛰지 않게 결과로 받아 둔다
+  const [{ error: itemsError }, salesRes] = await Promise.all([
+    orderItems.length > 0
+      ? supabaseAdmin.from('order_items').insert(orderItems)
+      : Promise.resolve({ error: null }),
+    getTodaysSales(popupId).then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e })),
+  ])
+  if (itemsError) {
+    // orders와 order_items 삽입이 한 트랜잭션이 아니라, 여기서 실패하면 항목 없는 유령 주문이
+    // 매출 집계에 남는다 — 실패로 보고하기 전에 방금 만든 주문 행을 정리한다 (best-effort)
+    await supabaseAdmin.from('orders').delete().eq('id', order.id)
+    throw itemsError
   }
+  if ('e' in salesRes) throw salesRes.e
+  const sales = salesRes.v
 
-  return order as Order
+  return { order: order as Order, sales }
 }
 
 async function deleteOrder(id: number): Promise<void> {
@@ -265,8 +288,8 @@ async function getPopupEventName(popupId: number): Promise<string | null> {
   return data?.name ?? null
 }
 
-export async function saveOrder(items: OrderItemInput[], totalPrice: number, cashierName?: string, popupId?: string | null): Promise<SaveOrderResponse> {
-  const parsed = SaveOrderSchema.safeParse({ items, totalPrice });
+export async function saveOrder(items: OrderItemInput[], totalPrice: number, cashierName?: string, popupId?: string | null, requestId?: string): Promise<SaveOrderResponse> {
+  const parsed = SaveOrderSchema.safeParse({ items, totalPrice, requestId });
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
   // 로그인 없이 부를 수 있으면 누구나 가짜 주문으로 매출·재고·Discord 알림을 오염시킬 수 있다
   try {
@@ -277,10 +300,8 @@ export async function saveOrder(items: OrderItemInput[], totalPrice: number, cas
   }
 
   try {
-    const order = await createOrder(items, totalPrice, cashierName, popupId);
-
     // 메뉴 재고 차감은 2026-11 재고 기능을 없애며 뺐다(팝업별 판매 on/off로 대체) — 결제마다 쓰기 1회 절약
-    const sales = await getTodaysSales(popupId);
+    const { order, sales } = await createOrder(items, totalPrice, cashierName, popupId, requestId);
 
     // 주문 완료 알림 — 응답 반환 후 실행 (서버리스에서도 완료가 보장됨)
     after(async () => {

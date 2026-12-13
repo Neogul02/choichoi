@@ -1,7 +1,11 @@
 'use client'
 
 import { useQuery } from '@tanstack/react-query'
-import { fetchHourlySalesByPopup } from '@/app/actions/orders'
+import { posRead } from '@/lib/posRead'
+
+// 서버 액션 대신 GET — POS에서 결제(saveOrder) 앞에 줄 서지 않게
+const fetchHourlySalesByPopup = (start: string, end: string) =>
+  posRead<TodayPopupSales[]>('hourly', { start, end })
 import { kstDayBounds, kstPartialHourBounds } from '@/lib/salesCurve'
 import { queryKeys } from '@/lib/queryKeys'
 import type { TodayPopupSales } from '@/types/api'

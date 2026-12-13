@@ -3,7 +3,7 @@
 import { useCallback, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
-import { fetchTodaysMenuSales } from '@/app/actions/orders';
+import { posRead } from '@/lib/posRead';
 import { useSalesCompareDays, useSalesCompareCurrentHour } from '@/hooks/useSalesCompareDays';
 import { kstToday } from '@/lib/date';
 import { useKstTime } from '@/hooks/useKstTime';
@@ -55,7 +55,7 @@ export default function PosTodaySummary({ rows, currentPopupId, totalRevenue, to
   const menuQuery = useQuery<MenuSalesItem[]>({
     queryKey: queryKeys.todayMenuSales(popupKey),
     queryFn: async () => {
-      const res = await fetchTodaysMenuSales(popupKey);
+      const res = await posRead<MenuSalesItem[]>('menuSales', { popupId: popupKey });
       if (!res.success) throw new Error(res.error || '오늘 품목 조회 실패');
       return res.data ?? [];
     },
@@ -68,7 +68,9 @@ export default function PosTodaySummary({ rows, currentPopupId, totalRevenue, to
   const today = kstToday();
   const compareQuery = useSalesCompareDays(today, !hidden);
   // 진행 중인 시는 기준일도 "정각 ~ 지금 분"까지만 — 통계탭과 같은 규칙(lib/salesCurve sumUptoMinute)
-  const partialQuery = useSalesCompareCurrentHour(today, nowHour, nowMinute, !hidden);
+  // 분마다 새 조회가 나가지 않게 5분 단위로 끊는다(최대 4분 덜 센 기준일과 비교)
+  const partialMinute = nowMinute - (nowMinute % 5);
+  const partialQuery = useSalesCompareCurrentHour(today, nowHour, partialMinute, !hidden);
 
   const mine = useMemo(() => scope(rows), [rows, scope]);
   const todayUptoNow = sumUpto(mine, nowHour);
