@@ -299,7 +299,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
   const onKakaoStart = () => {
     if (!selectedPopupId) { setError('근무지를 먼저 골라 주세요.'); return }
     try { sessionStorage.setItem(KAKAO_POPUP_KEY, String(selectedPopupId)) } catch { /* ignore */ }
-    void startKakao('login')
+    void startKakao('login', String(selectedPopupId))
   }
 
   // 서버가 카카오 계정으로 세션을 만든 뒤 — 비밀번호 로그인과 같은 순서(근무지 확인 → 관리자 코드 → 마무리)
@@ -349,9 +349,10 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
     const auth = params.get('auth'), k = params.get('kakao'), kErr = params.get('kakao_error')
     if (!auth && !k && !kErr) return
     window.history.replaceState(null, '', window.location.pathname) // 새로고침해도 다시 돌지 않게
-    let popup: string | null = null
-    try { popup = sessionStorage.getItem(KAKAO_POPUP_KEY) } catch { /* ignore */ }
-    if (popup) setSelectedPopupId(parsePopupId(popup))
+    // 서버가 돌려준 근무지가 먼저 — 카톡 앱에서 돌아오면 새 탭이라 sessionStorage가 비어 있다
+    let popup: string | null = params.get('popup')
+    if (!popup) { try { popup = sessionStorage.getItem(KAKAO_POPUP_KEY) } catch { /* ignore */ } }
+    if (popup) { setSelectedPopupId(parsePopupId(popup)); try { sessionStorage.setItem(KAKAO_POPUP_KEY, popup) } catch { /* ignore */ } }
     if (kErr) { setError(KAKAO_ERRORS[kErr] ?? KAKAO_ERRORS.failed); setView('login'); return }
     if (auth === 'kakao') {
       resumingAdminCode.current = false

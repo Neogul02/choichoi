@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { maskName, normalizeKakaoPhone, parseKakaoMe, signPayload, verifyPayload } from './kakao'
+import { cleanPopupParam, maskName, normalizeKakaoPhone, parseKakaoMe, signPayload, verifyPayload } from './kakao'
 
 const secret = 'test-secret'
 
@@ -48,5 +48,15 @@ describe('maskName', () => {
     expect(maskName('홍길동')).toBe('홍*동')
     expect(maskName('남궁민수')).toBe('남**수')
     expect(maskName('이훈')).toBe('이*')
+  })
+})
+
+describe('cleanPopupParam', () => {
+  it('주방·숫자 id만 통과', () => {
+    expect(cleanPopupParam('kitchen')).toBe('kitchen')
+    expect(cleanPopupParam('12')).toBe('12')
+    expect(cleanPopupParam('12&x=1')).toBeUndefined()
+    expect(cleanPopupParam('')).toBeUndefined()
+    expect(cleanPopupParam(null)).toBeUndefined()
   })
 })

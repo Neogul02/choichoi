@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { KAKAO_STATE_COOKIE, KAKAO_STATE_TTL_MS, kakaoAuthorizeUrl, kakaoConfig, kakaoRedirectUri, newNonce, signPayload, type KakaoState } from '@/lib/kakao'
+import { cleanPopupParam, KAKAO_STATE_COOKIE, KAKAO_STATE_TTL_MS, kakaoAuthorizeUrl, kakaoConfig, kakaoRedirectUri, newNonce, signPayload, type KakaoState } from '@/lib/kakao'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 
 // 카카오 로그인 시작 — state(위조 방지)를 서명 쿠키에 담고 카카오 동의 화면으로 보낸다.
@@ -13,6 +13,7 @@ export async function GET(request: NextRequest) {
 
   const mode = request.nextUrl.searchParams.get('mode') === 'link' ? 'link' : 'login'
   const state: KakaoState = { nonce: newNonce(), mode }
+  if (mode === 'login') state.popup = cleanPopupParam(request.nextUrl.searchParams.get('popup'))
   if (mode === 'link') {
     const supabase = await createSupabaseServerClient()
     const { data } = await supabase.auth.getUser()
