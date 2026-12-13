@@ -536,21 +536,27 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
 
   const onSignup = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selectedPopupId) { setError('근무지를 골라 주세요.'); return }
-    if (!signupName.trim()) { setError('이름을 넣어 주세요.'); return }
-    if (!signupEmail.trim()) { setError('이메일을 넣어 주세요.'); return }
-    if (!signupPhone.trim()) { setError(kakaoSignup ? '전화번호를 넣어 주세요.' : '전화번호를 넣어 주세요. 처음 비밀번호가 돼요.'); return }
-    if (!isValidKoreanPhone(signupPhone)) { setError('전화번호를 확인해 주세요. 예: 010-1234-5678'); return }
-    if (!signupInviteCode.trim()) { setError('초대 코드를 넣어 주세요.'); return }
-    // 계좌는 선택 입력이지만, 넣었다면 자리수까지 맞아야 한다 — 급여 송금에 그대로 쓰는 값이다
-    if (signupBankAccount.trim() && !isValidBankAccount(signupBankAccount)) { setError(BANK_ACCOUNT_RULE_MESSAGE); return }
+    // 긴 폼이라 오류 문구(맨 아래)만으론 어느 칸인지 모른다 — 그 칸으로 스크롤하고 커서를 둔다
+    const form = e.currentTarget as HTMLFormElement
+    const fail = (msg: string, field?: string) => {
+      setError(msg)
+      const el = field ? form.elements.namedItem(field) : null
+      if (el instanceof HTMLElement) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus({ preventScroll: true }) }
+    }
+    if (!selectedPopupId) return fail('근무지를 골라 주세요.', 'popup')
+    if (!signupInviteCode.trim()) return fail('초대 코드를 넣어 주세요.', 'signupInviteCode')
+    if (!signupName.trim()) return fail('이름을 넣어 주세요.', 'signupName')
+    if (!signupEmail.trim()) return fail('이메일을 넣어 주세요.', 'signupEmail')
+    if (!signupPhone.trim()) return fail(kakaoSignup ? '전화번호를 넣어 주세요.' : '전화번호를 넣어 주세요. 처음 비밀번호가 돼요.', 'signupPhone')
+    if (!isValidKoreanPhone(signupPhone)) return fail('전화번호를 확인해 주세요. 예: 010-1234-5678', 'signupPhone')
     const residentFront = signupResidentFront.trim()
     const residentBack = signupResidentBack.trim()
     if (!isValidResidentRegistrationNumber(residentFront, residentBack)) {
-      setError(residentFront || residentBack ? '주민등록번호를 확인해 주세요.' : '주민등록번호를 넣어 주세요.')
-      return
+      return fail(residentFront || residentBack ? '주민등록번호를 확인해 주세요.' : '주민등록번호를 넣어 주세요.', residentFront.length === 6 ? 'signupResidentBack' : 'signupResidentFront')
     }
-    if (!signupConsent) { setError('개인정보 수집·이용에 동의해 주세요.'); return }
+    // 계좌는 선택 입력이지만, 넣었다면 자리수까지 맞아야 한다 — 급여 송금에 그대로 쓰는 값이다
+    if (signupBankAccount.trim() && !isValidBankAccount(signupBankAccount)) return fail(BANK_ACCOUNT_RULE_MESSAGE, 'signupBankAccount')
+    if (!signupConsent) return fail('개인정보 수집·이용에 동의해 주세요.')
 
     setError('')
     setIsSubmitting(true)
@@ -633,6 +639,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
     <label className='ios-row relative flex items-center gap-3 min-h-[44px] px-4 bg-white'>
       <span className='w-[88px] shrink-0 text-[16px] text-label'>근무지</span>
       <select
+        name='popup'
         className={`min-w-0 flex-1 h-[44px] appearance-none border-0 bg-transparent text-[16px] outline-none cursor-pointer ${!selectedPopupId ? 'text-label-3' : 'text-label'}`}
         value={selectedPopupId}
         onChange={(e) => {
@@ -826,14 +833,14 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
               <Group header='근무'>
                 {popupSelectField}
                 <FieldRow label='초대 코드'>
-                  <input ref={signupInviteCodeRef} type='text' className={fieldInputCls} value={signupInviteCode}
+                  <input ref={signupInviteCodeRef} name='signupInviteCode' type='text' className={fieldInputCls} value={signupInviteCode}
                     onChange={(e) => setSignupInviteCode(e.target.value)} placeholder='관리자에게 받은 코드' autoComplete='off' autoCapitalize='off' />
                 </FieldRow>
               </Group>
 
               <Group header='기본 정보' footer={kakaoSignup ? undefined : '전화번호가 처음 비밀번호가 돼요. 로그인한 뒤 MY › 계정에서 바꿀 수 있어요.'}>
                 <FieldRow label='이름'>
-                  <input type='text' className={fieldInputCls} value={signupName} onChange={(e) => setSignupName(e.target.value)}
+                  <input name='signupName' type='text' className={fieldInputCls} value={signupName} onChange={(e) => setSignupName(e.target.value)}
                     onKeyDown={nextOnEnter('signupEmail')} placeholder='홍길동' autoComplete='name' enterKeyHint='next' />
                 </FieldRow>
                 <FieldRow label='이메일'>
@@ -858,13 +865,13 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
                     placeholder='6자리' autoComplete='off' />
                 </FieldRow>
                 <FieldRow label='뒷자리'>
-                  <input ref={signupResidentBackRef} type='password' inputMode='numeric' maxLength={7} className={`${fieldInputCls} tabular-nums`} value={signupResidentBack}
+                  <input ref={signupResidentBackRef} name='signupResidentBack' type='password' inputMode='numeric' maxLength={7} className={`${fieldInputCls} tabular-nums`} value={signupResidentBack}
                     onChange={(e) => setSignupResidentBack(e.target.value.replace(/\D/g, '').slice(0, 7))}
                     onKeyDown={nextOnEnter('signupBankName')} placeholder='7자리' autoComplete='off' />
                 </FieldRow>
               </Group>
 
-              <Group header='급여 받을 계좌 (선택)' footer='지금 비워 두고 나중에 MY › 내 정보에서 넣어도 돼요.'>
+              <Group header='급여 받을 계좌 (선택)'>
                 <FieldRow label='은행'>
                   <input ref={signupBankNameRef} name='signupBankName' type='text' className={fieldInputCls} value={signupBankName} onChange={(e) => setSignupBankName(e.target.value)}
                     onKeyDown={nextOnEnter('signupBankAccount')} placeholder='예: 카카오뱅크' enterKeyHint='next' />
@@ -873,6 +880,9 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
                   <input ref={signupBankAccountRef} name='signupBankAccount' type='text' inputMode='numeric' className={fieldInputCls} value={signupBankAccount}
                     onChange={(e) => setSignupBankAccount(formatBankAccountInput(e.target.value))} maxLength={BANK_ACCOUNT_MAX_DIGITS} placeholder='숫자만' />
                 </FieldRow>
+              </Group>
+
+              <Group header='보건증 (선택)' footer='계좌·보건증은 비워 두고 나중에 MY › 내 정보에서 넣어도 돼요.'>
                 <input ref={fileInputRef} type='file' accept='image/*,application/pdf' className='hidden'
                   onChange={(e) => setSignupHealthCert(e.target.files?.[0] ?? null)} />
                 <Row onClick={() => fileInputRef.current?.click()} label='보건증' value={signupHealthCert ? <span className='block max-w-[160px] truncate'>{signupHealthCert.name}</span> : '올리기'} chevron />
