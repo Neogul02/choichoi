@@ -2,6 +2,7 @@
 
 import { hardNavigate } from '@/lib/hardNavigate'
 import { startKakao, takeKakaoStarted } from '@/lib/kakaoClient'
+import BusinessFooter from '@/components/BusinessFooter'
 import { kstToday } from '@/lib/date'
 import { useEffect, useRef, useState } from 'react'
 import { formatBankAccountInput, isValidBankAccount, normalizeBankAccount, BANK_ACCOUNT_MAX_DIGITS, BANK_ACCOUNT_RULE_MESSAGE } from '@/lib/bank'
@@ -680,7 +681,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
   if (!isAuthed) {
     return (
       <div className='min-h-[100dvh] bg-grouped select-text'>
-        <div className='mx-auto w-full max-w-[420px] px-4 pt-[max(48px,env(safe-area-inset-top))] pb-[max(32px,env(safe-area-inset-bottom))]'>
+        <div className='mx-auto flex min-h-[100dvh] w-full max-w-[420px] flex-col px-4 pt-[max(48px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]'>
           {view === 'login' ? (
             // 로그인 화면은 히요리산도 로고가 제목을 대신한다
             <div className='flex flex-col items-center text-center'>
@@ -917,6 +918,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
           )}
 
           </div>
+          <BusinessFooter className='mt-auto pt-12' />
         </div>
       </div>
     )

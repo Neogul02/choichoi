@@ -1,5 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import BusinessFooter from '@/components/BusinessFooter';
 
 // 첫 화면 — 직원/고객 화면 고르기. 한 줄 목록 두 개라 바로 누르고 넘어간다.
 const ITEMS = [
@@ -10,7 +11,7 @@ const ITEMS = [
 export default function LandingPage() {
   return (
     <div className="min-h-[100dvh] bg-grouped">
-      <div className="mx-auto w-full max-w-[420px] px-4 pt-[max(64px,env(safe-area-inset-top))] pb-10">
+      <div className="mx-auto flex min-h-[100dvh] w-full max-w-[420px] flex-col px-4 pt-[max(64px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]">
         <div className="flex flex-col items-center text-center">
           <Image src="/brand/hiyori-logo.png" alt="" width={180} height={178} priority />
           <h1 className="sr-only">히요리산도</h1>
@@ -40,6 +41,7 @@ export default function LandingPage() {
           처음이세요?{' '}
           <Link href="/pos?view=signup" className="text-tint no-underline">계정 만들기</Link>
         </p>
+        <BusinessFooter className="mt-auto pt-12" />
       </div>
     </div>
   );
