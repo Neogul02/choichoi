@@ -168,7 +168,7 @@ export default function AddIngredientModal({ open, onClose, onSuccess }: Props) 
                   발주 기준 수량 ({baseUnit})
                 </label>
                 <input
-                  type="number" value={reorderAt} onChange={(e) => setReorderAt(e.target.value)} min={0}
+                  type="number" inputMode="decimal" value={reorderAt} onChange={(e) => setReorderAt(e.target.value)} min={0}
                   className="w-full border border-hairline rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-primary-700 transition"
                   style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
                 />

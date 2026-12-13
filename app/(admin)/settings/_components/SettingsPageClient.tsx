@@ -285,7 +285,7 @@ export default function SettingsPageClient({ initialMenuItems }: { initialMenuIt
                       className="flex-1 px-3 py-2 border border-hairline rounded-lg text-sm focus:outline-none focus:border-primary-700 bg-canvas"
                     />
                     <input
-                      type="number" value={addForm.price} placeholder={addForm.isDiscount ? '할인 금액' : '가격'} min="0" step="100"
+                      type="number" inputMode="numeric" value={addForm.price} placeholder={addForm.isDiscount ? '할인 금액' : '가격'} min="0" step="100"
                       onChange={e => setAddForm(p => ({ ...p, price: e.target.value }))}
                       className="w-28 px-3 py-2 border border-hairline rounded-lg text-sm focus:outline-none focus:border-primary-700 bg-canvas"
                     />
@@ -372,7 +372,7 @@ export default function SettingsPageClient({ initialMenuItems }: { initialMenuIt
                                 placeholder="메뉴 이름"
                               />
                               <input
-                                type="number" value={draft.price} min="0" step="100"
+                                type="number" inputMode="numeric" value={draft.price} min="0" step="100"
                                 onChange={e => setInlineEdits(p => ({ ...p, [item.id]: { ...p[item.id], price: e.target.value } }))}
                                 className="w-28 px-2.5 py-1.5 border border-hairline rounded-lg text-sm focus:outline-none focus:border-primary-700 bg-canvas"
                                 placeholder={draft.isDiscount ? '할인 금액' : '가격'}

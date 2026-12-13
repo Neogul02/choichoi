@@ -34,7 +34,7 @@ export default function StaffAddPicker({ candidates, onPick }: Props) {
 
   return (
     <div className="relative">
-      <input
+      <input enterKeyHint="search"
         type="text"
         value={query}
         onChange={e => { setQuery(e.target.value); setOpen(true); }}

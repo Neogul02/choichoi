@@ -383,7 +383,7 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
                   </button>
                 ))}
               </div>
-              <input
+              <input enterKeyHint="search"
                 type="text" value={search} onChange={e => setSearch(e.target.value)}
                 placeholder="이름/전화 검색"
                 className="px-3 py-1.5 border border-hairline rounded-xl text-[13px] bg-canvas shadow-level-1 focus:outline-none focus:border-primary-700 flex-1 min-w-[130px] max-w-[220px]"
