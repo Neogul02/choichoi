@@ -13,7 +13,7 @@ import { POPUP_ID_KEY } from '@/lib/storage-keys';
 export const metadata: Metadata = {
   title: 'ChoiChoi POS',
   description: 'choichoi POS System',
-  icons: { icon: '/choichoi-logo.png', apple: '/icons/apple-touch-icon.png' },
+  icons: { icon: '/icons/favicon-64.png', apple: '/icons/apple-touch-icon.png' },
   manifest: '/manifest.json',
   // 홈 화면에 추가했을 때 사파리 주소창 없이 standalone 앱처럼 열리게 함
   appleWebApp: { capable: true, statusBarStyle: 'default', title: 'ChoiChoi' },

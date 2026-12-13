@@ -286,7 +286,7 @@ export async function changeMyPassword(currentPassword: string, newPassword: str
 export async function resolveLoginEmail(identifier: string): Promise<ApiResponse<{ email: string }>> {
   try {
     const trimmed = identifier.trim()
-    if (!trimmed) return { success: false, error: '이메일 또는 이름을 입력해주세요.' }
+    if (!trimmed) return { success: false, error: '아이디를 넣어 주세요.' }
     if (trimmed.includes('@')) return { success: true, data: { email: trimmed } }
 
     const { data: profiles, error } = await supabaseAdmin
@@ -295,8 +295,9 @@ export async function resolveLoginEmail(identifier: string): Promise<ApiResponse
       .eq('name', trimmed)
 
     if (error) return { success: false, error: error.message }
-    if (!profiles || profiles.length === 0) return { success: false, error: '해당 이름의 계정을 찾을 수 없습니다.' }
-    if (profiles.length > 1) return { success: false, error: '동일한 이름의 계정이 여러 개입니다. 이메일로 로그인해주세요.' }
+    // 없는 이름도 틀린 비밀번호와 같은 문구 — 그 이름의 계정이 있는지 드러내지 않는다
+    if (!profiles || profiles.length === 0) return { success: false, error: '아이디 또는 비밀번호가 맞지 않아요.' }
+    if (profiles.length > 1) return { success: false, error: '같은 이름이 여러 명이에요. 이메일로 로그인해 주세요.' }
 
     const { data: userData, error: userError } = await supabaseAdmin.auth.admin.getUserById(profiles[0].id)
     if (userError || !userData.user?.email) return { success: false, error: '계정 정보를 불러올 수 없습니다.' }

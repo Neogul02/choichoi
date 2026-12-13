@@ -39,7 +39,21 @@ function isMobile(): boolean {
   return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
 }
 
+// 카카오로 떠난 시각 — 로그인 없이 되돌아오면(카카오 화면에서 막힘) 안내를 한 번 띄운다
+const STARTED_KEY = 'choichoi_kakao_started'
+const STARTED_TTL_MS = 10 * 60 * 1000
+
+/** 카카오로 떠났다가 결과 없이 돌아왔는지 — 확인하면서 표시를 지운다 */
+export function takeKakaoStarted(): boolean {
+  try {
+    const t = Number(sessionStorage.getItem(STARTED_KEY))
+    sessionStorage.removeItem(STARTED_KEY)
+    return t > 0 && Date.now() - t < STARTED_TTL_MS
+  } catch { return false }
+}
+
 export async function startKakao(mode: 'login' | 'link', popup?: string): Promise<void> {
+  try { sessionStorage.setItem(STARTED_KEY, String(Date.now())) } catch { /* ignore */ }
   const route = `/api/auth/kakao/start?mode=${mode}${popup ? `&popup=${encodeURIComponent(popup)}` : ''}`
   if (!JS_KEY || !isMobile()) { hardNavigate(route); return }
   try {
