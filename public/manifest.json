@@ -5,7 +5,7 @@
   "start_url": "/pos",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f8f7f2",
+  "background_color": "#ffffff",
   "theme_color": "#084431",
   "lang": "ko",
   "icons": [
