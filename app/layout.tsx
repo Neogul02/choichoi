@@ -6,6 +6,7 @@ import './globals.css';
 import Providers from './providers';
 import { cookies } from 'next/headers';
 import PasswordGate, { type GateInitial } from './password-gate';
+import { kakaoEnabled } from '@/lib/kakao';
 import { getAuthUser } from '@/app/actions/_base';
 import { POPUP_ID_KEY } from '@/lib/storage-keys';
 
@@ -62,7 +63,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           앱 안의 실제 하이드레이션 버그를 덮지 않는다. */}
       <body suppressHydrationWarning>
         <Providers>
-          <PasswordGate initial={gateInitial}>{children}</PasswordGate>
+          <PasswordGate initial={gateInitial} kakao={kakaoEnabled()}>{children}</PasswordGate>
         </Providers>
         <SpeedInsights />
       </body>
