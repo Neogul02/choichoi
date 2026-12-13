@@ -31,7 +31,7 @@ export default function FilterBar({ sort, onSortChange, search, onSearchChange }
       ))}
       {/* 재료가 수십 개면 정렬만으로는 못 찾는다 — 이름으로 바로 좁힌다 */}
       <div className="relative flex-1 min-w-[120px]">
-        <input
+        <input enterKeyHint="search"
           type="search"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}

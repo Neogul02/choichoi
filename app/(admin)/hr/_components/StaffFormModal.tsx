@@ -380,7 +380,7 @@ export default function StaffFormModal({
           <div className="grid grid-cols-2 gap-2">
             <div className="flex flex-col gap-1">
               <label className={labelCls}>시급 (원)</label>
-              <input type="number" value={hourlyRate} onChange={e => setHourlyRate(e.target.value)} placeholder={companyStandardRate(kstToday()).toLocaleString('ko-KR')} className={inputCls} />
+              <input type="number" inputMode="numeric" value={hourlyRate} onChange={e => setHourlyRate(e.target.value)} placeholder={companyStandardRate(kstToday()).toLocaleString('ko-KR')} className={inputCls} />
               {hourlyRate && Number(hourlyRate) < 13_000 && (
                 <span className="text-[10px] text-ink-faint">2027-01-01 근무분부터는 13,000원으로 자동 계산됩니다</span>
               )}

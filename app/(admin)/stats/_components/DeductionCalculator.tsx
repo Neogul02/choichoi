@@ -202,7 +202,7 @@ export default function DeductionCalculator() {
               onKeyDown={e => e.key === 'Enter' && addCustomDeduction()}
             />
             <input
-              type="number" value={newCustomRate} onChange={e => setNewCustomRate(e.target.value)}
+              type="number" inputMode="decimal" value={newCustomRate} onChange={e => setNewCustomRate(e.target.value)}
               placeholder="요율 %"
               className="w-[72px] px-2 py-1.5 border border-hairline rounded-lg text-[11px] bg-canvas focus:outline-none focus:border-primary-700"
               onKeyDown={e => e.key === 'Enter' && addCustomDeduction()}

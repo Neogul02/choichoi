@@ -154,7 +154,7 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
       <div className="flex items-center gap-1.5">
         <label className={labelCls}>휴게시간(분)</label>
         <input
-          type="number" min={0} step={5} value={form.break_minutes}
+          type="number" inputMode="numeric" min={0} step={5} value={form.break_minutes}
           onChange={e => setForm(f => ({ ...f, break_minutes: Math.max(0, Number(e.target.value)) }))}
           className={`${inputCls} w-16 text-center`}
         />
@@ -163,7 +163,7 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
         <div className="flex items-center gap-1.5">
           <label className={labelCls}>평일 인원</label>
           <input
-            type="number" min={0} value={form.weekday_required}
+            type="number" inputMode="numeric" min={0} value={form.weekday_required}
             onChange={e => setForm(f => ({ ...f, weekday_required: Math.max(0, Number(e.target.value)) }))}
             className={`${inputCls} w-14 text-center`}
           />
@@ -171,7 +171,7 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
         <div className="flex items-center gap-1.5">
           <label className={labelCls}>주말 인원</label>
           <input
-            type="number" min={0} value={form.weekend_required}
+            type="number" inputMode="numeric" min={0} value={form.weekend_required}
             onChange={e => setForm(f => ({ ...f, weekend_required: Math.max(0, Number(e.target.value)) }))}
             className={`${inputCls} w-14 text-center`}
           />

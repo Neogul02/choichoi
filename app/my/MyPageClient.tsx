@@ -29,7 +29,7 @@ import { USER_SORT_OPTIONS, isUserSortKey, sortUsers, type UserSortKey } from '@
 import type { UserProfile, MyOrderStats, PopupOrderStat } from '@/app/actions/workers'
 import type { ContractRecord } from '@/app/actions/contracts'
 import dynamic from 'next/dynamic'
-import { Button, FieldRow, Group, Row, Segmented, StaffPage, fieldInputCls } from '@/components/ios'
+import { Button, FieldRow, Group, PasswordInput, Row, Segmented, StaffPage, fieldInputCls } from '@/components/ios'
 
 type MyTab = 'home' | 'info' | 'account'
 
@@ -565,7 +565,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
               <FieldRow label='이름'><input type='text' value={editName} onChange={(e) => setEditName(e.target.value)} placeholder='이름' className={fieldInputCls} autoComplete='name' /></FieldRow>
               <FieldRow label='이메일'><input type='email' value={editEmail} onChange={(e) => setEditEmail(e.target.value)} placeholder='이메일' className={fieldInputCls} autoComplete='email' /></FieldRow>
               <FieldRow label='전화번호'><input type='tel' value={editPhone} onChange={(e) => setEditPhone(formatPhoneInput(e.target.value))} placeholder='010-0000-0000' className={fieldInputCls} maxLength={13} autoComplete='tel' /></FieldRow>
-              <FieldRow label='은행'><input type='text' value={editBankName} onChange={(e) => setEditBankName(e.target.value)} placeholder='예: 카카오뱅크' className={fieldInputCls} /></FieldRow>
+              <FieldRow label='은행'><input type='text' value={editBankName} onChange={(e) => setEditBankName(e.target.value)} autoComplete='off' placeholder='예: 카카오뱅크' className={fieldInputCls} /></FieldRow>
               <FieldRow label='계좌번호'>
                 <input type='text' inputMode='numeric' value={editBankAccount}
                   onChange={(e) => setEditBankAccount(formatBankAccountInput(e.target.value))}
@@ -695,9 +695,9 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
             <Row icon='lock' label='비밀번호 변경' onClick={() => setIsPwOpen(v => !v)} chevron={!isPwOpen} value={isPwOpen ? <span className='text-tint'>닫기</span> : undefined} />
             {isPwOpen && (
               <>
-                <FieldRow label='현재'><input type='password' value={currentPw} onChange={e => setCurrentPw(e.target.value)} placeholder='현재 비밀번호' className={fieldInputCls} autoComplete='current-password' /></FieldRow>
-                <FieldRow label='새 비밀번호'><input type='password' value={newPw} onChange={e => setNewPw(e.target.value)} placeholder='8자 이상' className={fieldInputCls} autoComplete='new-password' /></FieldRow>
-                <FieldRow label='확인'><input type='password' value={newPwConfirm} onChange={e => setNewPwConfirm(e.target.value)} placeholder='한 번 더 입력' className={fieldInputCls} autoComplete='new-password' /></FieldRow>
+                <FieldRow label='현재'><PasswordInput value={currentPw} onChange={e => setCurrentPw(e.target.value)} placeholder='현재 비밀번호' className={fieldInputCls} autoComplete='current-password' /></FieldRow>
+                <FieldRow label='새 비밀번호'><PasswordInput value={newPw} onChange={e => setNewPw(e.target.value)} placeholder='8자 이상' className={fieldInputCls} autoComplete='new-password' /></FieldRow>
+                <FieldRow label='확인'><PasswordInput value={newPwConfirm} onChange={e => setNewPwConfirm(e.target.value)} placeholder='한 번 더 입력' className={fieldInputCls} autoComplete='new-password' /></FieldRow>
               </>
             )}
           </Group>}

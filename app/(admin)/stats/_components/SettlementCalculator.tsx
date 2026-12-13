@@ -77,7 +77,7 @@ export default function SettlementCalculator({ calendarSales, popupEvents, calen
           기본 수수료
           <span className="relative">
             <input
-              type="number" min={0} max={100} step={1}
+              type="number" inputMode="decimal" min={0} max={100} step={1}
               value={feePercent}
               onChange={e => { const v = Number(e.target.value) || 0; setFeePercent(v); writeNum(FEE_PERCENT_KEY, v); }}
               className={`w-16 pr-5 ${inputCls}`}

@@ -20,7 +20,7 @@ import { PageSkeleton } from '@/components/Skeleton'
 import TierAvatar from '@/components/TierAvatar'
 import { resizeAvatar } from '@/lib/resizeAvatar'
 import { HEALTH_CERT_ISSUE_URL } from '@/lib/links'
-import { Button, FieldRow, Group, Row, Switch, fieldInputCls } from '@/components/ios'
+import { Button, FieldRow, Group, PasswordInput, Row, Switch, fieldInputCls } from '@/components/ios'
 import type { PopupEvent } from '@/types/database'
 import {
   CASHIER_NAME_KEY, POPUP_ID_KEY, POPUP_NAME_KEY, WORKER_ROLE_KEY, APP_ROLE_KEY,
@@ -157,7 +157,12 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
           .sort((a, b) => Number(b.start_date <= today) - Number(a.start_date <= today) || a.start_date.localeCompare(b.start_date))
         setPopupEvents(list)
         const ongoing = list.filter(p => p.start_date <= today)
-        if (ongoing.length === 1) setSelectedPopupId(ongoing[0].id)
+        if (ongoing.length === 1) { setSelectedPopupId(ongoing[0].id); return }
+        // 여러 곳이 운영 중이면 지난번 고른 근무지를 미리 골라 둔다 — 아직 목록에 있을 때만('0'은 주방)
+        let last: string | null = null
+        try { last = localStorage.getItem(POPUP_ID_KEY) } catch { /* ignore */ }
+        if (last === '0') setSelectedPopupId('kitchen')
+        else if (last && list.some(p => String(p.id) === last)) setSelectedPopupId(Number(last))
       }
     })
   }, [pathname])
@@ -675,6 +680,14 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
   // 확인 중에는 대부분 이미 로그인한 사람이라, 곧 뜰 그 화면 모양으로 자리를 잡는다
   if (!checked) return <PageSkeleton variant={routeSkeleton(pathname)} />
 
+  // 비밀번호를 틀렸을 때만 다음 할 일을 한 줄 덧붙인다 — 평소엔 안 보인다
+  const pwWrong = error === '아이디 또는 비밀번호가 맞지 않아요.' || error === '비밀번호가 맞지 않아요.'
+  const errorFooter = error && (
+    <span role='alert' className='text-danger'>
+      {error}
+      {pwWrong && <span className='block text-label-2'>비밀번호를 잊었다면 관리자에게 초기화를 요청해 주세요.</span>}
+    </span>
+  )
   const switchView = (v: View) => { setError(''); if (v === 'signup') setInfo(''); setView(v) }
   const errorText = error && <p role='alert' className='m-0 px-4 text-[14px] text-danger'>{error}</p>
 
@@ -693,7 +706,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
             <div className='flex flex-col items-center text-center'>
               {/* 가입 화면은 바로 아래 프사 고르기가 있어 그림을 빼 둘이 겹치지 않게 */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {view !== 'signup' && <img src='/brand/hiyori-sando-sm.png' alt='' width={48} height={54} className='mb-3' />}
+              {view !== 'signup' && <img src='/brand/hiyori-sando-sm.png' alt='' width={56} height={56} className='mb-2' />}
               <h1 className='m-0 text-[28px] font-bold leading-tight tracking-[-0.02em] text-label'>
                 {view === 'signup' ? (kakaoSignup ? '카카오로 가입하기' : '직원 계정 만들기') : view === 'admin-code' ? '관리자 확인' : view === 'set-password' ? '새 비밀번호 만들기' : '카카오 연결'}
               </h1>
@@ -712,7 +725,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
             <form className='flex flex-col gap-6' onSubmit={onAdminCodeSubmit}>
               <Group>
                 <FieldRow label='관리자 코드'>
-                  <input type='password' inputMode='numeric' autoFocus autoComplete='one-time-code'
+                  <PasswordInput inputMode='numeric' autoFocus autoComplete='one-time-code'
                     className={fieldInputCls} value={adminCode} onChange={(e) => setAdminCode(e.target.value)} placeholder='코드 입력' />
                 </FieldRow>
               </Group>
@@ -728,12 +741,12 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
             <form className='flex flex-col gap-6' onSubmit={onSetPassword}>
               <Group footer={error ? <span role='alert' className='text-danger'>{error}</span> : `${MIN_PASSWORD_LENGTH}자 이상, 영문과 숫자를 섞어 나만 아는 비밀번호로 만들어 주세요.`}>
                 <FieldRow label='새 비밀번호'>
-                  <input type='password' autoFocus className={fieldInputCls} value={newPw} name='newPassword'
+                  <PasswordInput autoFocus className={fieldInputCls} value={newPw} name='newPassword'
                     onChange={(e) => setNewPw(e.target.value)} onKeyDown={nextOnEnter('newPasswordConfirm')}
                     placeholder={`${MIN_PASSWORD_LENGTH}자 이상`} autoComplete='new-password' enterKeyHint='next' />
                 </FieldRow>
                 <FieldRow label='한 번 더'>
-                  <input type='password' className={fieldInputCls} value={newPwConfirm} name='newPasswordConfirm'
+                  <PasswordInput className={fieldInputCls} value={newPwConfirm} name='newPasswordConfirm'
                     onChange={(e) => setNewPwConfirm(e.target.value)} placeholder='같은 비밀번호' autoComplete='new-password' enterKeyHint='go' />
                 </FieldRow>
               </Group>
@@ -748,7 +761,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
             <form className='flex flex-col gap-6' onSubmit={onKakaoLink}>
               <Group
                 header={kakaoInfo?.suggestedName ? `${kakaoInfo.suggestedName} 님 계정이 있어요` : '이미 계정이 있다면'}
-                footer={error ? <span role='alert' className='text-danger'>{error}</span> : '기존 비밀번호를 한 번 확인하면 다음부터 카카오로 바로 들어와요.'}>
+                footer={error ? errorFooter : '기존 비밀번호를 한 번 확인하면 다음부터 카카오로 바로 들어와요.'}>
                 {!kakaoInfo?.suggestedName && (
                   <FieldRow label='아이디'>
                     <input type='text' className={fieldInputCls} value={linkId} name='linkId' autoFocus
@@ -757,7 +770,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
                   </FieldRow>
                 )}
                 <FieldRow label='비밀번호'>
-                  <input type='password' className={fieldInputCls} value={linkPw} name='linkPw' autoFocus={!!kakaoInfo?.suggestedName}
+                  <PasswordInput className={fieldInputCls} value={linkPw} name='linkPw' autoFocus={!!kakaoInfo?.suggestedName}
                     onChange={(e) => setLinkPw(e.target.value)} placeholder='기존 비밀번호' autoComplete='current-password' enterKeyHint='go' />
                 </FieldRow>
               </Group>
@@ -781,14 +794,14 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
               </Group>
               {selectedPopupId && (
               <div className='login-reveal flex flex-col gap-6'>
-              <Group footer={error ? <span role='alert' className='text-danger'>{error}</span> : '처음 비밀번호는 가입할 때 쓴 전화번호예요.'}>
+              <Group footer={error ? errorFooter : '처음 비밀번호는 가입할 때 쓴 전화번호예요.'}>
                 <FieldRow label='아이디'>
                   <input type='text' className={fieldInputCls} value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)} onKeyDown={nextOnEnter('loginPassword')}
                     placeholder='이메일 또는 이름' autoComplete='username' autoCapitalize='off' enterKeyHint='next' />
                 </FieldRow>
                 <FieldRow label='비밀번호'>
-                  <input ref={loginPasswordRef} name='loginPassword' type='password' className={fieldInputCls} value={loginPassword}
+                  <PasswordInput ref={loginPasswordRef} name='loginPassword' className={fieldInputCls} value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)} placeholder='비밀번호' autoComplete='current-password' enterKeyHint='go' />
                 </FieldRow>
               </Group>

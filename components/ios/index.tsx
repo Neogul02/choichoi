@@ -3,7 +3,7 @@
 // 직원 화면(MY·내 근무)용 Apple 그룹 목록 부품 — 카드·그림자·색 박스 대신
 // 회색 바탕 위 흰 목록, 얇은 구분선, 세그먼트, 스위치로 정보를 나눈다.
 import Link from 'next/link'
-import type { ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 
 /** 큰 제목 — 화면 맨 위 한 번 */
 export function LargeTitle({ title, subtitle, right }: { title: ReactNode; subtitle?: ReactNode; right?: ReactNode }) {
@@ -191,6 +191,30 @@ export function FieldRow({ label, children }: { label: string; children: ReactNo
 
 export const fieldInputCls =
   'min-w-0 flex-1 h-[44px] border-0 bg-transparent text-[16px] text-label placeholder:text-label-3 outline-none'
+
+/**
+ * 비밀번호 칸 + 오른쪽 눈 버튼 — 누르면 입력한 글자를 보여준다.
+ * 버튼은 포커스를 가져가지 않아(onMouseDown preventDefault) 폰 키보드가 내려가지 않고, 탭 이동·Enter 제출에도 끼지 않는다.
+ */
+export function PasswordInput({ className = fieldInputCls, ...props }: Omit<ComponentProps<'input'>, 'type'>) {
+  const [shown, setShown] = useState(false)
+  return (
+    <>
+      <input {...props} type={shown ? 'text' : 'password'} className={className}
+        autoCapitalize='off' autoCorrect='off' spellCheck={false} />
+      <button type='button' tabIndex={-1} aria-label={shown ? '비밀번호 숨기기' : '비밀번호 보기'} aria-pressed={shown}
+        onMouseDown={e => e.preventDefault()}
+        onClick={e => { e.preventDefault(); setShown(v => !v) }}
+        className='-mr-3 flex h-[44px] w-[44px] shrink-0 items-center justify-center border-0 bg-transparent p-0 text-label-3 cursor-pointer active:text-label-2'>
+        <svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.9' strokeLinecap='round' strokeLinejoin='round' aria-hidden>
+          <path d='M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z' />
+          <circle cx='12' cy='12' r='3' />
+          {shown && <path d='M4 20 20 4' />}
+        </svg>
+      </button>
+    </>
+  )
+}
 
 /** 화면 틀 — 회색 바탕, 가운데 정렬 폭 */
 export function StaffPage({ children }: { children: ReactNode }) {

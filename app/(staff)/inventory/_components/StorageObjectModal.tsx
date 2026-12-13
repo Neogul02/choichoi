@@ -247,7 +247,7 @@ export default function StorageObjectModal({ object, ingredients, canEdit, onClo
                   </button>
                 ) : (
                   <div className="flex flex-col gap-2">
-                    <input
+                    <input enterKeyHint="search"
                       autoFocus
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}

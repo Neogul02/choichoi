@@ -167,7 +167,7 @@ export default function IngredientManageModal({ ingredient, onClose, onSuccess }
                     재고 수량 ({ingredient.base_unit})
                   </label>
                   <input
-                    type="number"
+                    type="number" inputMode="decimal"
                     value={adjTotal}
                     onChange={(e) => setAdjTotal(e.target.value)}
                     className="w-full border border-hairline rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-primary-700 transition"
@@ -197,7 +197,7 @@ export default function IngredientManageModal({ ingredient, onClose, onSuccess }
                     발주 기준 수량 ({ingredient.base_unit})
                   </label>
                   <input
-                    type="number"
+                    type="number" inputMode="decimal"
                     value={reorderAt}
                     onChange={(e) => setReorderAt(e.target.value)}
                     className="w-full border border-hairline rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-primary-700 transition"

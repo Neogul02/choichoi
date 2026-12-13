@@ -495,7 +495,7 @@ export default function PayrollPanel({ defaultRole, onRetire }: Props) {
               {applyingDefaults ? '적용 중…' : `기본 공제 일괄 적용 (${pendingDefaults.length}건)`}
             </button>
           )}
-          <input
+          <input enterKeyHint="search"
             type="text" value={search} onChange={e => setSearch(e.target.value)}
             placeholder="이름/전화 검색"
             className="px-2.5 py-1.5 border border-hairline rounded-xl text-[12px] bg-canvas focus:outline-none focus:border-primary-700 w-[120px]"

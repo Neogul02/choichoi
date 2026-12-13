@@ -94,7 +94,7 @@ export default function ImportStaffFromPopupModal({ popupId, popupName, staffPop
 
         <form onSubmit={e => { e.preventDefault(); handleSubmit(); }} className="contents">
         <div className="px-5 pt-3 shrink-0">
-          <input
+          <input enterKeyHint="search"
             type="text" value={search} onChange={e => setSearch(e.target.value)}
             placeholder="이름/전화 검색"
             className="w-full px-3 py-2 border border-hairline rounded-lg text-[13px] bg-canvas focus:outline-none focus:border-primary-700"

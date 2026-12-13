@@ -295,7 +295,7 @@ export default function HrContractModal({ staff, onClose, onComplete }: Props) {
             <div>
               <p className="m-0 mb-1.5 text-[11px] font-bold text-ink-muted uppercase tracking-wide">임금</p>
               <div className="grid grid-cols-2 gap-1.5">
-                <div><label className={labelCls}>시급 (원)</label><input type="number" value={hourlyRate} onChange={e => setHourlyRate(e.target.value)} className={inputCls} /></div>
+                <div><label className={labelCls}>시급 (원)</label><input type="number" inputMode="numeric" value={hourlyRate} onChange={e => setHourlyRate(e.target.value)} className={inputCls} /></div>
                 <div><label className={labelCls}>임금 지급일</label><input value={paymentDay} onChange={e => setPaymentDay(e.target.value)} placeholder="예: 25" className={inputCls} /></div>
               </div>
               <label className="mt-1.5 flex items-center gap-1.5 text-[11px] text-ink-secondary cursor-pointer">
