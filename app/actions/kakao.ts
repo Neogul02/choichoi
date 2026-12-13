@@ -91,7 +91,7 @@ export async function linkKakaoWithPassword(identifier: string | null, password:
     const { data: prof } = await supabaseAdmin.from('user_profiles').select('name').eq('id', userId).maybeSingle()
     after(async () => {
       const { notifyDiscord } = await import('@/lib/discord')
-      await notifyDiscord('edit', '🟡 카카오 연결', `**${prof?.name ?? '직원'}**`)
+      await notifyDiscord('edit', '🟡 카카오 연결', `**${prof?.name ?? '직원'}** 님이 기존 계정에 카카오를 연결했어요. 다음부터 카카오로 로그인해요.`, undefined, '/settings')
     })
     return null
   })
@@ -105,6 +105,11 @@ export async function unlinkMyKakao(): Promise<ApiResponse<null>> {
     if (data?.kakao_only) throw expected('카카오로 가입한 계정이라 연결을 끊을 수 없어요.')
     const { error } = await supabaseAdmin.from('user_profiles').update({ kakao_id: null, kakao_linked_at: null }).eq('id', user.id)
     if (error) throw new Error(error.message)
+    after(async () => {
+      const { data: prof } = await supabaseAdmin.from('user_profiles').select('name').eq('id', user.id).maybeSingle()
+      const { notifyDiscord } = await import('@/lib/discord')
+      await notifyDiscord('edit', '⚪ 카카오 연결 해제', `**${prof?.name ?? '직원'}** 님이 카카오 연결을 끊었어요. 비밀번호로 로그인해요.`, undefined, '/settings')
+    })
     return null
   })
 }

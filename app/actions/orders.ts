@@ -45,7 +45,7 @@ async function createOrder(
   cashierName?: string,
   popupId?: string | number | null,
   requestId?: string,
-): Promise<{ order: Order; sales: TodaysSales }> {
+): Promise<{ order: Order; sales: TodaysSales; duplicate?: boolean }> {
   const { data: order, error: orderError } = await supabaseAdmin
     .from('orders')
     .insert([
@@ -69,7 +69,7 @@ async function createOrder(
         .eq('client_request_id', requestId)
         .maybeSingle()
       if (findError) throw findError
-      if (existing) return { order: existing as Order, sales: await getTodaysSales(popupId) }
+      if (existing) return { order: existing as Order, sales: await getTodaysSales(popupId), duplicate: true }
     }
     throw orderError
   }
@@ -301,21 +301,24 @@ export async function saveOrder(items: OrderItemInput[], totalPrice: number, cas
 
   try {
     // 메뉴 재고 차감은 2026-11 재고 기능을 없애며 뺐다(팝업별 판매 on/off로 대체) — 결제마다 쓰기 1회 절약
-    const { order, sales } = await createOrder(items, totalPrice, cashierName, popupId, requestId);
+    const { order, sales, duplicate } = await createOrder(items, totalPrice, cashierName, popupId, requestId);
 
     // 주문 완료 알림 — 응답 반환 후 실행 (서버리스에서도 완료가 보장됨)
-    after(async () => {
+    // '다시 시도'로 이미 저장된 주문을 돌려받은 경우는 알림도 이미 갔다 — 두 번 보내지 않는다
+    if (!duplicate) after(async () => {
       try {
         const popupName = popupId && popupId !== '0' ? await getPopupEventName(Number(popupId)) : null;
         const { start, end } = getKSTDateBounds();
         const menuToday = await getMenuSalesByPeriod(start, end, popupId);
         const { notifyDiscord } = await import('@/lib/discord');
-        await notifyDiscord('order', '🧾 주문 완료', `**${popupName ?? '팝업 미지정'}**`, [
-          { name: '주문 내역', value: items.map((i) => `${i.name} x${i.count}`).join(', ') },
-          { name: '이번 주문 금액', value: `₩${totalPrice.toLocaleString('ko-KR')}`, inline: true },
-          { name: '금일 누적 매출', value: `₩${sales.totalRevenue.toLocaleString('ko-KR')} (${sales.totalOrders}건)`, inline: true },
-          { name: '금일 메뉴별 판매', value: menuToday.map((m) => `${m.name} ${m.totalQuantity}개`).join(', ') || '-' },
-        ]);
+        const won = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
+        const count = items.reduce((s, i) => s + i.count, 0);
+        await notifyDiscord('order', `🧾 오늘 ${sales.totalOrders}번째 주문`, `**${popupName ?? '팝업 미지정'}** · ${won(totalPrice)} (${count}개)`, [
+          { name: '주문 내역', value: items.map((i) => `${i.name} ×${i.count}  ${won(i.price * i.count)}`).join('\n') },
+          { name: '캐셔', value: cashierName || '-', inline: true },
+          { name: '오늘 누적', value: `${won(sales.totalRevenue)} · ${sales.totalOrders}건`, inline: true },
+          { name: '오늘 메뉴별 판매', value: [...menuToday].sort((a, b) => b.totalQuantity - a.totalQuantity).map((m) => `${m.name} ${m.totalQuantity}개`).join(', ') || '-' },
+        ], '/stats');
       } catch { /* 알림 실패는 무시 */ }
     });
 

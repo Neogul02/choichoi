@@ -37,6 +37,6 @@ export async function GET(request: NextRequest) {
         .join('\n').slice(0, 1024),
     })
   }
-  await notifyDiscord('error', '🕘 출퇴근 확인 필요', '출근부 → 관리자 기록에서 결근 처리·시간 정정·기록 취소를 해주세요.', fields)
+  await notifyDiscord('error', '🕘 출퇴근 확인 필요', '출근부 → 관리자 기록에서 결근 처리·시간 정정·기록 취소를 해주세요.', fields, '/attendance')
   return NextResponse.json({ sent: true, missing: missing.length, stale: stale.length })
 }
