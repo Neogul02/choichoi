@@ -61,10 +61,10 @@ const KAKAO_BLOCKED_HINT = '카카오 로그인이 안 됐나요? iPhone은 iClo
 
 const KAKAO_ERRORS: Record<string, string> = {
   disabled: '카카오 로그인이 아직 준비되지 않았어요.',
-  state: '카카오 로그인 확인에 실패했어요. 다시 시도해 주세요.',
+  state: '카카오 로그인을 확인하지 못했어요. 다시 해 주세요.',
   cancelled: '카카오 로그인을 취소했어요.',
   taken: '이 카카오 계정은 이미 다른 직원 계정에 연결돼 있어요.',
-  failed: '카카오 로그인 중 문제가 생겼어요. 다시 시도해 주세요.',
+  failed: '카카오 로그인 중 문제가 생겼어요. 다시 해 주세요.',
 }
 
 export default function PasswordGate({ children, initial, kakao = false }: { children: React.ReactNode; initial?: GateInitial; kakao?: boolean }) {
@@ -389,8 +389,8 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
   const onKakaoLink = async (e: React.FormEvent) => {
     e.preventDefault()
     const withId = !kakaoInfo?.suggestedName
-    if (withId && !linkId.trim()) { setError('기존 아이디(이메일 또는 이름)를 입력해 주세요.'); return }
-    if (!linkPw) { setError('기존 비밀번호를 입력해 주세요.'); return }
+    if (withId && !linkId.trim()) { setError('기존 아이디(이메일 또는 이름)를 넣어 주세요.'); return }
+    if (!linkPw) { setError('기존 비밀번호를 넣어 주세요.'); return }
     setError('')
     setIsSubmitting(true)
     try {
@@ -424,7 +424,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
     e.preventDefault()
     if (!selectedPopupId) { setError('근무지를 골라 주세요.'); return }
     if (!loginEmail.trim() || !loginPassword) {
-      setError('아이디와 비밀번호를 입력해 주세요.')
+      setError('아이디와 비밀번호를 넣어 주세요.')
       return
     }
     setError('')
@@ -547,7 +547,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
     const residentFront = signupResidentFront.trim()
     const residentBack = signupResidentBack.trim()
     if (!isValidResidentRegistrationNumber(residentFront, residentBack)) {
-      setError('주민등록번호를 확인해 주세요.')
+      setError(residentFront || residentBack ? '주민등록번호를 확인해 주세요.' : '주민등록번호를 넣어 주세요.')
       return
     }
     if (!signupConsent) { setError('개인정보 수집·이용에 동의해 주세요.'); return }
@@ -683,9 +683,10 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
             </div>
           ) : (
             <div className='flex flex-col items-center text-center'>
+              {/* 가입 화면은 바로 아래 프사 고르기가 있어 그림을 빼 둘이 겹치지 않게 */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src='/brand/hiyori-sando-sm.png' alt='' width={48} height={54} />
-              <h1 className='m-0 mt-3 text-[28px] font-bold leading-tight tracking-[-0.02em] text-label'>
+              {view !== 'signup' && <img src='/brand/hiyori-sando-sm.png' alt='' width={48} height={54} className='mb-3' />}
+              <h1 className='m-0 text-[28px] font-bold leading-tight tracking-[-0.02em] text-label'>
                 {view === 'signup' ? (kakaoSignup ? '카카오로 가입하기' : '직원 계정 만들기') : view === 'admin-code' ? '관리자 확인' : view === 'set-password' ? '새 비밀번호 만들기' : '카카오 연결'}
               </h1>
               {view !== 'kakao-link' && (
