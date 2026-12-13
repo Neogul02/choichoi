@@ -610,6 +610,8 @@ export async function createWorkerAccount(
             staff_role: popupId != null ? 'cashier' : 'kitchen',
             popup_id: popupId,
             status: 'confirmed',
+            // 임시 프로필 표시 — 관리자가 시급·스케줄을 넣으면 지우면 된다
+            notes: '가입 때 자동 생성 — 시급·스케줄 배치 필요',
             user_profile_id: userId,
           }])
           if (staffError) placedAt = null
