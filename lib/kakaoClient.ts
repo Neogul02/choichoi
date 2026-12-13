@@ -39,8 +39,8 @@ function isMobile(): boolean {
   return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
 }
 
-export async function startKakao(mode: 'login' | 'link'): Promise<void> {
-  const route = `/api/auth/kakao/start?mode=${mode}`
+export async function startKakao(mode: 'login' | 'link', popup?: string): Promise<void> {
+  const route = `/api/auth/kakao/start?mode=${mode}${popup ? `&popup=${encodeURIComponent(popup)}` : ''}`
   if (!JS_KEY || !isMobile()) { hardNavigate(route); return }
   try {
     const [Kakao, res] = await Promise.all([

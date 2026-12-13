@@ -67,6 +67,13 @@ export interface KakaoState {
   mode: 'login' | 'link'
   /** link 모드 — 버튼을 누른 로그인 사용자. 돌아왔을 때 같은 사람인지 본다 */
   userId?: string
+  /** login 모드 — 고른 근무지('kitchen' 또는 팝업 id). 카톡 앱에서 돌아오면 새 탭이라 sessionStorage가 비어 있어 서버가 들고 간다 */
+  popup?: string
+}
+
+/** 근무지 값 검사 — 'kitchen' 또는 숫자 id만 */
+export function cleanPopupParam(v: string | null | undefined): string | undefined {
+  return v && /^(kitchen|\d{1,9})$/.test(v) ? v : undefined
 }
 
 /** 카카오가 인증한 정보만 담는다. 15분 뒤 만료. 비밀번호 확인 연결·카카오 가입에서 서버가 다시 읽는다 */

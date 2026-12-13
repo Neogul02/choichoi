@@ -20,12 +20,14 @@ export async function GET(request: NextRequest) {
   store.delete(KAKAO_STATE_COOKIE)
   const params = request.nextUrl.searchParams
   const back = state?.mode === 'link' ? '/my' : '/pos'
+  // 고른 근무지를 돌려준다 — 카톡 앱에서 돌아오면 새 탭이라 브라우저 저장값이 없다
+  const popupQ = state?.popup ? `&popup=${encodeURIComponent(state.popup)}` : ''
 
   // 위조 방지 — 우리가 시작한 요청(쿠키의 nonce)과 돌아온 state가 같아야 한다
   if (!state || params.get('state') !== state.nonce) return to(`${back}?kakao_error=state`)
-  if (params.get('error')) return to(`${back}?kakao_error=cancelled`)
+  if (params.get('error')) return to(`${back}?kakao_error=cancelled${popupQ}`)
   const code = params.get('code')
-  if (!code) return to(`${back}?kakao_error=failed`)
+  if (!code) return to(`${back}?kakao_error=failed${popupQ}`)
 
   try {
     const token = await exchangeKakaoCode(cfg, kakaoRedirectUri(origin), code)
@@ -43,14 +45,14 @@ export async function GET(request: NextRequest) {
     if (linked) {
       await clearPending()
       await issueSessionForUser(linked)
-      return to('/pos?auth=kakao')
+      return to(`/pos?auth=kakao${popupQ}`)
     }
 
     await writePending({ ...kakao, suggestUserId: await findSuggestion(kakao) })
-    return to('/pos?kakao=link')
+    return to(`/pos?kakao=link${popupQ}`)
   } catch (err) {
     console.error('[kakao callback]', err)
     const msg = err instanceof Error && err.message.includes('이미 다른 직원') ? 'taken' : 'failed'
-    return to(`${back}?kakao_error=${msg}`)
+    return to(`${back}?kakao_error=${msg}${popupQ}`)
   }
 }
