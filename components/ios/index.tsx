@@ -180,17 +180,19 @@ export function Button({ children, onClick, disabled, variant = 'filled', tone =
 }
 
 /** 그룹 안 입력 줄 — 왼쪽 이름, 오른쪽 입력 */
+// 입력 중인 칸이 한눈에 보이게 — 배경이 옅게 물들고, 라벨이 초록으로, 아래 선이 가운데서 양옆으로 그어진다
 export function FieldRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className='ios-row relative flex items-center gap-3 min-h-[44px] px-4 bg-white'>
-      <span className='w-[88px] shrink-0 text-[16px] text-label'>{label}</span>
+    <label className='group ios-row relative flex items-center gap-3 min-h-[44px] px-4 bg-white transition-colors duration-200 focus-within:bg-[#f4faf7] motion-reduce:transition-none'>
+      <span className='w-[88px] shrink-0 text-[16px] text-label transition-colors duration-200 group-focus-within:text-tint motion-reduce:transition-none'>{label}</span>
       {children}
+      <span aria-hidden className='pointer-events-none absolute bottom-0 left-4 right-4 h-[2px] rounded-full bg-tint shadow-[0_0_8px_rgba(11,107,74,0.45)] origin-center scale-x-0 opacity-0 transition-[transform,opacity] duration-300 ease-out group-focus-within:scale-x-100 group-focus-within:opacity-100 motion-reduce:transition-none' />
     </label>
   )
 }
 
 export const fieldInputCls =
-  'min-w-0 flex-1 h-[44px] border-0 bg-transparent text-[16px] text-label placeholder:text-label-3 outline-none'
+  'min-w-0 flex-1 h-[44px] border-0 bg-transparent text-[16px] text-label caret-tint placeholder:text-label-3 outline-none'
 
 /**
  * 비밀번호 칸 + 오른쪽 눈 버튼 — 누르면 입력한 글자를 보여준다.
