@@ -1,5 +1,6 @@
 'use server'
 
+import { after } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin-client'
 import { wrap, requireAuth, requireAdmin } from './_base'
 import { kstToday } from '@/lib/date'
@@ -317,6 +318,16 @@ export async function signContract(
       worker_address: workerAddress,
       worker_signed_at: new Date().toISOString(),
     }).eq('id', contractId)
+
+    // 서명 완료 알림 — 관리자가 계약 탭을 열어 보지 않아도 근무 시작 가능 여부를 안다
+    after(async () => {
+      const cd = (row.contract_data ?? {}) as { hourlyRate?: number; workplace?: string; startDate?: string }
+      const { notifyDiscord } = await import('@/lib/discord')
+      await notifyDiscord('add', '✍️ 근로계약서 서명', `**${ownerRecord.name}** 님이 근로계약서에 서명했어요.`, [
+        { name: '근무지', value: cd.workplace ?? row.workplace ?? '', inline: true },
+        { name: '시급', value: (cd.hourlyRate ?? row.hourly_rate) ? `₩${Number(cd.hourlyRate ?? row.hourly_rate).toLocaleString('ko-KR')}` : '', inline: true },
+      ], '/hr')
+    })
 
     return { url: finalSignedUrl ?? (row.pdf_url ?? '') }
   })

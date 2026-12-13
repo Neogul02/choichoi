@@ -460,6 +460,17 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
             </Group>
           )}
 
+          {/* 가입 때 자동 배치된 뒤 관리자가 아직 시급·스케줄을 넣지 않았다 — 고장 난 줄 알지 않게 */}
+          {isOwnView && profile?.awaiting_setup && (
+            <Group footer='다 되면 내 근무에서 예상 급여와 일정을 볼 수 있어요. 그동안 보건증과 내 정보를 채워 두면 좋아요.'>
+              <Row
+                leading={<span className='h-2.5 w-2.5 shrink-0 rounded-full bg-warn' aria-hidden />}
+                label='근무 준비 중'
+                sub='관리자가 시급·스케줄을 넣는 중이에요.'
+              />
+            </Group>
+          )}
+
           <Segmented<MyTab> label='MY 화면' options={tabOptions} value={activeTab} onChange={setMyTab} />
 
           {activeTab === 'home' && (<>

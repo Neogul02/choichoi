@@ -50,6 +50,8 @@ export interface UserProfile {
   kakao_linked_at?: string | null
   /** 로그인 이메일(auth.users) — 관리자 조회에서만 채운다 */
   email?: string | null
+  /** 가입 때 자동 생성된 인사 프로필에 아직 시급이 없다 — MY에 '근무 준비 중' 안내 (본인 조회에서만 채운다) */
+  awaiting_setup?: boolean
 }
 
 /** DB 행 → 화면용: 프사·보건증은 비공개 버킷이라 서명 URL로 바꿔 내준다(health_cert_url 칸에 URL을 담아 보냄) */
@@ -66,15 +68,26 @@ export async function getMyProfile(): Promise<ApiResponse<UserProfile>> {
     const user = await getAuthUser()
     if (!user) return { success: false, error: '로그인이 필요합니다.' }
 
-    const { data, error } = await supabaseAdmin
-      .from('user_profiles')
-      .select(USER_PROFILE_COLUMNS)
-      .eq('id', user.id)
-      .maybeSingle()
+    const [{ data, error }, setupRes] = await Promise.all([
+      supabaseAdmin
+        .from('user_profiles')
+        .select(USER_PROFILE_COLUMNS)
+        .eq('id', user.id)
+        .maybeSingle(),
+      supabaseAdmin
+        .from('staff_profiles')
+        .select('id')
+        .eq('user_profile_id', user.id)
+        .eq('auto_created', true)
+        .is('hourly_rate', null)
+        .neq('status', 'inactive')
+        .limit(1),
+    ])
 
     if (error) return { success: false, error: error.message }
     if (!data) return { success: false, error: '프로필 없음' }
-    return { success: true, data: await withSignedFiles(data as UserProfile) }
+    const profile = await withSignedFiles(data as UserProfile)
+    return { success: true, data: { ...profile, awaiting_setup: (setupRes.data ?? []).length > 0 } }
   } catch (err) {
     if (isNextInternalControlFlowError(err)) throw err
     return { success: false, error: String(err) }
@@ -576,6 +589,7 @@ export async function createWorkerAccount(
     // → 가입 즉시 마이페이지에서 본인 근무 일정을 볼 수 있다
     // 없으면 가입 화면에서 고른 근무지로 새로 만든다 — 관리자가 배치하기 전까지 로그인조차 못 하던 걸 막는다
     let placedAt: string | null = null
+    let linkedExisting = false
     try {
       const { data: staffMatches } = await supabaseAdmin
         .from('staff_profiles')
@@ -590,6 +604,7 @@ export async function createWorkerAccount(
       })
       if (match) {
         await supabaseAdmin.from('staff_profiles').update({ user_profile_id: userId }).eq('id', match.id)
+        linkedExisting = true
       } else if (input.workplace != null) {
         let popupId: number | null = null
         if (input.workplace === 'kitchen') {
@@ -610,8 +625,8 @@ export async function createWorkerAccount(
             staff_role: popupId != null ? 'cashier' : 'kitchen',
             popup_id: popupId,
             status: 'confirmed',
-            // 임시 프로필 표시 — 관리자가 시급·스케줄을 넣으면 지우면 된다
-            notes: '가입 때 자동 생성 — 시급·스케줄 배치 필요',
+            // 임시 프로필 표시 — 시급이 들어가면 인사의 '가입 · 시급 필요' 뱃지가 저절로 사라진다
+            auto_created: true,
             user_profile_id: userId,
           }])
           if (staffError) placedAt = null
@@ -627,8 +642,17 @@ export async function createWorkerAccount(
 
     after(async () => {
       const { notifyDiscord } = await import('@/lib/discord')
-      await notifyDiscord('add', kakaoPending ? '👤 새 직원 가입 (카카오)' : '👤 새 직원 가입',
-        `**${input.name.trim()}**${placedAt ? ` · ${placedAt}(으)로 자동 배치 — 다르면 인사에서 바꿔 주세요` : ''}`)
+      // 연락처·주민번호·계좌는 외부(디스코드)로 보내지 않는다 — 이름과 배치 상태만
+      await notifyDiscord('add', '👤 새 직원 가입', `**${input.name.trim()}**`, [
+        { name: '가입 방식', value: kakaoPending ? '카카오' : '이메일·비밀번호', inline: true },
+        {
+          name: '인사',
+          value: linkedExisting ? '등록돼 있던 프로필에 연결'
+            : placedAt ? `${placedAt}(으)로 자동 배치 — 시급·스케줄을 넣어 주세요`
+            : '배치 안 됨 — 인사에서 근무지를 정해 주세요',
+          inline: true,
+        },
+      ], '/hr')
     })
 
     return { success: true, data: { userId } }
@@ -668,9 +692,12 @@ export async function setUserRole(userId: string, role: AccountRole): Promise<Ap
     }
 
     const label = ACCOUNT_ROLE_LABEL[role]
+    const prevLabel = ACCOUNT_ROLE_LABEL[profile.worker_role as AccountRole] ?? profile.worker_role ?? '-'
     after(async () => {
       const { notifyDiscord } = await import('@/lib/discord')
-      await notifyDiscord('edit', `🔐 권한 변경`, `**${profile?.name ?? userId}** → ${label}`)
+      await notifyDiscord('edit', '🔐 권한 변경', `**${profile?.name ?? userId}**`, [
+        { name: '변경', value: `${prevLabel} → ${label}` },
+      ], '/settings')
     })
   })
 }
@@ -705,7 +732,7 @@ export async function deleteMyAccount(): Promise<ApiResponse> {
 
     after(async () => {
       const { notifyDiscord } = await import('@/lib/discord')
-      await notifyDiscord('delete', '🚪 직원 탈퇴', `**${result.name}** 계정이 삭제되었습니다.`)
+      await notifyDiscord('delete', '🚪 직원 탈퇴', `**${result.name}** 님이 직접 탈퇴했어요. 계정과 프로필 정보가 지워졌어요.`, undefined, '/hr')
     })
 
     return { success: true }
@@ -725,6 +752,11 @@ export async function adminDeleteUserAccount(userId: string): Promise<ApiRespons
     const result = await deleteUserAccountById(userId, userId)
     if ('error' in result) return { success: false, error: result.error }
 
+    // 관리자 삭제도 알림 — 직접 탈퇴만 알리고 관리자 삭제는 조용하던 걸 맞춘다
+    after(async () => {
+      const { notifyDiscord } = await import('@/lib/discord')
+      await notifyDiscord('delete', '🗑️ 계정 삭제(관리자)', `**${result.name}** 계정을 관리자가 삭제했어요.`, undefined, '/settings')
+    })
     return { success: true }
   } catch (err) {
     if (isNextInternalControlFlowError(err)) throw err
@@ -751,7 +783,7 @@ export async function resetWorkerPassword(userId: string): Promise<ApiResponse<{
 
     after(async () => {
       const { notifyDiscord } = await import('@/lib/discord')
-      await notifyDiscord('edit', '🔑 비밀번호 초기화', `**${profile.name}** 님의 비밀번호가 초기값(전화번호)으로 재설정되었습니다. 다음 로그인 때 새 비밀번호를 만들어요.`)
+      await notifyDiscord('edit', '🔑 비밀번호 초기화', `**${profile.name}** 님의 비밀번호를 처음 값(전화번호)으로 되돌렸어요. 다음 로그인 때 새 비밀번호를 만들어요.`, undefined, '/settings')
     })
 
     return { name: profile.name }

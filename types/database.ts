@@ -84,6 +84,8 @@ export interface StaffProfile {
   max_days_per_week: number | null; // null = 무제한
   status: StaffStatus;
   notes: string | null;
+  /** 가입 때 고른 근무지로 자동 생성된 임시 프로필 — 시급이 들어가기 전까지 인사에서 '배치 필요'로 보인다 */
+  auto_created?: boolean;
   user_profile_id: string | null;
   sort_order: number;
   created_at: string;

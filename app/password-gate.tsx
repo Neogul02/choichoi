@@ -242,7 +242,8 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
       localStorage.setItem(APP_ROLE_KEY, syncedRole)
     } catch { /* ignore */ }
 
-    notifyLoginEvent(name).catch(() => {})
+    // 카카오 로그인·연결은 popupOverride로, 카카오 가입은 kakaoSignup으로 들어온다
+    notifyLoginEvent(isKitchen ? '주방' : (popup?.name ?? ''), popupOverride || kakaoSignup ? 'kakao' : 'password').catch(() => {})
     setIsAuthed(true)
 
     if (syncedRole === 'kiosk') {

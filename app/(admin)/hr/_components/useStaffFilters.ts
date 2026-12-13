@@ -15,6 +15,9 @@ export type RoleFilter = StaffRole | 'all';
 export type SortKey = 'name' | 'status' | 'shifts';
 export type SortDir = 'asc' | 'desc';
 
+/** 가입 때 자동 생성됐고 아직 시급이 없는 임시 프로필 — 뱃지·'배치 필요' 필터가 같은 판정을 쓴다 */
+export const needsSetup = (s: StaffProfile) => !!s.auto_created && s.hourly_rate == null;
+
 const STATUS_SORT_ORDER: Record<string, number> = { candidate: 0, confirmed: 0, inactive: 1 };
 
 /**
@@ -27,6 +30,7 @@ export function useStaffFilters(staffList: StaffProfile[], allShifts: RosterShif
   // 기본값은 확정(재직중)만 — 퇴사 처리된 인원은 '퇴사'나 '전체'를 눌러야 보이게
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('active');
   const [search, setSearch] = useState('');
+  const [setupOnly, setSetupOnly] = useState(false);
 
   // 컬럼 정렬
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
@@ -47,10 +51,12 @@ export function useStaffFilters(staffList: StaffProfile[], allShifts: RosterShif
     counts.active = counts.candidate + counts.confirmed;
     return counts;
   }, [roleStaff]);
+  const setupCount = useMemo(() => roleStaff.filter(s => s.status !== 'inactive' && needsSetup(s)).length, [roleStaff]);
 
   const filtered = useMemo(() => {
     let list = roleStaff.filter(s => {
       if (statusFilter === 'active' ? s.status === 'inactive' : statusFilter !== 'all' && s.status !== statusFilter) return false;
+      if (setupOnly && !needsSetup(s)) return false;
       if (search.trim() && !s.name.includes(search.trim()) && !phoneMatches(s.phone, search)) return false;
       return true;
     });
@@ -70,12 +76,13 @@ export function useStaffFilters(staffList: StaffProfile[], allShifts: RosterShif
       });
     }
     return list;
-  }, [roleStaff, statusFilter, search, sortKey, sortDir, allShifts]);
+  }, [roleStaff, statusFilter, search, setupOnly, sortKey, sortDir, allShifts]);
 
   return {
     roleFilter, setRoleFilter,
     statusFilter, setStatusFilter,
     search, setSearch,
+    setupOnly: setupOnly && setupCount > 0, setSetupOnly, setupCount,
     sortKey, sortDir, handleSort,
     roleStaff, statusCounts, filtered,
   };

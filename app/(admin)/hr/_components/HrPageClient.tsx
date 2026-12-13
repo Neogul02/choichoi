@@ -127,6 +127,7 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
   const {
     roleFilter, setRoleFilter, statusFilter, setStatusFilter,
     search, setSearch, sortKey, sortDir, handleSort, statusCounts, filtered,
+    setupOnly, setSetupOnly, setupCount,
   } = useStaffFilters(popupScopedStaff, allShifts);
   const form = useModal();
   const [editingStaff, setEditingStaff] = useState<StaffProfile | null>(null);
@@ -383,6 +384,18 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
                   </button>
                 ))}
               </div>
+              {/* 가입 때 자동으로 만들어진 임시 프로필 — 시급을 넣으면 목록에서 빠진다 */}
+              {setupCount > 0 && (
+                <button
+                  onClick={() => setSetupOnly(v => !v)}
+                  aria-pressed={setupOnly}
+                  className={`px-2.5 py-1.5 text-[12px] font-bold rounded-xl border cursor-pointer transition whitespace-nowrap shadow-level-1 ${
+                    setupOnly ? 'bg-amber-500 border-amber-500 text-white' : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
+                  }`}
+                >
+                  배치 필요 <span className={setupOnly ? 'opacity-80' : ''}>{setupCount}</span>
+                </button>
+              )}
               <input enterKeyHint="search"
                 type="text" value={search} onChange={e => setSearch(e.target.value)}
                 placeholder="이름/전화 검색"
