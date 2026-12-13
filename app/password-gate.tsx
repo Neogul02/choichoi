@@ -584,6 +584,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
       residentIdFront: residentFront,
       residentIdBack: residentBack,
       kakao: kakaoSignup || undefined,
+      workplace: selectedPopupId,
     })
 
     if (!result.success) {
