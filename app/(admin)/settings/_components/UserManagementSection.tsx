@@ -221,9 +221,17 @@ export default function UserManagementSection() {
 
               {/* 이름 */}
               <div className="w-[120px] shrink-0 min-w-0">
-                <div className="text-[13px] font-bold text-ink truncate">
-                  <CopyText value={u.name} label="이름">{u.name}</CopyText>
-                  {isMe && <span className="ml-1.5 text-[10px] font-normal text-ink-faint">(나)</span>}
+                <div className="flex items-center gap-1 text-[13px] font-bold text-ink min-w-0">
+                  <span className="truncate"><CopyText value={u.name} label="이름">{u.name}</CopyText></span>
+                  {/* 카카오 연결 — 이름 바로 옆에 노란 말풍선 배지 */}
+                  {u.kakao_linked && (
+                    <span title={u.kakao_only ? '카카오로 가입한 계정' : '카카오 연결됨'} aria-label={u.kakao_only ? '카카오 가입' : '카카오 연결'}
+                      className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#FEE500] px-1.5 py-[1px] text-[9px] font-semibold text-black/85">
+                      <svg width="9" height="9" viewBox="0 0 24 24" aria-hidden><path fill="currentColor" d="M12 3C6.48 3 2 6.48 2 10.78c0 2.77 1.86 5.2 4.66 6.58l-.95 3.48c-.08.3.26.54.52.37l4.15-2.74c.53.06 1.06.09 1.62.09 5.52 0 10-3.48 10-7.78S17.52 3 12 3z" /></svg>
+                      카카오
+                    </span>
+                  )}
+                  {isMe && <span className="shrink-0 text-[10px] font-normal text-ink-faint">(나)</span>}
                 </div>
                 <div
                   className="text-[10px] text-ink-faint truncate"
@@ -302,11 +310,6 @@ export default function UserManagementSection() {
 
               {/* 보건증 */}
               <div className="flex items-center gap-1.5 shrink-0">
-                {u.kakao_linked && (
-                  <span title={u.kakao_only ? '카카오로 가입' : '카카오 연결됨'} className="text-[10px] font-semibold px-2 py-1 rounded-md bg-[#FEE500] text-black/80">
-                    카카오
-                  </span>
-                )}
                 {u.health_cert_url ? (
                   <a href={u.health_cert_url} target="_blank" rel="noopener noreferrer"
                     className="text-[10px] font-semibold px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors no-underline">
