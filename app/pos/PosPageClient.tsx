@@ -38,6 +38,8 @@ import { queryKeys } from '@/lib/queryKeys'
 import { ListSkeleton, Skeleton } from '@/components/Skeleton'
 
 const POS_NOTE_VISIBLE_KEY = 'choichoi_pos_note_visible'
+/** 매출 가림 상태 — 기기마다 기억한다(손님 앞 아이패드는 가린 채, 뒤쪽 기기는 연 채로) */
+const POS_SALES_HIDDEN_KEY = 'choichoi_pos_sales_hidden'
 
 const cartItemVariants: Variants = {
   hidden: { opacity: 0, height: 0, marginBottom: 0 },
@@ -183,7 +185,17 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     if (storedPopupId !== initialPopupId) setPopupIdCookie(storedPopupId)
     const savedVisible = localStorage.getItem(POS_NOTE_VISIBLE_KEY)
     if (savedVisible !== null) setShowNote(savedVisible === '1')
+    // 저장값이 없으면 기본은 가림 — 처음 켠 기기에서 매출이 손님에게 보이지 않게
+    if (localStorage.getItem(POS_SALES_HIDDEN_KEY) === '0') setSalesHidden(false)
   }, [initialPopupId])
+
+  const toggleSalesHidden = () => {
+    setSalesHidden((prev) => {
+      const next = !prev
+      try { localStorage.setItem(POS_SALES_HIDDEN_KEY, next ? '1' : '0') } catch { /* ignore */ }
+      return next
+    })
+  }
 
   const toggleNote = () => {
     setShowNote((prev) => {
@@ -850,14 +862,14 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
           flashKey={flashKey}
           lastPayment={lastPayment}
           hidden={salesHidden}
-          onToggle={() => setSalesHidden((v) => !v)}
+          onToggle={toggleSalesHidden}
         />
 
         <SalesBattle
           rows={battleQuery.data ?? []}
           currentPopupId={popupId && popupId !== '0' ? Number(popupId) : null}
           hidden={salesHidden}
-          onToggle={() => setSalesHidden((v) => !v)}
+          onToggle={toggleSalesHidden}
         />
 
         <PosTodaySummary
@@ -866,7 +878,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
           totalRevenue={todaySales.totalRevenue}
           totalOrders={todaySales.totalOrders}
           hidden={salesHidden}
-          onToggle={() => setSalesHidden((v) => !v)}
+          onToggle={toggleSalesHidden}
         />
 
 
