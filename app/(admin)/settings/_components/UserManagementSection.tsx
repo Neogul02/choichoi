@@ -16,6 +16,7 @@ import CopyText from '@/components/CopyText'
 import { ListSkeleton } from '@/components/Skeleton'
 import { Group, Row, Segmented } from '@/components/ios'
 import SettingsSheet from './SettingsSheet'
+import KakaoLinkRequests from './KakaoLinkRequests'
 
 // 출근부(kiosk)는 주방 아이패드 전용 계정 — 여기서 빠져 있으면 "직원"으로 보이고, 그걸 누르는 순간
 // 출근부 권한이 사라졌다. 계정에 실제로 저장된 역할을 그대로 보여주고 고를 수 있게 둔다.
@@ -175,6 +176,8 @@ export default function UserManagementSection() {
 
   return (
     <>
+      <KakaoLinkRequests onApproved={id => setUsers(prev => prev.map(u => u.id === id ? { ...u, kakao_linked: true, kakao_linked_at: new Date().toISOString() } : u))} />
+
       {/* 검색 — iOS 검색 막대 */}
       <div className="flex flex-col gap-3">
         <div className="relative">
