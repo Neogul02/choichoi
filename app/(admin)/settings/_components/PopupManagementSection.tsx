@@ -12,6 +12,13 @@ import type { PopupEvent } from '@/types/database';
 import { DAY_NAMES } from '@/lib/staffing';
 import PopupClosedDaysPanel from './PopupClosedDaysPanel';
 import { ListSkeleton } from '@/components/Skeleton';
+import { Group, Row, FieldRow, Switch } from '@/components/ios';
+import SettingsSheet, { SheetAction, sheetInputCls } from './SettingsSheet';
+
+const dateInputCls = `${sheetInputCls} [&::-webkit-date-and-time-value]:text-right`;
+
+/** 2026-12-14 → 26.12.14 — 목록 한 줄에 기간·수수료·휴무가 다 들어가게 줄인다 */
+const shortDate = (d: string) => d.slice(2).replace(/-/g, '.');
 
 /** feePercent: 입력 문자열 — 비우면 수수료 미설정 */
 type EventForm = { name: string; startDate: string; endDate: string; feePercent: string };
@@ -47,8 +54,8 @@ export default function PopupManagementSection() {
   const [savingId, setSavingId] = useState<number | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PopupEvent | null>(null);
-  // 휴무일 패널을 펼친 팝업 id — 백화점 정기휴점처럼 팝업마다 따로 관리한다
-  const [closedDaysOpenId, setClosedDaysOpenId] = useState<number | null>(null);
+  // 줄을 누르면 여는 시트 — 기간·수수료·휴무일·삭제를 한곳에서 고친다
+  const [sheet, setSheet] = useState<{ mode: 'create' } | { mode: 'edit'; id: number } | null>(null);
   const [closedCounts, setClosedCounts] = useState<Record<number, number>>({});
 
   useEffect(() => {
@@ -65,19 +72,20 @@ export default function PopupManagementSection() {
   }, []);
 
   // ── 추가 ──────────────────────────────────────────────
-  const handleAdd = async () => {
+  const handleAdd = async (): Promise<boolean> => {
     const invalid = validateForm(addForm);
-    if (invalid) { toast.error(invalid); return; }
+    if (invalid) { toast.error(invalid); return false; }
     setIsAdding(true);
     const res = await createNewPopupEvent(addForm.name.trim(), addForm.startDate, addForm.endDate, parseFee(addForm.feePercent) ?? null);
     setIsAdding(false);
     if (res.success && res.data) {
       setEvents(p => [res.data!, ...p]);
       setAddForm(INITIAL_FORM);
-      toast.success('팝업이 추가됐습니다');
-    } else {
-      toast.error(`오류: ${res.error}`);
+      toast.success('팝업을 추가했습니다');
+      return true;
     }
+    toast.error(`오류: ${res.error}`);
+    return false;
   };
 
   // ── 인라인 수정 ────────────────────────────────────────
@@ -89,11 +97,11 @@ export default function PopupManagementSection() {
     setInlineEdits(p => { const n = { ...p }; delete n[id]; return n; });
   };
 
-  const saveEdit = async (id: number) => {
+  const saveEdit = async (id: number): Promise<boolean> => {
     const draft = inlineEdits[id];
-    if (!draft) return;
+    if (!draft) return false;
     const invalid = validateForm(draft);
-    if (invalid) { toast.error(invalid); return; }
+    if (invalid) { toast.error(invalid); return false; }
     setSavingId(id);
     let res = await editPopupEvent(id, draft.name.trim(), draft.startDate, draft.endDate);
     // 수수료는 기간 수정(근무 파트 이동 포함)과 별개라 따로 저장한다
@@ -104,10 +112,11 @@ export default function PopupManagementSection() {
     if (res.success && res.data) {
       setEvents(p => p.map(ev => ev.id === id ? res.data! : ev));
       cancelEdit(id);
-      toast.success('수정됐습니다');
-    } else {
-      toast.error(`오류: ${res.error}`);
+      toast.success('팝업을 저장했습니다');
+      return true;
     }
+    toast.error(`오류: ${res.error}`);
+    return false;
   };
 
   // ── 삭제 ──────────────────────────────────────────────
@@ -121,7 +130,8 @@ export default function PopupManagementSection() {
     if (res.success) {
       setEvents(p => p.filter(e => e.id !== ev.id));
       cancelEdit(ev.id);
-      toast.success('삭제됐습니다');
+      setSheet(null);
+      toast.success('팝업을 삭제했습니다');
     } else {
       toast.error(`오류: ${res.error}`);
     }
@@ -143,153 +153,117 @@ export default function PopupManagementSection() {
     }
   };
 
-  const inputCls = 'px-3 py-2 border border-hairline rounded-lg text-sm focus:outline-none focus:border-primary-700 bg-canvas';
-  const labelCls = 'text-[11px] font-semibold text-ink-muted';
-
-  const renderFormFields = (form: EventForm, onChange: (updates: Partial<EventForm>) => void) => {
-    const startWeekday = weekdayOf(form.startDate);
-    return (
-      <>
-        <div className="flex gap-2 mb-2.5">
-          <input
-            type="text" value={form.name} placeholder="팝업 이름"
-            onChange={e => onChange({ name: e.target.value })}
-            className={`flex-1 ${inputCls}`}
-          />
-        </div>
-        <div className="flex gap-2">
-          <div className="flex-1 flex flex-col gap-0.5">
-            <label className={labelCls}>
-              시작일 {startWeekday && <span className="text-primary-700">({startWeekday}요일)</span>}
-            </label>
-            <input type="date" value={form.startDate} onChange={e => onChange({ startDate: e.target.value, endDate: syncRangeEnd(e.target.value, form.endDate) })} className={inputCls} />
-          </div>
-          <div className="flex-1 flex flex-col gap-0.5">
-            <label className={labelCls}>종료일</label>
-            <input type="date" value={form.endDate} onChange={e => onChange({ endDate: e.target.value, startDate: syncRangeStart(form.startDate, e.target.value) })} className={inputCls} />
-          </div>
-        </div>
-        <div className="mt-2.5 flex items-center gap-2">
-          <label className={labelCls}>수수료</label>
-          <div className="relative">
-            <input
-              type="number" inputMode="decimal" min={0} max={100} step={0.1}
-              value={form.feePercent} placeholder="예: 32"
-              onChange={e => onChange({ feePercent: e.target.value })}
-              className={`w-24 pr-7 text-right ${inputCls}`}
-            />
-            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-ink-faint">%</span>
-          </div>
-          <span className="text-[11px] text-ink-faint">통계탭에서 매출 − 수수료(정산 예상)를 바로 보여줍니다</span>
-        </div>
-      </>
-    );
+  const closeSheet = () => { if (savingId == null && !isAdding) setSheet(null); };
+  const editing = sheet?.mode === 'edit' ? events.find(e => e.id === sheet.id) ?? null : null;
+  const draft = sheet?.mode === 'edit' ? inlineEdits[sheet.id] : addForm;
+  const updateDraft = (updates: Partial<EventForm>) => {
+    if (sheet?.mode === 'edit') setInlineEdits(p => ({ ...p, [sheet.id]: { ...p[sheet.id], ...updates } }));
+    else setAddForm(p => ({ ...p, ...updates }));
   };
+  const busy = sheet?.mode === 'edit' ? savingId === sheet.id : isAdding;
 
   return (
     <>
-      {/* 새 팝업 추가 폼 */}
-      <div className="bg-canvas rounded-2xl border border-hairline shadow-level-1 p-4 mb-4">
-        <h3 className="mt-0 mb-3 text-[15px] font-bold text-ink">새 팝업 추가</h3>
-        <form onSubmit={e => { e.preventDefault(); handleAdd(); }}>
-          {renderFormFields(addForm, updates => setAddForm(p => ({ ...p, ...updates })))}
-          <div className="flex justify-end mt-3">
-            <button type="submit" disabled={isAdding}
-              className="px-4 py-2 rounded-lg border-none font-semibold text-sm bg-primary-700 text-white cursor-pointer disabled:opacity-60 hover:bg-primary-800 transition-colors">
-              {isAdding ? '추가 중…' : '추가'}
-            </button>
-          </div>
-        </form>
-      </div>
+      <Group
+        header={<>팝업 <span className="tabular-nums">{events.length}</span></>}
+        headerRight={
+          <button type="button" onClick={() => { setAddForm(INITIAL_FORM); setSheet({ mode: 'create' }); }}
+            className="h-8 -my-1 px-1 border-0 bg-transparent text-[15px] font-semibold text-tint cursor-pointer active:opacity-60 focus-visible:outline-2 focus-visible:outline-tint rounded-md">
+            새 팝업
+          </button>
+        }
+        footer="스위치를 끈 팝업은 로그인·디스플레이의 팝업 선택과 인사 근무 배정에서 숨겨져요."
+      >
+        {isLoading ? <div className="p-3"><ListSkeleton rows={4} label="팝업 불러오는 중" /></div> : events.length === 0 ? (
+          <Row label="아직 팝업이 없어요" sub="오른쪽 위 '새 팝업'으로 행사 기간을 등록해 주세요." />
+        ) : (
+          <ul className="m-0 p-0 list-none">
+            {events.map(ev => {
+              const isActive = ev.is_active !== false;
+              const meta = [
+                `${shortDate(ev.start_date)} ~ ${shortDate(ev.end_date)}`,
+                ev.fee_percent != null ? `수수료 ${Number(ev.fee_percent)}%` : null,
+                closedCounts[ev.id] ? `휴무 ${closedCounts[ev.id]}일` : null,
+              ].filter(Boolean).join(', ');
+              return (
+                <li key={ev.id} className="ios-row relative flex items-center bg-white">
+                  <button
+                    type="button"
+                    onClick={() => { startEdit(ev); setSheet({ mode: 'edit', id: ev.id }); }}
+                    className="flex min-w-0 flex-1 items-center gap-3 self-stretch min-h-[60px] pl-4 pr-2 py-2 border-0 bg-transparent text-left cursor-pointer active:bg-fill focus-visible:outline-2 focus-visible:outline-tint focus-visible:-outline-offset-2"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className={`block truncate text-[16px] leading-snug ${isActive ? 'text-label' : 'text-label-3'}`}>{ev.name}</span>
+                      <span className={`block text-[13px] tabular-nums ${isActive ? 'text-label-2' : 'text-label-3'}`}>{meta}</span>
+                    </span>
+                  </button>
+                  <span className="shrink-0 pr-4 pl-1">
+                    <Switch checked={isActive} disabled={togglingId === ev.id} onChange={() => handleToggle(ev)} label={`${ev.name} 사용`} />
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Group>
 
-      {/* 팝업 목록 */}
-      <h3 className="mb-1.5 text-[15px] font-bold text-ink">
-        팝업 목록
-        <span className="ml-1.5 text-[12px] font-semibold text-ink-faint tabular-nums">{events.length}</span>
-      </h3>
-      <p className="mt-0 mb-3 text-xs text-ink-muted">
-        비활성 팝업은 로그인·디스플레이의 팝업 선택과 인사 근무 배정에서 숨겨집니다.
-      </p>
-      {isLoading ? <ListSkeleton rows={4} label="팝업 불러오는 중" /> : events.length === 0 ? (
-        <p className="text-ink-faint text-sm">등록된 팝업이 없습니다.</p>
-      ) : (
-        <ul className="m-0 p-0 list-none space-y-1.5">
-          {events.map(ev => {
-            const draft = inlineEdits[ev.id];
-            const isEditing = !!draft;
-            const isSaving = savingId === ev.id;
-            const isActive = ev.is_active !== false;
+      {sheet && draft && (
+        <SettingsSheet
+          title={sheet.mode === 'create' ? '새 팝업' : '팝업 수정'}
+          onClose={closeSheet}
+          action={<SheetAction form="popup-sheet-form" disabled={busy}>{busy ? '저장 중' : sheet.mode === 'create' ? '추가' : '저장'}</SheetAction>}
+        >
+          <form
+            id="popup-sheet-form"
+            className="flex flex-col gap-6 pt-2"
+            onSubmit={async e => {
+              e.preventDefault();
+              const ok = sheet.mode === 'create' ? await handleAdd() : await saveEdit(sheet.id);
+              if (ok) setSheet(null);
+            }}
+          >
+            <Group>
+              <FieldRow label="이름">
+                <input type="text" value={draft.name} placeholder="예: 더현대 서울" autoFocus={sheet.mode === 'create'}
+                  onChange={e => updateDraft({ name: e.target.value })} className={sheetInputCls} />
+              </FieldRow>
+            </Group>
+            <Group header="운영 기간">
+              <FieldRow label="시작">
+                <input type="date" value={draft.startDate}
+                  onChange={e => updateDraft({ startDate: e.target.value, endDate: syncRangeEnd(e.target.value, draft.endDate) })}
+                  className={dateInputCls} />
+                {weekdayOf(draft.startDate) && <span className="shrink-0 text-[15px] text-label-2">{weekdayOf(draft.startDate)}요일</span>}
+              </FieldRow>
+              <FieldRow label="종료">
+                <input type="date" value={draft.endDate}
+                  onChange={e => updateDraft({ endDate: e.target.value, startDate: syncRangeStart(draft.startDate, e.target.value) })}
+                  className={dateInputCls} />
+                {weekdayOf(draft.endDate) && <span className="shrink-0 text-[15px] text-label-2">{weekdayOf(draft.endDate)}요일</span>}
+              </FieldRow>
+            </Group>
+            <Group footer="입력하면 통계에서 매출과 수수료를 뺀 정산 예상 금액을 보여줘요.">
+              <FieldRow label="수수료">
+                <input type="number" inputMode="decimal" min={0} max={100} step={0.1} value={draft.feePercent} placeholder="없음"
+                  onChange={e => updateDraft({ feePercent: e.target.value })} className={sheetInputCls} />
+                <span className="shrink-0 text-[16px] text-label-2">%</span>
+              </FieldRow>
+            </Group>
+          </form>
 
-            return (
-              <li key={ev.id} className={`rounded-xl border border-hairline bg-canvas transition-all ${isEditing ? 'shadow-level-1' : ''}`}>
-                {isEditing ? (
-                  /* ── 인라인 편집 모드 ── */
-                  <form className="p-3" onSubmit={e => { e.preventDefault(); saveEdit(ev.id); }}>
-                    {renderFormFields(draft, updates => setInlineEdits(p => ({ ...p, [ev.id]: { ...p[ev.id], ...updates } })))}
-                    <div className="flex justify-end gap-1.5 mt-3">
-                      <button type="button" onClick={() => cancelEdit(ev.id)} disabled={isSaving}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-hairline bg-canvas text-ink-muted hover:bg-canvas-soft cursor-pointer disabled:opacity-50 transition-colors">
-                        취소
-                      </button>
-                      <button type="submit" disabled={isSaving}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold border-none bg-primary-700 text-white hover:bg-primary-800 cursor-pointer disabled:opacity-50 transition-colors">
-                        {isSaving ? '저장 중…' : '저장'}
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  /* ── 일반 표시 모드 ── */
-                  <div className={`flex items-center gap-3 px-3 py-2.5 ${isActive ? '' : 'opacity-55'}`}>
-                    {/* 활성 토글 스위치 */}
-                    <button
-                      role="switch" aria-checked={isActive} aria-label={`${ev.name} 활성화`}
-                      onClick={() => handleToggle(ev)} disabled={togglingId === ev.id}
-                      className={`relative w-9 h-5 rounded-full border-none shrink-0 cursor-pointer transition-colors disabled:opacity-50 ${isActive ? 'bg-primary-700' : 'bg-[#cfd4d9]'}`}
-                    >
-                      <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-all ${isActive ? 'left-[18px]' : 'left-0.5'}`} />
-                    </button>
-                    <div className="flex-1 min-w-0">
-                      <span className="text-sm font-semibold text-ink">{ev.name}</span>
-                      {!isActive && (
-                        <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-canvas-soft text-ink-muted">비활성</span>
-                      )}
-                      <span className="block text-xs text-ink-muted">
-                        {ev.start_date} ~ {ev.end_date}
-                        {ev.fee_percent != null && <span className="ml-1.5 text-ink-faint">· 수수료 {Number(ev.fee_percent)}%</span>}
-                      </span>
-                    </div>
-                    <div className="flex gap-1.5 shrink-0">
-                      <button
-                        onClick={() => setClosedDaysOpenId(prev => (prev === ev.id ? null : ev.id))}
-                        title="운영 기간 중 영업하지 않는 날 (백화점 정기휴점 등)"
-                        className={`px-2.5 py-1 rounded-md text-xs font-semibold border-none cursor-pointer transition ${
-                          closedDaysOpenId === ev.id
-                            ? 'bg-primary-700 text-white'
-                            : 'bg-canvas-soft text-ink-muted hover:bg-primary-50 hover:text-primary-700'
-                        }`}
-                      >
-                        휴무일
-                        {closedCounts[ev.id] ? <span className="ml-1 tabular-nums">{closedCounts[ev.id]}</span> : null}
-                      </button>
-                      <button onClick={() => startEdit(ev)}
-                        className="px-2.5 py-1 rounded-md text-xs font-semibold border-none bg-blue-50 text-blue-600 hover:bg-blue-100 cursor-pointer transition-colors">
-                        수정
-                      </button>
-                      <button onClick={() => handleDelete(ev)}
-                        className="px-2.5 py-1 rounded-md text-xs font-semibold border-none bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer transition-colors">
-                        삭제
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {closedDaysOpenId === ev.id && !isEditing && (
-                  <PopupClosedDaysPanel popup={ev} onCountChange={count => handleClosedCountChange(ev.id, count)} />
-                )}
-              </li>
-            );
-          })}
-        </ul>
+          {editing && (
+            <>
+              <Group header="휴무일">
+                <PopupClosedDaysPanel popup={editing} onCountChange={count => handleClosedCountChange(editing.id, count)} />
+              </Group>
+              <Group footer="이 팝업에 배속된 캐셔의 파트·근무 배정도 함께 지워져요.">
+                <Row label="팝업 삭제" tone="danger" onClick={() => handleDelete(editing)} chevron={false} />
+              </Group>
+            </>
+          )}
+        </SettingsSheet>
       )}
+
       <ConfirmDialog
         open={deleteTarget != null}
         title={`"${deleteTarget?.name ?? ''}" 팝업을 삭제하시겠습니까?`}
