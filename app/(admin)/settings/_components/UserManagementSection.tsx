@@ -14,6 +14,8 @@ import { utcToKstDateStr } from '@/lib/date'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import CopyText from '@/components/CopyText'
 import { ListSkeleton } from '@/components/Skeleton'
+import { Group, Row, Segmented } from '@/components/ios'
+import SettingsSheet from './SettingsSheet'
 
 // 출근부(kiosk)는 주방 아이패드 전용 계정 — 여기서 빠져 있으면 "직원"으로 보이고, 그걸 누르는 순간
 // 출근부 권한이 사라졌다. 계정에 실제로 저장된 역할을 그대로 보여주고 고를 수 있게 둔다.
@@ -69,6 +71,8 @@ export default function UserManagementSection() {
   const [revealingId, setRevealingId] = useState<string | null>(null)
   const [resetTarget, setResetTarget] = useState<UserProfile | null>(null)
   const [isResetting, setIsResetting] = useState(false)
+  // 줄을 누르면 여는 상세 시트 — 폰에서 한 줄에 버튼 7개가 넘치던 걸 여기로 옮겼다
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
   useEffect(() => {
     fetchAllUserProfiles().then(res => {
@@ -154,6 +158,7 @@ export default function UserManagementSection() {
     setIsDeleting(false)
     if (res.success) {
       setUsers(prev => prev.filter(u => u.id !== deleteTarget.id))
+      setSelectedId(null)
       toast.success(`${deleteTarget.name} 님을 탈퇴시켰습니다`)
       setDeleteTarget(null)
     } else {
@@ -162,207 +167,153 @@ export default function UserManagementSection() {
   }
 
   if (isLoading) return <ListSkeleton rows={6} label="직원 불러오는 중" />
-  if (users.length === 0) return <p className="text-ink-muted text-sm">등록된 직원이 없습니다.</p>
+  if (users.length === 0) return <Group><Row label="등록된 계정이 없어요" /></Group>
+
+  const selected = users.find(u => u.id === selectedId) ?? null
+  const selectedRole = selected ? toAccountRole(selected.worker_role) : null
+  const selectedIsMe = selected?.id === myUserId
 
   return (
     <>
-      {/* 검색 */}
-      <div className="relative mb-3">
-        <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-faint pointer-events-none" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-          <circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" />
-        </svg>
-        <input enterKeyHint="search"
-          type="text" value={query}
-          onChange={e => setQuery(e.target.value)}
-          placeholder="이름, 이메일, 전화번호, 계좌 검색..."
-          className="w-full pl-8 pr-8 py-1.5 border border-hairline rounded-lg text-[12px] focus:outline-none focus:border-primary-700 bg-canvas"
-        />
-        {query && (
-          <button onClick={() => setQuery('')}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink text-xs bg-transparent border-none cursor-pointer">
-            ✕
-          </button>
-        )}
-      </div>
-
-      {/* 권한 필터 + 정렬 */}
-      <div className="flex flex-wrap items-center gap-2 mb-2">
-        <div className="flex rounded-lg overflow-hidden border border-hairline bg-canvas">
-          {ROLE_FILTERS.map(f => (
-            <button
-              key={f.value}
-              onClick={() => setRoleFilter(f.value)}
-              className={`px-2.5 py-1 text-[11px] font-semibold border-none cursor-pointer transition-colors whitespace-nowrap ${
-                roleFilter === f.value ? 'bg-primary-700 text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
-              }`}
-            >
-              {f.label}
-              <span className={`ml-1 ${roleFilter === f.value ? 'opacity-70' : 'text-ink-faint'}`}>{roleCounts[f.value]}</span>
+      {/* 검색 — iOS 검색 막대 */}
+      <div className="flex flex-col gap-3">
+        <div className="relative">
+          <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-label-2 pointer-events-none" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24" aria-hidden>
+            <circle cx="11" cy="11" r="7.5" /><path d="m20 20-3.5-3.5" />
+          </svg>
+          <input enterKeyHint="search" type="search" value={query}
+            onChange={e => setQuery(e.target.value)}
+            placeholder="이름, 이메일, 전화번호, 계좌"
+            aria-label="계정 검색"
+            className="w-full h-10 pl-9 pr-9 rounded-[10px] border-0 bg-fill text-[16px] text-label placeholder:text-label-2 outline-none focus-visible:ring-2 focus-visible:ring-tint [&::-webkit-search-cancel-button]:hidden"
+          />
+          {query && (
+            <button type="button" onClick={() => setQuery('')} aria-label="검색어 지우기"
+              className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-full border-0 bg-transparent cursor-pointer text-label-2">
+              <span className="flex w-4 h-4 items-center justify-center rounded-full bg-label-3 text-white text-[10px] leading-none">✕</span>
             </button>
-          ))}
+          )}
         </div>
-        <div className="flex rounded-lg overflow-hidden border border-hairline bg-canvas ml-auto">
-          {USER_MGMT_SORT_OPTIONS.map(o => (
-            <button
-              key={o.value}
-              onClick={() => changeSort(o.value)}
-              className={`px-2.5 py-1 text-[11px] font-semibold border-none cursor-pointer transition-colors whitespace-nowrap ${
-                sortKey === o.value ? 'bg-ink text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
-              }`}
-            >
-              {o.label}
-            </button>
-          ))}
+
+        {/* 권한 필터 — 칩이 넘치면 옆으로 민다 */}
+        <div className="-mx-4 px-4 flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="권한으로 거르기">
+          {ROLE_FILTERS.map(f => {
+            const on = roleFilter === f.value
+            return (
+              <button key={f.value} type="button" onClick={() => setRoleFilter(f.value)} aria-pressed={on}
+                className={`shrink-0 h-8 px-3 rounded-full border-0 text-[14px] font-semibold cursor-pointer whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-tint ${
+                  on ? 'bg-label text-white' : 'bg-white text-label'
+                }`}>
+                {f.label}
+                <span className={`ml-1 tabular-nums font-medium ${on ? 'text-white/70' : 'text-label-2'}`}>{roleCounts[f.value]}</span>
+              </button>
+            )
+          })}
         </div>
+
+        <Segmented options={USER_MGMT_SORT_OPTIONS.map(o => [o.value, o.label] as const)} value={sortKey} onChange={changeSort} label="정렬" size="sm" />
       </div>
 
-      <div className="text-[11px] text-ink-muted mb-2">
-        {filtered.length === users.length ? `총 ${users.length}명` : `${filtered.length} / ${users.length}명`}
-      </div>
-
-      <div className="rounded-2xl border border-hairline bg-canvas shadow-level-1 overflow-hidden">
+      <Group header={filtered.length === users.length ? `계정 ${users.length}` : `계정 ${filtered.length} / ${users.length}`}>
         {filtered.length === 0 ? (
-          <p className="text-[12px] text-ink-muted text-center py-6">
-            {query.trim() ? '검색 결과가 없습니다.' : '이 권한에 해당하는 계정이 없습니다.'}
-          </p>
-        ) : filtered.map((u, idx) => {
+          <Row label={query.trim() ? '검색 결과가 없어요' : '이 권한의 계정이 없어요'} sub={query.trim() ? '이름이나 전화번호 일부로 다시 찾아보세요.' : undefined} />
+        ) : filtered.map(u => {
           const role = toAccountRole(u.worker_role)
           const isMe = u.id === myUserId
-          const isSaving = savingId === u.id
-
           return (
-            <div key={u.id} className={`flex items-center gap-3 px-4 py-2.5 hover:bg-canvas-soft transition-colors ${idx !== filtered.length - 1 ? 'border-b border-hairline' : ''}`}>
-
-              {/* 이름 */}
-              <div className="w-[120px] shrink-0 min-w-0">
-                <div className="flex items-center gap-1 text-[13px] font-bold text-ink min-w-0">
-                  <span className="truncate"><CopyText value={u.name} label="이름">{u.name}</CopyText></span>
-                  {/* 카카오 연결 — 이름 바로 옆에 노란 말풍선 배지 */}
-                  {u.kakao_linked && (
-                    <span title={u.kakao_only ? '카카오로 가입한 계정' : '카카오 연결됨'} aria-label={u.kakao_only ? '카카오 가입' : '카카오 연결'}
-                      className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#FEE500] px-1.5 py-[1px] text-[9px] font-semibold text-black/85">
-                      <svg width="9" height="9" viewBox="0 0 24 24" aria-hidden><path fill="currentColor" d="M12 3C6.48 3 2 6.48 2 10.78c0 2.77 1.86 5.2 4.66 6.58l-.95 3.48c-.08.3.26.54.52.37l4.15-2.74c.53.06 1.06.09 1.62.09 5.52 0 10-3.48 10-7.78S17.52 3 12 3z" /></svg>
-                      카카오
-                    </span>
-                  )}
-                  {isMe && <span className="shrink-0 text-[10px] font-normal text-ink-faint">(나)</span>}
-                </div>
-                <div
-                  className="text-[10px] text-ink-faint truncate"
-                  title={subTitle(u)}
-                >
-                  {subLabel(u, sortKey)}
-                </div>
-              </div>
-
-              {/* 전화 + 이메일 + 계좌 */}
-              <div className="flex-1 min-w-0 flex flex-col gap-0.5 text-[11px] text-ink-muted">
-                <span className="truncate">
-                  {u.phone
-                    ? <CopyText value={formatPhoneNumber(u.phone)} label="전화번호">{formatPhoneNumber(u.phone)}</CopyText>
-                    : <span className="text-ink-faint">전화 미등록</span>}
+            <Row key={u.id} onClick={() => { setSelectedId(u.id); setRevealed(null) }}>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <span className="truncate text-[16px] leading-snug text-label">{u.name}</span>
+                  {u.kakao_linked && <KakaoBadge only={!!u.kakao_only} />}
+                  {isMe && <span className="shrink-0 text-[13px] text-label-2">나</span>}
                 </span>
-                <span className="truncate">
-                  {u.email
-                    ? <CopyText value={u.email} label="이메일">{u.email}</CopyText>
-                    : <span className="text-ink-faint">이메일 없음</span>}
+                <span className="flex gap-2 min-w-0 text-[13px] text-label-2 tabular-nums" title={subTitle(u)}>
+                  {u.phone && <span className="shrink-0">{formatPhoneNumber(u.phone)}</span>}
+                  <span className="truncate">{subLabel(u, sortKey)}</span>
                 </span>
-                <span className="truncate">
-                  {u.bank_account ? (
-                    // 은행명까지 함께 보여주되 복사되는 건 계좌번호 숫자만 — 송금 화면에 그대로 붙여넣기
-                    <CopyText value={u.bank_account} label="계좌번호" toastValue={u.bank_name ?? undefined}>
-                      {u.bank_name ? `${u.bank_name} ${u.bank_account}` : u.bank_account}
-                    </CopyText>
-                  ) : (
-                    <span className="text-ink-faint">계좌 미등록</span>
-                  )}
-                </span>
-              </div>
-
-              {/* 주민등록번호 */}
-              <div className="w-[150px] shrink-0 flex items-center gap-1.5">
-                {(revealed?.id === u.id || u.resident_reg_no_masked) ? (
-                  <span className="text-[11px] text-ink-muted truncate font-mono">
-                    <CopyText
-                      value={revealed?.id === u.id ? revealed.value : u.resident_reg_no_masked!}
-                      label="주민등록번호"
-                    >
-                      {revealed?.id === u.id ? revealed.value : u.resident_reg_no_masked}
-                    </CopyText>
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-ink-faint font-sans">미등록</span>
-                )}
-                {u.resident_reg_no_masked && (
-                  <button
-                    onClick={() => handleReveal(u)}
-                    disabled={revealingId === u.id}
-                    className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-md border cursor-pointer transition-colors bg-canvas text-ink-faint border-hairline hover:bg-canvas-soft disabled:opacity-50"
-                  >
-                    {revealingId === u.id ? '…' : revealed?.id === u.id ? '닫기' : '보기'}
-                  </button>
-                )}
-              </div>
-
-              {/* 권한 선택 */}
-              <div className="flex gap-1 shrink-0" title={isMe ? '본인 권한은 여기서 바꿀 수 없습니다' : undefined}>
-                {ROLE_OPTIONS.map(opt => (
-                  <button
-                    key={opt.value}
-                    onClick={() => handleRoleChange(u.id, opt.value)}
-                    disabled={isMe || isSaving || role === opt.value}
-                    className={`text-[10px] font-semibold px-2 py-1 rounded-md border cursor-pointer transition-colors disabled:cursor-not-allowed ${
-                      role === opt.value
-                        ? 'bg-primary-700 text-white border-primary-700'
-                        : 'bg-canvas text-ink-faint border-hairline hover:bg-canvas-soft'
-                    } ${isMe && role !== opt.value ? 'opacity-40' : ''}`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* 보건증 */}
-              <div className="flex items-center gap-1.5 shrink-0">
-                {u.health_cert_url ? (
-                  <a href={u.health_cert_url} target="_blank" rel="noopener noreferrer"
-                    className="text-[10px] font-semibold px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors no-underline">
-                    보건증
-                  </a>
-                ) : (
-                  <span className="text-[10px] px-2 py-1 rounded-md bg-canvas text-ink-faint border border-hairline">
-                    보건증 x
-                  </span>
-                )}
-              </div>
-
-              {/* 비번 초기화 */}
-              <div className="shrink-0">
-                <button
-                  onClick={() => setResetTarget(u)}
-                  disabled={!u.phone}
-                  title={!u.phone ? '전화번호가 등록되어 있지 않아 초기화할 수 없습니다' : '비밀번호를 초기값(전화번호)으로 재설정'}
-                  className="text-[10px] font-semibold px-2 py-1 rounded-md border cursor-pointer transition-colors bg-canvas text-ink-muted border-hairline hover:bg-canvas-soft disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-canvas"
-                >
-                  비번 초기화
-                </button>
-              </div>
-
-              {/* 탈퇴 */}
-              <div className="shrink-0">
-                <button
-                  onClick={() => setDeleteTarget(u)}
-                  disabled={isMe}
-                  title={isMe ? '본인 계정은 여기서 탈퇴할 수 없습니다' : '계정 강제 탈퇴'}
-                  className="text-[10px] font-semibold px-2 py-1 rounded-md border cursor-pointer transition-colors bg-canvas text-rose-500 border-rose-200 hover:bg-rose-50 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-canvas"
-                >
-                  탈퇴
-                </button>
-              </div>
-            </div>
+              </span>
+              <span className={`shrink-0 text-[15px] ${role === 'admin' ? 'text-tint font-semibold' : 'text-label-2'}`}>{ACCOUNT_ROLE_LABEL[role]}</span>
+              <Chevron />
+            </Row>
           )
         })}
-      </div>
+      </Group>
+
+      {selected && selectedRole && (
+        <SettingsSheet title="계정 정보" closeLabel="닫기" onClose={() => { setSelectedId(null); setRevealed(null) }}>
+          <div className="pt-2 flex flex-col items-center gap-1 text-center">
+            <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-tint-soft text-[26px] font-bold text-tint">{selected.name.slice(0, 1)}</span>
+            <span className="flex items-center gap-1.5 text-[20px] font-bold text-label">
+              {selected.name}
+              {selected.kakao_linked && <KakaoBadge only={!!selected.kakao_only} />}
+            </span>
+            <span className="text-[13px] text-label-2">{subTitle(selected) ?? '가입일 미상'}</span>
+          </div>
+
+          <Group header="연락처" footer="값을 누르면 복사돼요. 계좌는 숫자만 복사돼요.">
+            <InfoRow label="전화">
+              {selected.phone ? <CopyText value={formatPhoneNumber(selected.phone)} label="전화번호">{formatPhoneNumber(selected.phone)}</CopyText> : <Empty>미등록</Empty>}
+            </InfoRow>
+            <InfoRow label="이메일">
+              {selected.email ? <CopyText value={selected.email} label="이메일">{selected.email}</CopyText> : <Empty>없음</Empty>}
+            </InfoRow>
+            <InfoRow label="계좌">
+              {selected.bank_account ? (
+                <CopyText value={selected.bank_account} label="계좌번호" toastValue={selected.bank_name ?? undefined}>
+                  {selected.bank_name ? `${selected.bank_name} ${selected.bank_account}` : selected.bank_account}
+                </CopyText>
+              ) : <Empty>미등록</Empty>}
+            </InfoRow>
+            <InfoRow label="주민번호">
+              {(revealed?.id === selected.id || selected.resident_reg_no_masked) ? (
+                <span className="flex items-center justify-end gap-2 min-w-0">
+                  <span className="truncate tabular-nums">
+                    <CopyText value={revealed?.id === selected.id ? revealed.value : selected.resident_reg_no_masked!} label="주민등록번호">
+                      {revealed?.id === selected.id ? revealed.value : selected.resident_reg_no_masked}
+                    </CopyText>
+                  </span>
+                  {selected.resident_reg_no_masked && (
+                    <button type="button" onClick={() => handleReveal(selected)} disabled={revealingId === selected.id}
+                      className="shrink-0 h-8 px-2.5 rounded-full border-0 bg-fill text-[13px] font-semibold text-tint cursor-pointer disabled:opacity-50">
+                      {revealingId === selected.id ? '…' : revealed?.id === selected.id ? '가리기' : '보기'}
+                    </button>
+                  )}
+                </span>
+              ) : <Empty>미등록</Empty>}
+            </InfoRow>
+            {selected.health_cert_url ? (
+              <Row label="보건증" value="보기" href={selected.health_cert_url} />
+            ) : (
+              <Row label="보건증" value={<Empty>미등록</Empty>} />
+            )}
+          </Group>
+
+          <Group header="권한" footer={selectedIsMe ? '본인 권한은 여기서 바꿀 수 없어요.' : '출근부는 주방 아이패드 전용 계정이에요.'}>
+            <div className="p-3">
+              {selectedIsMe ? (
+                <p className="m-0 py-1 text-center text-[15px] font-semibold text-label">{ACCOUNT_ROLE_LABEL[selectedRole]}</p>
+              ) : (
+                <div className={savingId === selected.id ? 'opacity-50 pointer-events-none' : ''}>
+                  <Segmented
+                    options={ROLE_OPTIONS.map(o => [o.value, o.label] as const)}
+                    value={selectedRole}
+                    onChange={r => { if (r !== selectedRole) handleRoleChange(selected.id, r) }}
+                    label="권한"
+                  />
+                </div>
+              )}
+            </div>
+          </Group>
+
+          <Group footer={!selected.phone ? '전화번호가 없어 비밀번호를 초기화할 수 없어요.' : '비밀번호가 전화번호로 돌아가요. 다음 로그인 때 본인이 새로 만들어요.'}>
+            {selected.phone
+              ? <Row label="비밀번호 초기화" tone="tint" onClick={() => setResetTarget(selected)} chevron={false} />
+              : <Row label={<span className="text-label-3">비밀번호 초기화</span>} />}
+            {!selectedIsMe && <Row label="계정 탈퇴시키기" tone="danger" onClick={() => setDeleteTarget(selected)} chevron={false} />}
+          </Group>
+        </SettingsSheet>
+      )}
 
       <ConfirmDialog
         open={resetTarget !== null}
@@ -386,5 +337,37 @@ export default function UserManagementSection() {
         onClose={() => setDeleteTarget(null)}
       />
     </>
+  )
+}
+
+/** 시트 안 정보 한 줄 — 왼쪽 이름, 오른쪽 값(누르면 복사) */
+function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="ios-row relative flex items-center gap-3 min-h-[44px] px-4 py-2.5 bg-white">
+      <span className="w-[72px] shrink-0 text-[16px] text-label">{label}</span>
+      <span className="min-w-0 flex-1 text-right text-[16px] text-label-2 break-all">{children}</span>
+    </div>
+  )
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <span className="text-label-3">{children}</span>
+}
+
+function KakaoBadge({ only }: { only: boolean }) {
+  return (
+    <span title={only ? '카카오로 가입한 계정' : '카카오 연결됨'} aria-label={only ? '카카오 가입' : '카카오 연결'}
+      className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#FEE500] px-1.5 py-[1px] text-[10px] font-semibold text-black/85">
+      <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden><path fill="currentColor" d="M12 3C6.48 3 2 6.48 2 10.78c0 2.77 1.86 5.2 4.66 6.58l-.95 3.48c-.08.3.26.54.52.37l4.15-2.74c.53.06 1.06.09 1.62.09 5.52 0 10-3.48 10-7.78S17.52 3 12 3z" /></svg>
+      카카오
+    </span>
+  )
+}
+
+function Chevron() {
+  return (
+    <svg width="8" height="13" viewBox="0 0 8 13" fill="none" aria-hidden className="shrink-0 text-label-3">
+      <path d="M1.5 1.5 6.5 6.5l-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   )
 }

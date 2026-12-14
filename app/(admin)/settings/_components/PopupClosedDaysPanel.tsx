@@ -104,19 +104,19 @@ export default function PopupClosedDaysPanel({ popup, onCountChange }: Props) {
     return { dates, remaining: dates.filter(d => !closedSet.has(d)).length };
   });
 
-  const inputCls = 'px-2.5 py-1.5 border border-hairline rounded-lg text-[12px] bg-canvas focus:outline-none focus:border-primary-700';
+  const inputCls = 'h-10 px-3 border border-hairline rounded-lg text-[14px] bg-canvas focus:outline-none focus:border-tint';
 
   return (
-    <div className="px-3 pb-3 pt-0">
-      <div className="rounded-xl border border-hairline bg-canvas-soft p-3">
-        <p className="m-0 mb-2 text-[11px] text-ink-muted leading-snug">
+    <div className="p-4">
+      <div>
+        <p className="m-0 mb-3 text-[13px] text-label-2 leading-snug">
           운영 기간 안이지만 영업하지 않는 날입니다. 근무표에서 휴무로 표시되고, 요구 인원은 0으로 보며,
           일괄 배정·지난주 복사에서 제외됩니다. <strong className="text-ink-secondary">이미 배정된 근무는 지워지지 않습니다</strong> —
           급여는 배정 기준이라 날짜별로 확인한 뒤 지웁니다.
         </p>
 
         {/* 매주 ○요일 일괄 지정 — 백화점 정기휴점이 이 형태다 */}
-        <p className="m-0 mb-1 text-[11px] font-bold text-ink-muted">매주 휴무 요일</p>
+        <p className="m-0 mb-1.5 text-[13px] font-semibold text-label">매주 휴무 요일</p>
         <div className="flex gap-1 mb-3">
           {DAY_NAMES.map((label, w) => {
             const { dates, remaining } = weekdayStats[w];
@@ -131,7 +131,7 @@ export default function PopupClosedDaysPanel({ popup, onCountChange }: Props) {
                   : remaining === 0
                     ? `이 요일 ${dates.length}일 모두 휴무로 지정돼 있습니다`
                     : `${label}요일 ${remaining}일을 휴무로 지정합니다`}
-                className={`flex-1 py-1.5 rounded-lg text-[12px] font-bold border transition cursor-pointer disabled:cursor-default ${
+                className={`flex-1 min-w-0 py-2 rounded-lg text-[14px] font-bold border transition cursor-pointer disabled:cursor-default ${
                   dates.length > 0 && remaining === 0
                     ? 'bg-ink/5 text-ink-secondary border-hairline'
                     : 'bg-canvas text-ink-muted border-hairline hover:border-primary-300 disabled:opacity-40'
@@ -139,7 +139,7 @@ export default function PopupClosedDaysPanel({ popup, onCountChange }: Props) {
               >
                 {label}
                 {dates.length > 0 && (
-                  <span className="block text-[9px] font-semibold opacity-70 tabular-nums">
+                  <span className="block text-[11px] font-semibold opacity-70 tabular-nums">
                     {dates.length - remaining}/{dates.length}
                   </span>
                 )}
@@ -150,13 +150,13 @@ export default function PopupClosedDaysPanel({ popup, onCountChange }: Props) {
 
         {/* 개별 날짜 추가 — 임시 휴점·명절 휴점 */}
         <form
-          className="flex gap-1.5 mb-3"
+          className="flex flex-wrap gap-1.5 mb-3"
           onSubmit={e => { e.preventDefault(); handleAdd([newDate], newReason.trim() || null); }}
         >
           <input
             type="date" value={newDate} min={popup.start_date} max={popup.end_date}
             onChange={e => setNewDate(e.target.value)}
-            className={`flex-1 ${inputCls}`}
+            className={`basis-full sm:basis-0 flex-1 ${inputCls}`}
           />
           <input
             type="text" value={newReason} placeholder="사유 (선택)" maxLength={100}
@@ -165,7 +165,7 @@ export default function PopupClosedDaysPanel({ popup, onCountChange }: Props) {
           />
           <button
             type="submit" disabled={isBusy || !newDate}
-            className="shrink-0 px-3 py-1.5 rounded-lg border-none bg-primary-700 text-white text-[12px] font-bold cursor-pointer hover:bg-primary-800 transition disabled:opacity-40"
+            className="shrink-0 h-10 px-4 rounded-lg border-none bg-tint text-white text-[14px] font-bold cursor-pointer hover:bg-primary-800 transition disabled:opacity-40"
           >
             추가
           </button>
@@ -173,24 +173,24 @@ export default function PopupClosedDaysPanel({ popup, onCountChange }: Props) {
 
         {/* 지정된 휴무일 */}
         {isLoading ? (
-          <p className="m-0 text-[12px] text-ink-faint">불러오는 중…</p>
+          <p className="m-0 text-[13px] text-label-3">불러오는 중…</p>
         ) : days.length === 0 ? (
-          <p className="m-0 text-[12px] text-ink-faint">지정된 휴무일이 없습니다.</p>
+          <p className="m-0 text-[13px] text-label-3">지정된 휴무일이 없어요.</p>
         ) : (
           <ul className="m-0 p-0 list-none flex flex-col gap-1">
             {days.map(day => {
               const leftover = counts[day.closed_date] ?? 0;
               return (
-                <li key={day.id} className="flex items-center gap-2 rounded-lg border border-hairline bg-canvas px-2.5 py-1.5">
-                  <span className="text-[12px] font-bold text-ink tabular-nums shrink-0">{mdLabel(day.closed_date)}</span>
-                  {day.reason && <span className="text-[11px] text-ink-muted truncate">{day.reason}</span>}
+                <li key={day.id} className="flex items-center gap-2 rounded-lg bg-grouped pl-3 pr-1 min-h-[44px]">
+                  <span className="text-[14px] font-bold text-ink tabular-nums shrink-0">{mdLabel(day.closed_date)}</span>
+                  {day.reason && <span className="text-[13px] text-label-2 truncate">{day.reason}</span>}
                   {leftover > 0 && (
                     <button
                       type="button"
                       onClick={() => setClearTarget(day)}
                       disabled={isBusy}
                       title="휴무일인데 남아 있는 근무 배정 — 지우지 않으면 급여에 그대로 계산됩니다"
-                      className="ml-auto shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold border border-rose-200 bg-rose-50 text-rose-600 cursor-pointer hover:bg-rose-100 transition disabled:opacity-50"
+                      className="ml-auto shrink-0 px-2 py-1 rounded-md text-[12px] font-bold border border-rose-200 bg-rose-50 text-rose-600 cursor-pointer hover:bg-rose-100 transition disabled:opacity-50"
                     >
                       배정 {leftover}건 삭제
                     </button>
@@ -200,7 +200,7 @@ export default function PopupClosedDaysPanel({ popup, onCountChange }: Props) {
                     onClick={() => handleRemove(day)}
                     disabled={isBusy}
                     aria-label={`${day.closed_date} 휴무 해제`}
-                    className={`shrink-0 bg-transparent border-none text-ink-faint cursor-pointer text-[14px] leading-none hover:text-ink transition disabled:opacity-50 ${leftover > 0 ? '' : 'ml-auto'}`}
+                    className={`shrink-0 w-10 h-10 bg-transparent border-none text-ink-faint cursor-pointer text-[20px] leading-none hover:text-ink transition disabled:opacity-50 ${leftover > 0 ? '' : 'ml-auto'}`}
                   >
                     ×
                   </button>

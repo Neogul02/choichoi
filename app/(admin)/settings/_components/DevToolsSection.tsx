@@ -134,10 +134,10 @@ export default function DevToolsSection() {
     });
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-7">
 
       {/* ── 환경 ── */}
-      <Panel eyebrow="environment" title="환경">
+      <Panel title="환경">
         <div className="grid gap-2 sm:grid-cols-2">
           <Field label="최신 배포">
             <span className="font-mono text-[13px] font-bold text-ink">{formatBuildTime(process.env.NEXT_PUBLIC_BUILD_TIME)}</span>
@@ -176,7 +176,6 @@ export default function DevToolsSection() {
 
       {/* ── 서버 액션 점검 ── */}
       <Panel
-        eyebrow="server actions"
         title="서버 액션 점검"
         action={logs.length > 0 && (
           <TextButton onClick={() => { setLogs([]); setExpanded(new Set()); }}>로그 지우기</TextButton>
@@ -187,7 +186,7 @@ export default function DevToolsSection() {
             <button
               key={action.label}
               onClick={() => runApi(action)}
-              className="flex flex-col items-start gap-0.5 px-3 py-2 rounded-xl border border-hairline bg-canvas cursor-pointer text-left transition-colors hover:border-primary-200 hover:bg-primary-50 focus-visible:outline-2 focus-visible:outline-primary-700"
+              className="flex flex-col items-start gap-0.5 min-h-[44px] px-3 py-2 rounded-[10px] border-0 bg-grouped cursor-pointer text-left transition-colors hover:bg-tint-soft active:bg-tint-soft focus-visible:outline-2 focus-visible:outline-tint"
             >
               <span className="font-mono text-[12px] font-bold text-primary-700">{action.label}</span>
               <span className="text-[11px] text-ink-muted leading-snug">{action.desc}</span>
@@ -198,7 +197,7 @@ export default function DevToolsSection() {
         {logs.length > 0 && (
           <ul className="m-0 mt-3 p-0 list-none space-y-1.5">
             {logs.map(log => (
-              <li key={log.id} className="border border-hairline rounded-xl overflow-hidden bg-canvas">
+              <li key={log.id} className="rounded-[10px] overflow-hidden bg-grouped">
                 <button
                   onClick={() => toggle(setExpanded, log.id)}
                   aria-expanded={expanded.has(log.id)}
@@ -227,7 +226,6 @@ export default function DevToolsSection() {
 
       {/* ── 데이터베이스 ── */}
       <Panel
-        eyebrow="database"
         title="데이터베이스"
         subtitle="실제 DB 카탈로그를 읽어옵니다 — 표가 추가되면 여기에도 바로 나타납니다"
         action={
@@ -257,7 +255,7 @@ export default function DevToolsSection() {
             <input
               type="text" value={tableQuery} onChange={e => setTableQuery(e.target.value)}
               placeholder="표·컬럼 이름으로 찾기"
-              className="w-full mb-2 px-3 py-1.5 border border-hairline rounded-xl text-[12px] bg-canvas focus:outline-none focus:border-primary-700"
+              className="w-full mb-2 h-10 px-3 border-0 rounded-[10px] text-[16px] bg-fill placeholder:text-label-2 outline-none focus-visible:ring-2 focus-visible:ring-tint"
             />
 
             {visibleTables.length === 0 ? (
@@ -269,7 +267,7 @@ export default function DevToolsSection() {
                   const matchedColumn = q !== '' && !t.name.includes(q) && t.columns.some(c => c.name.toLowerCase().includes(q));
                   const open = openTables.has(t.name) || matchedColumn;
                   return (
-                    <li key={t.name} className="border border-hairline rounded-xl overflow-hidden bg-canvas">
+                    <li key={t.name} className="rounded-[10px] overflow-hidden bg-grouped">
                       <button
                         onClick={() => toggle(setOpenTables, t.name)}
                         aria-expanded={open}
@@ -338,33 +336,31 @@ export default function DevToolsSection() {
 
 // ── 서브 컴포넌트 ─────────────────────────────────────────────────────────────
 
-/** 설정 화면 공통 표면 — 앱의 다른 화면(인사·급여)과 같은 카드 스타일을 쓴다 */
-function Panel({ eyebrow, title, subtitle, action, children }: {
-  eyebrow: string;
+/** 설정 화면 공통 표면 — 다른 설정 탭과 같은 iOS 그룹(회색 바탕 위 흰 판, 위 작은 머리말) */
+function Panel({ title, subtitle, action, children }: {
   title: string;
   subtitle?: string;
   action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <section className="bg-canvas rounded-2xl border border-hairline shadow-level-1 overflow-hidden">
-      <header className="flex items-start gap-3 px-4 py-3 border-b border-hairline bg-canvas-soft">
+    <section>
+      <header className="flex items-end gap-3 px-4 pb-1.5">
         <div className="min-w-0 flex-1">
-          <p className="m-0 font-mono text-[10px] uppercase tracking-[0.18em] text-ink-faint">{eyebrow}</p>
-          <h3 className="m-0 text-[15px] font-bold text-ink leading-tight">{title}</h3>
-          {subtitle && <p className="m-0 mt-0.5 text-[11px] text-ink-muted">{subtitle}</p>}
+          <h3 className="m-0 text-[13px] font-normal text-label-2">{title}</h3>
         </div>
-        {action && <div className="shrink-0 pt-1">{action}</div>}
+        {action && <div className="shrink-0">{action}</div>}
       </header>
-      <div className="p-4">{children}</div>
+      <div className="bg-white rounded-[12px] p-3 sm:p-4">{children}</div>
+      {subtitle && <p className="m-0 px-4 pt-1.5 text-[13px] leading-snug text-label-2">{subtitle}</p>}
     </section>
   );
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-hairline bg-canvas-soft px-3 py-2.5">
-      <p className="m-0 mb-1 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">{label}</p>
+    <div className="rounded-[10px] bg-grouped px-3 py-2.5 min-w-0">
+      <p className="m-0 mb-1 text-[12px] text-label-2">{label}</p>
       {children}
     </div>
   );
@@ -385,7 +381,7 @@ function TextButton({ onClick, disabled, children }: { onClick: () => void; disa
     <button
       onClick={onClick}
       disabled={disabled}
-      className="px-2.5 py-1 rounded-lg border border-hairline bg-canvas text-[11px] font-semibold text-ink-muted cursor-pointer hover:bg-canvas-strong transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+      className="h-8 -my-1 px-1 border-0 bg-transparent text-[15px] font-semibold text-tint cursor-pointer active:opacity-60 disabled:opacity-40 disabled:cursor-not-allowed"
     >
       {children}
     </button>
