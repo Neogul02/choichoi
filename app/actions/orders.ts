@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { wrap, extractErrorMessage, requireAdmin, requireAuth, isNextInternalControlFlowError } from './_base';
 import { getKSTDateBounds } from '@/lib/date';
 import { getMenuSalesByPeriod } from '@/lib/menuSales';
+import { withinCancelWindow } from '@/lib/orderCancel';
 import type { OrderItemInput } from '@/lib/supabase';
 import type { Order } from '@/types/database';
 import type {
@@ -367,4 +368,41 @@ export async function removeOrder(id: number): Promise<ApiResponse> {
     return { success: false, error: extractErrorMessage(err) }
   }
   return wrap(() => deleteOrder(id))
+}
+
+/**
+ * POS 직전 결제 취소 — 캐셔가 잘못 친 결제를 결제 후 5분 안에 되돌린다(관리자는 시간 제한 없이 통계에서 지운다).
+ * 같은 팝업 주문만 지울 수 있고, 지우면 Discord로 알린다. 응답으로 새 오늘 합계를 돌려준다.
+ */
+export async function cancelRecentOrder(orderId: number, popupId?: string | null): Promise<ApiResponse<TodaysSales>> {
+  return wrap(async () => {
+    const user = await requireAuth();
+    const expected = (message: string) => Object.assign(new Error(message), { expected: true });
+    if (!Number.isInteger(orderId) || orderId <= 0) throw expected('주문을 찾을 수 없어요.');
+    const { data: order, error } = await supabaseAdmin
+      .from('orders')
+      .select('id, created_at, total_price, cashier_name, popup_id')
+      .eq('id', orderId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!order) throw expected('이미 취소된 주문이에요.');
+    const samePopup = String(order.popup_id ?? '0') === String(popupId && popupId !== '0' ? popupId : '0');
+    if (!samePopup) throw expected('다른 팝업 주문은 취소할 수 없어요.');
+    if (user.role !== 'admin' && !withinCancelWindow(order.created_at, Date.now())) {
+      throw expected('결제 후 5분이 지나 취소할 수 없어요. 관리자에게 요청해 주세요.');
+    }
+    await deleteOrder(orderId);
+    const sales = await getTodaysSales(popupId);
+    after(async () => {
+      try {
+        const popupName = order.popup_id ? await getPopupEventName(Number(order.popup_id)) : null;
+        const { notifyDiscord } = await import('@/lib/discord');
+        await notifyDiscord('delete', '↩️ 결제 취소', `**${popupName ?? '팝업 미지정'}** · ₩${Number(order.total_price).toLocaleString('ko-KR')} 결제를 POS에서 취소했어요.`, [
+          { name: '결제한 캐셔', value: order.cashier_name || '-', inline: true },
+          { name: '오늘 누적', value: `₩${sales.totalRevenue.toLocaleString('ko-KR')} · ${sales.totalOrders}건`, inline: true },
+        ], '/stats');
+      } catch { /* 알림 실패는 무시 */ }
+    });
+    return sales;
+  });
 }
