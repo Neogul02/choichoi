@@ -14,6 +14,9 @@ import { showMsg } from '@/lib/toast'
 import NavBar from '@/components/NavBar'
 import { Group, LargeTitle, Row, StaffPage, Switch } from '@/components/ios'
 import { GroupSkeleton, Skeleton } from '@/components/Skeleton'
+import { fetchMyAvailability, setMyAvailability } from '@/app/actions/availability'
+import { canEditAvailability, nextAvailabilityMark, type AvailabilityMark } from '@/lib/availability'
+import { kstToday } from '@/lib/date'
 
 function pad(n: number) { return String(n).padStart(2, '0') }
 function todayStr() {
@@ -53,6 +56,9 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
   // 프리페치된 첫 달은 상세 재조회를 건너뛴다
   const skipFirstDetailRef = useRef(initial != null && initial.staffId != null)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  // 근무 가능일 제출 — 켜면 달력의 오늘 이후 날짜를 눌러 가능/불가를 고른다(본인 화면에서만)
+  const [availMode, setAvailMode] = useState(false)
+  const [availability, setAvailability] = useState<Record<string, boolean>>({})
 
   const canPickStaff = (staffPicker?.length ?? 0) > 0
 
@@ -110,6 +116,29 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [viewingId, cursor, loadMonth])
+
+  const isOwnView = viewingId != null && viewingId === ownStaffId
+  useEffect(() => {
+    if (!cursor || !isOwnView) { setAvailability({}); return undefined }
+    const from = `${cursor.y}-${pad(cursor.m + 1)}-01`
+    const to = `${cursor.y}-${pad(cursor.m + 1)}-${pad(new Date(cursor.y, cursor.m + 1, 0).getDate())}`
+    let alive = true
+    fetchMyAvailability(from, to).then(r => { if (alive && r.success && r.data) setAvailability(r.data) })
+    return () => { alive = false }
+  }, [cursor, isOwnView])
+
+  const toggleAvailability = useCallback(async (dateStr: string) => {
+    const prev: AvailabilityMark = availability[dateStr] ?? null
+    const next = nextAvailabilityMark(prev)
+    const apply = (mark: AvailabilityMark) => setAvailability(cur => {
+      const copy = { ...cur }
+      if (mark === null) delete copy[dateStr]; else copy[dateStr] = mark
+      return copy
+    })
+    apply(next) // 바로 바꿔 보이고, 실패하면 되돌린다
+    const r = await setMyAvailability(dateStr, next)
+    if (!r.success) { apply(prev); showMsg(r.error ?? '저장하지 못했어요. 다시 눌러 주세요.') }
+  }, [availability])
 
   const handlePickStaff = useCallback((id: number, name: string) => {
     if (id === viewingId) return
@@ -177,6 +206,13 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
 
         <Group
           header={isLoading ? '\u00a0' : totalDays === 0 ? '이 달 배정된 근무가 없어요' : `근무 ${totalDays}일 · 유급 ${totalHours}시간`}
+          headerRight={isOwn && (
+            <button onClick={() => { setAvailMode(v => !v); setSelectedDate(null) }} aria-pressed={availMode}
+              className={`border-0 bg-transparent p-0 text-[15px] cursor-pointer ${availMode ? 'font-semibold text-tint' : 'text-tint'}`}>
+              {availMode ? '완료' : '가능일 제출'}
+            </button>
+          )}
+          footer={isOwn && availMode ? '날짜를 누를 때마다 가능 → 불가 → 지움 순서로 바뀌어요. 바로 저장되고, 관리자가 근무를 배정할 때 참고해요.' : undefined}
         >
           <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-1">
             <h2 className="m-0 text-[20px] font-bold tracking-[-0.01em] text-label">{cursor.y}년 {cursor.m + 1}월</h2>
@@ -203,6 +239,9 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
                 today={today}
                 selectedDate={selectedDate}
                 onSelectDate={d => setSelectedDate(prev => prev === d ? null : d)}
+                availability={isOwn ? availability : undefined}
+                availMode={isOwn && availMode}
+                onToggleAvailability={toggleAvailability}
               />
               {selectedDate && <DayDetail dateStr={selectedDate} entries={details.filter(d => d.date === selectedDate)} />}
             </>
@@ -410,14 +449,20 @@ function WorkDetailList({ details }: { details: StaffDayDetail[] }) {
 
 // ── 근무자용 월 달력 — 캘린더 앱처럼 숫자 원 + 시작 시각 ─────────────────────────
 
-function WorkerCalendar({ year, month, details, today, selectedDate, onSelectDate }: {
+function WorkerCalendar({ year, month, details, today, selectedDate, onSelectDate, availability, availMode = false, onToggleAvailability }: {
   year: number
   month: number
   details: StaffDayDetail[]
   today: string
   selectedDate: string | null
   onSelectDate: (d: string) => void
+  /** 본인 화면에서만 — 제출한 근무 가능일 */
+  availability?: Record<string, boolean>
+  /** 켜져 있으면 오늘 이후 날짜를 눌러 가능/불가를 바꾼다 */
+  availMode?: boolean
+  onToggleAvailability?: (d: string) => void
 }) {
+  const kstNowDate = kstToday()
   const firstDay = new Date(year, month, 1).getDay()
   const daysInMonth = new Date(year, month + 1, 0).getDate()
 
@@ -455,15 +500,30 @@ function WorkerCalendar({ year, month, details, today, selectedDate, onSelectDat
             : isWork
               ? 'bg-tint-soft text-tint font-semibold'
               : isToday ? 'text-tint font-semibold' : dayColor(dow, 'text-label')
+          const mark = availability?.[dateStr]
+          const editable = availMode && canEditAvailability(dateStr, kstNowDate)
+          // 근무가 잡힌 날은 시작 시각이 먼저, 아니면 제출한 가능/불가를 보인다
+          const sub = isWork
+            ? { text: hhmm(dayShifts[0].startTime) + (dayShifts.length > 1 ? '+' : ''), cls: 'text-tint' }
+            : mark === true ? { text: '가능', cls: 'text-tint font-semibold' }
+              : mark === false ? { text: '불가', cls: 'text-label-3' }
+                : { text: '·', cls: 'text-transparent' }
+          const ring = editable ? (mark === true ? 'ring-2 ring-tint' : mark === false ? 'ring-1 ring-label-3' : 'ring-1 ring-separator') : ''
           const inner = (
             <>
-              <span className={`flex h-9 w-9 items-center justify-center rounded-full text-[17px] tabular-nums ${circle}`}>{day}</span>
-              <span className={`h-[14px] text-[11px] leading-[14px] tabular-nums ${isWork ? 'text-tint' : 'text-transparent'}`}>
-                {isWork ? hhmm(dayShifts[0].startTime) + (dayShifts.length > 1 ? '+' : '') : '·'}
-              </span>
+              <span className={`flex h-9 w-9 items-center justify-center rounded-full text-[17px] tabular-nums ${circle} ${ring} ${mark === false && !isWork ? 'line-through decoration-label-3' : ''}`}>{day}</span>
+              <span className={`h-[14px] text-[11px] leading-[14px] tabular-nums ${sub.cls}`}>{sub.text}</span>
             </>
           )
           const cls = 'flex h-[58px] flex-col items-center justify-start gap-0.5 border-0 bg-transparent p-0'
+          if (editable && onToggleAvailability) {
+            const label = mark === true ? '가능' : mark === false ? '불가' : '미응답'
+            return (
+              <button key={i} onClick={() => onToggleAvailability(dateStr)} aria-label={`${month + 1}월 ${day}일 근무 ${label} — 눌러서 바꾸기`} className={`${cls} cursor-pointer focus-visible:outline-2 focus-visible:outline-tint rounded-lg`}>
+                {inner}
+              </button>
+            )
+          }
           return isWork ? (
             <button key={i} onClick={() => onSelectDate(dateStr)} aria-pressed={isSelected} aria-label={`${month + 1}월 ${day}일 근무`} className={`${cls} cursor-pointer focus-visible:outline-2 focus-visible:outline-tint rounded-lg`}>
               {inner}

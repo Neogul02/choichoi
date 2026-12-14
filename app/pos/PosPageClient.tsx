@@ -16,7 +16,8 @@ import { fireConfetti, fireTierConfetti } from '@/lib/confetti'
 import FloatingEmojis from '@/components/FloatingEmojis'
 import PosNoteWidget from '@/components/PosNoteWidget'
 import ConfirmDialog from '@/components/ConfirmDialog'
-import { saveOrder } from '@/app/actions/orders'
+import { saveOrder, cancelRecentOrder } from '@/app/actions/orders'
+import { ORDER_CANCEL_WINDOW_MS } from '@/lib/orderCancel'
 import { posRead } from '@/lib/posRead'
 import type { MenuItem } from '@/types/database'
 import { supabase, type OrderItemInput } from '@/lib/supabase'
@@ -38,6 +39,8 @@ import { queryKeys } from '@/lib/queryKeys'
 import { ListSkeleton, Skeleton } from '@/components/Skeleton'
 
 const POS_NOTE_VISIBLE_KEY = 'choichoi_pos_note_visible'
+/** 매출 가림 상태 — 기기마다 기억한다(손님 앞 아이패드는 가린 채, 뒤쪽 기기는 연 채로) */
+const POS_SALES_HIDDEN_KEY = 'choichoi_pos_sales_hidden'
 
 const cartItemVariants: Variants = {
   hidden: { opacity: 0, height: 0, marginBottom: 0 },
@@ -168,6 +171,14 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
   const [cashierName, setCashierName] = useState<string | null>(null)
   const [popupId, setPopupId] = useState(initialPopupId ?? '0')
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
+  // 직전 결제 — 결제 후 5분 동안 '직전 결제 취소'를 띄운다(잘못 친 결제를 캐셔가 바로 되돌리게)
+  const [recentOrder, setRecentOrder] = useState<{ id: number; amount: number } | null>(null)
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+  const recentOrderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (recentOrderTimerRef.current) clearTimeout(recentOrderTimerRef.current) }, [])
+  // 팝업을 바꾸면 직전 결제는 다른 팝업 주문이라 취소 버튼을 치운다
+  useEffect(() => { setRecentOrder(null) }, [popupId])
   const [showNote, setShowNote] = useState(true)
   const lastPaymentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastPaymentIdRef = useRef(0)
@@ -183,7 +194,17 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     if (storedPopupId !== initialPopupId) setPopupIdCookie(storedPopupId)
     const savedVisible = localStorage.getItem(POS_NOTE_VISIBLE_KEY)
     if (savedVisible !== null) setShowNote(savedVisible === '1')
+    // 저장값이 없으면 기본은 가림 — 처음 켠 기기에서 매출이 손님에게 보이지 않게
+    if (localStorage.getItem(POS_SALES_HIDDEN_KEY) === '0') setSalesHidden(false)
   }, [initialPopupId])
+
+  const toggleSalesHidden = () => {
+    setSalesHidden((prev) => {
+      const next = !prev
+      try { localStorage.setItem(POS_SALES_HIDDEN_KEY, next ? '1' : '0') } catch { /* ignore */ }
+      return next
+    })
+  }
 
   const toggleNote = () => {
     setShowNote((prev) => {
@@ -472,7 +493,13 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
           ? `오늘 ${result.dailyOrderNumber}번째 주문`
           : `주문번호: ${result.orderId}`
         toast.success(`결제 완료! ${label}`, { id: 'checkout-success' })
-        if (result.orderId != null) ownOrderIdsRef.current.add(result.orderId)
+        if (result.orderId != null) {
+          ownOrderIdsRef.current.add(result.orderId)
+          setRecentOrder({ id: result.orderId, amount: vars.totalPrice })
+          if (recentOrderTimerRef.current) clearTimeout(recentOrderTimerRef.current)
+          // 서버도 5분을 다시 확인한다 — 화면 타이머는 버튼을 치우는 용도
+          recentOrderTimerRef.current = setTimeout(() => setRecentOrder(null), ORDER_CANCEL_WINDOW_MS - 5_000)
+        }
 
         if (result.sales) {
           const { tier: newTier } = getTier(result.sales.totalRevenue)
@@ -533,6 +560,29 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
   }, [popupEventsAll, popupId])
   const [periodConfirmOpen, setPeriodConfirmOpen] = useState(false)
   const periodAcceptedRef = useRef(false)
+
+  const handleCancelRecent = async () => {
+    if (!recentOrder || cancelling) return
+    setCancelling(true)
+    const r = await cancelRecentOrder(recentOrder.id, popupId)
+    setCancelling(false)
+    setCancelConfirmOpen(false)
+    if (!r.success || !r.data) {
+      toast.error(r.error ?? '결제를 취소하지 못했어요. 다시 해 주세요.')
+      if (r.error?.includes('이미 취소') || r.error?.includes('5분')) setRecentOrder(null)
+      return
+    }
+    toast.success(`₩${formatPrice(recentOrder.amount)} 결제를 취소했어요`, { id: 'checkout-cancel' })
+    setRecentOrder(null)
+    if (recentOrderTimerRef.current) clearTimeout(recentOrderTimerRef.current)
+    setTodaySales(r.data)
+    queryClient.setQueryData(queryKeys.todaySales(popupId), r.data)
+    const { tier } = getTier(r.data.totalRevenue)
+    prevTierLvRef.current = tier?.lv ?? 1
+    queryClient.invalidateQueries({ queryKey: queryKeys.todayOrdersRecentAll })
+    queryClient.invalidateQueries({ queryKey: queryKeys.todaySalesByPopup })
+    queryClient.invalidateQueries({ queryKey: queryKeys.todayMenuSalesAll })
+  }
 
   const handleCheckout = () => {
     if (checkoutMutation.isPending) return
@@ -818,6 +868,17 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
             style={{ transform: 'translateZ(0)', willChange: 'transform' }}
           >
             <div className="absolute -top-6 inset-x-0 h-6 bg-gradient-to-t from-canvas-soft to-transparent pointer-events-none" />
+            {recentOrder && !checkoutMutation.isPending && (
+              <div className="px-3 md:px-8 pt-2 bg-canvas-soft flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setCancelConfirmOpen(true)}
+                  className="px-3 py-1.5 rounded-full border border-hairline bg-canvas text-[13px] font-semibold text-ink-muted cursor-pointer hover:text-rose-600 hover:border-rose-200 transition"
+                >
+                  ↩ 직전 결제 취소 · {formatPrice(recentOrder.amount)}원
+                </button>
+              </div>
+            )}
             {/* pb: 아이폰 홈바(safe-area)와 결제 버튼 겹침 방지 */}
             <div className="px-3 md:px-8 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-canvas-soft flex items-stretch gap-2">
               <button
@@ -850,14 +911,14 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
           flashKey={flashKey}
           lastPayment={lastPayment}
           hidden={salesHidden}
-          onToggle={() => setSalesHidden((v) => !v)}
+          onToggle={toggleSalesHidden}
         />
 
         <SalesBattle
           rows={battleQuery.data ?? []}
           currentPopupId={popupId && popupId !== '0' ? Number(popupId) : null}
           hidden={salesHidden}
-          onToggle={() => setSalesHidden((v) => !v)}
+          onToggle={toggleSalesHidden}
         />
 
         <PosTodaySummary
@@ -866,7 +927,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
           totalRevenue={todaySales.totalRevenue}
           totalOrders={todaySales.totalOrders}
           hidden={salesHidden}
-          onToggle={() => setSalesHidden((v) => !v)}
+          onToggle={toggleSalesHidden}
         />
 
 
@@ -883,6 +944,17 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
           setResetConfirmOpen(false)
         }}
         onClose={() => setResetConfirmOpen(false)}
+      />
+      <ConfirmDialog
+        open={cancelConfirmOpen}
+        title="직전 결제를 취소할까요?"
+        description={recentOrder ? `${formatPrice(recentOrder.amount)}원 결제가 오늘 매출에서 빠져요. 결제 후 5분 안에만 취소할 수 있어요.` : undefined}
+        confirmLabel="결제 취소"
+        cancelLabel="그대로 두기"
+        danger
+        busy={cancelling}
+        onConfirm={() => { void handleCancelRecent() }}
+        onClose={() => setCancelConfirmOpen(false)}
       />
       <ConfirmDialog
         open={periodConfirmOpen}
