@@ -99,3 +99,9 @@ export async function linkKakaoId(userId: string, kakaoId: string): Promise<void
     .eq('id', userId)
   if (error) throw new Error(error.message)
 }
+
+/** 이 카카오 계정으로 관리자 승인을 기다리는 연동 요청이 있는지 — 다시 카카오로 들어오면 대기 화면을 보여준다 */
+export async function hasPendingLinkRequest(kakaoId: string): Promise<boolean> {
+  const { data } = await supabaseAdmin.from('kakao_link_requests').select('id').eq('kakao_id', kakaoId).eq('status', 'pending').limit(1)
+  return (data ?? []).length > 0
+}
