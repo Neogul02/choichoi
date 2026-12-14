@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { fetchAllUserProfiles, setUserRole, adminDeleteUserAccount, getResidentIdForInsurance, resetWorkerPassword } from '@/app/actions/workers'
 import type { UserProfile } from '@/app/actions/workers'
 import { ACCOUNT_ROLE_LABEL, type AccountRole } from '@/types/database'
-import { USER_SORT_OPTIONS, isUserSortKey, sortUsers, type UserSortKey } from '@/lib/userSort'
+import { USER_MGMT_SORT_OPTIONS, isUserSortKey, sortUsers, type UserSortKey } from '@/lib/userSort'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import { formatPhoneNumber } from '@/lib/utils'
 import { utcToKstDateStr } from '@/lib/date'
@@ -35,10 +35,24 @@ const ROLE_FILTERS: { value: RoleFilter; label: string }[] = [
 // (권한 필터는 사람을 감추므로 저장하지 않고 항상 '전체'로 시작한다)
 const SORT_KEY_STORAGE = 'user_mgmt_sort'
 
-/** 가입일 표기 — 목록이 빽빽해서 26.06.10 형태로 줄인다 (전체 날짜는 title로) */
-function signupLabel(createdAt: string | null): string {
-  if (!createdAt) return ''
-  return utcToKstDateStr(createdAt).slice(2).replace(/-/g, '.')
+/** 가입일·접속일 표기 — 목록이 빽빽해서 26.06.10 형태로 줄인다 (전체 날짜는 title로) */
+function shortDateLabel(iso: string | null | undefined): string {
+  if (!iso) return ''
+  return utcToKstDateStr(iso).slice(2).replace(/-/g, '.')
+}
+
+/** 이름 아래 작은 줄 — 최근 접속순일 땐 접속일, 그 외엔 가입일 */
+function subLabel(u: UserProfile, sortKey: UserSortKey): string {
+  if (sortKey === 'recent_login') return u.last_sign_in_at ? `${shortDateLabel(u.last_sign_in_at)} 접속` : '접속 기록 없음'
+  return u.created_at ? `${shortDateLabel(u.created_at)} 가입` : '가입일 미상'
+}
+
+function subTitle(u: UserProfile): string | undefined {
+  const parts = [
+    u.created_at ? `가입 ${utcToKstDateStr(u.created_at)}` : null,
+    u.last_sign_in_at ? `최근 접속 ${utcToKstDateStr(u.last_sign_in_at)}` : null,
+  ].filter(Boolean)
+  return parts.length ? parts.join(' · ') : undefined
 }
 
 export default function UserManagementSection() {
@@ -188,7 +202,7 @@ export default function UserManagementSection() {
           ))}
         </div>
         <div className="flex rounded-lg overflow-hidden border border-hairline bg-canvas ml-auto">
-          {USER_SORT_OPTIONS.map(o => (
+          {USER_MGMT_SORT_OPTIONS.map(o => (
             <button
               key={o.value}
               onClick={() => changeSort(o.value)}
@@ -235,9 +249,9 @@ export default function UserManagementSection() {
                 </div>
                 <div
                   className="text-[10px] text-ink-faint truncate"
-                  title={u.created_at ? `가입 ${utcToKstDateStr(u.created_at)}` : undefined}
+                  title={subTitle(u)}
                 >
-                  {u.created_at ? `${signupLabel(u.created_at)} 가입` : '가입일 미상'}
+                  {subLabel(u, sortKey)}
                 </div>
               </div>
 
