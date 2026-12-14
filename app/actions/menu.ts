@@ -8,11 +8,11 @@ import { supabaseAdmin } from '@/lib/supabase-admin-client';
 import type { ApiResponse, FetchMenuItemsResponse } from '@/types/api';
 import type { MenuItem } from '@/types/database';
 
+// 메뉴 이모지는 화면 어디에도 쓰지 않아 입력을 없앴다 — menu_items.emoji 열은 옛 값 보존용으로 남겨 두고 더는 쓰지 않는다
 const MenuItemSchema = z.object({
   name: z.string().min(1, '메뉴 이름을 입력해주세요').max(20, '메뉴 이름은 20자 이하여야 합니다'),
   price: z.number().int().refine((v) => v !== 0, '가격은 0이 될 수 없습니다'),
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, '올바른 색상 코드를 입력해주세요'),
-  emoji: z.string().trim().max(8, '이모지는 하나만 입력해주세요').nullable().optional(),
 });
 
 /** 그 팝업에서 팔지 않는 메뉴 id — popup_menu_hidden(행이 없으면 판매) */
@@ -47,7 +47,7 @@ async function getAllMenuItems(): Promise<MenuItem[]> {
   return data ?? []
 }
 
-async function addMenuItem(name: string, price: number, color: string, emoji: string | null): Promise<MenuItem> {
+async function addMenuItem(name: string, price: number, color: string): Promise<MenuItem> {
   const { data: lastItem, error: lastItemError } = await supabaseAdmin
     .from('menu_items')
     .select('display_order')
@@ -66,7 +66,6 @@ async function addMenuItem(name: string, price: number, color: string, emoji: st
         name,
         price,
         color,
-        emoji,
         stock: 999,
         is_active: true,
         display_order: nextDisplayOrder,
@@ -79,10 +78,10 @@ async function addMenuItem(name: string, price: number, color: string, emoji: st
   return data as MenuItem
 }
 
-async function updateMenuItem(id: number, name: string, price: number, color: string, emoji: string | null): Promise<MenuItem> {
+async function updateMenuItem(id: number, name: string, price: number, color: string): Promise<MenuItem> {
   const { data, error } = await supabaseAdmin
     .from('menu_items')
-    .update({ name, price, color, emoji, updated_at: new Date().toISOString() })
+    .update({ name, price, color, updated_at: new Date().toISOString() })
     .eq('id', id)
     .select()
     .single()
@@ -147,17 +146,17 @@ export async function setPopupMenuSelling(popupId: number, menuItemId: number, s
 }
 export async function getAllMenu(): Promise<FetchMenuItemsResponse> { return wrap(async () => { await requireAdmin(); return getAllMenuItems(); }); }
 
-export async function createNewMenuItem(name: string, price: number, color: string, emoji?: string | null): Promise<ApiResponse<MenuItem>> {
-  const parsed = MenuItemSchema.safeParse({ name, price, color, emoji });
+export async function createNewMenuItem(name: string, price: number, color: string): Promise<ApiResponse<MenuItem>> {
+  const parsed = MenuItemSchema.safeParse({ name, price, color });
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
-  const result = await wrap(async () => { await requireAdmin(); return addMenuItem(parsed.data.name, parsed.data.price, parsed.data.color, parsed.data.emoji || null); });
+  const result = await wrap(async () => { await requireAdmin(); return addMenuItem(parsed.data.name, parsed.data.price, parsed.data.color); });
   return result;
 }
 
-export async function editMenuItem(id: number, name: string, price: number, color: string, emoji?: string | null): Promise<ApiResponse<MenuItem>> {
-  const parsed = MenuItemSchema.safeParse({ name, price, color, emoji });
+export async function editMenuItem(id: number, name: string, price: number, color: string): Promise<ApiResponse<MenuItem>> {
+  const parsed = MenuItemSchema.safeParse({ name, price, color });
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
-  const result = await wrap(async () => { await requireAdmin(); return updateMenuItem(id, parsed.data.name, parsed.data.price, parsed.data.color, parsed.data.emoji || null); });
+  const result = await wrap(async () => { await requireAdmin(); return updateMenuItem(id, parsed.data.name, parsed.data.price, parsed.data.color); });
   return result;
 }
 

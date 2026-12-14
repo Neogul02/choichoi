@@ -1,9 +1,10 @@
 'use client';
 
 import { companyStandardRate } from '@/lib/wagePolicy';
-import { kstToday, syncRangeEnd, syncRangeStart } from '@/lib/date';
+import { kstToday, syncRangeEnd, syncRangeStart, utcToKstDateStr } from '@/lib/date';
+import { sortUsers } from '@/lib/userSort';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatBankAccountInput, normalizeBankAccount, isValidBankAccount, BANK_ACCOUNT_MAX_DIGITS, BANK_ACCOUNT_RULE_MESSAGE } from '@/lib/bank';
 import { toast } from 'sonner';
 import { formatTimeRange } from '@/lib/workhours';
@@ -18,6 +19,14 @@ import type { UserProfile } from '@/app/actions/workers';
 import { fetchRosterShifts } from '@/app/actions/roster';
 import { formatPhoneInput } from '@/lib/phone';
 import { STATUS_LABELS, MANAGED_STATUSES, normalizeStatus, DAY_NAMES, ROLE_LABELS } from './constants';
+
+// 계정 연결 목록 정렬 — 방금 가입한 사람을 찾는 일이 대부분이라 최신 가입순이 기본, 이 브라우저에 기억해 둔다
+type LinkSort = 'newest' | 'name';
+const LINK_SORT_STORAGE = 'hr_link_sort';
+const LINK_SORT_OPTIONS: { value: LinkSort; label: string }[] = [
+  { value: 'newest', label: '최신 가입순' },
+  { value: 'name', label: '이름순' },
+];
 
 interface Props {
   staff: StaffProfile | null;
@@ -81,6 +90,19 @@ export default function StaffFormModal({
 
   const toggleShift = (id: number) =>
     setShiftIds(p => p.includes(id) ? p.filter(v => v !== id) : [...p, id]);
+
+  const [linkSort, setLinkSort] = useState<LinkSort>('newest');
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(LINK_SORT_STORAGE);
+      if (saved === 'newest' || saved === 'name') setLinkSort(saved);
+    } catch { /* ignore */ }
+  }, []);
+  const changeLinkSort = (key: LinkSort) => {
+    setLinkSort(key);
+    try { localStorage.setItem(LINK_SORT_STORAGE, key); } catch { /* ignore */ }
+  };
+  const sortedProfiles = useMemo(() => sortUsers(userProfiles, linkSort), [userProfiles, linkSort]);
 
   const handleProfileLink = (id: string) => {
     setUserProfileId(id);
@@ -386,11 +408,30 @@ export default function StaffFormModal({
               )}
             </div>
             <div className="flex flex-col gap-1">
-              <label className={labelCls}>계정 연결 <span className="text-ink-faint font-normal">(가입된 근무자)</span></label>
+              <div className="flex items-center justify-between gap-1">
+                <label className={labelCls}>계정 연결 <span className="text-ink-faint font-normal">(가입된 근무자)</span></label>
+                <div className="flex rounded-md overflow-hidden border border-hairline bg-canvas shrink-0" role="group" aria-label="계정 목록 정렬">
+                  {LINK_SORT_OPTIONS.map(o => (
+                    <button
+                      key={o.value}
+                      type="button"
+                      onClick={() => changeLinkSort(o.value)}
+                      aria-pressed={linkSort === o.value}
+                      className={`px-1.5 py-0.5 text-[10px] font-semibold border-none cursor-pointer transition-colors whitespace-nowrap ${
+                        linkSort === o.value ? 'bg-ink text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
+                      }`}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <select value={userProfileId} onChange={e => handleProfileLink(e.target.value)} className={inputCls}>
                 <option value="">연결 안 함</option>
-                {userProfiles.map(p => (
-                  <option key={p.id} value={p.id}>{p.name}{p.phone ? ` (${p.phone})` : ''}</option>
+                {sortedProfiles.map(p => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}{p.phone ? ` (${p.phone})` : ''}{p.created_at ? ` · ${utcToKstDateStr(p.created_at).slice(2).replace(/-/g, '.')} 가입` : ''}
+                  </option>
                 ))}
               </select>
             </div>

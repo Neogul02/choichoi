@@ -50,6 +50,8 @@ export interface UserProfile {
   kakao_linked_at?: string | null
   /** 로그인 이메일(auth.users) — 관리자 조회에서만 채운다 */
   email?: string | null
+  /** 마지막 로그인 시각(auth.users) — 관리자 조회에서만 채운다, 유저관리의 최근 접속순 정렬에 쓴다 */
+  last_sign_in_at?: string | null
   /** 가입 때 자동 생성된 인사 프로필에 아직 시급이 없다 — MY에 '근무 준비 중' 안내 (본인 조회에서만 채운다) */
   awaiting_setup?: boolean
 }
@@ -791,13 +793,13 @@ export async function resetWorkerPassword(userId: string): Promise<ApiResponse<{
 }
 
 /** auth.users의 id → 이메일 (페이지를 끝까지 넘긴다) */
-async function fetchAuthEmails(): Promise<Map<string, string>> {
-  const out = new Map<string, string>()
+async function fetchAuthInfo(): Promise<Map<string, { email: string | null; last_sign_in_at: string | null }>> {
+  const out = new Map<string, { email: string | null; last_sign_in_at: string | null }>()
   for (let page = 1; page <= 50; page++) {
     const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 })
     if (error) throw new Error(error.message)
-    const users = data.users as { id: string; email?: string }[]
-    for (const u of users) if (u.email) out.set(u.id, u.email)
+    const users = data.users as { id: string; email?: string; last_sign_in_at?: string | null }[]
+    for (const u of users) out.set(u.id, { email: u.email || null, last_sign_in_at: u.last_sign_in_at ?? null })
     if (users.length < 1000) break
   }
   return out
@@ -813,13 +815,13 @@ export async function fetchAllUserProfiles(): Promise<ApiResponse<UserProfile[]>
     if (error) throw new Error(error.message)
     const rows = (data ?? []) as UserProfile[]
     // 보건증은 비공개 버킷 — 목록 전체를 요청 하나로 서명
-    const [certUrls, emails] = await Promise.all([
+    const [certUrls, authInfo] = await Promise.all([
       signStoragePaths(HEALTH_CERT_BUCKET, rows.map(r => healthCertPath(r.health_cert_url)).filter((p): p is string => !!p)),
-      fetchAuthEmails(),
+      fetchAuthInfo(),
     ])
     return rows.map(r => {
       const path = healthCertPath(r.health_cert_url)
-      return { ...r, health_cert_url: path ? certUrls.get(path) ?? null : null, kakao_id: undefined, kakao_linked: !!r.kakao_id, email: emails.get(r.id) ?? null }
+      return { ...r, health_cert_url: path ? certUrls.get(path) ?? null : null, kakao_id: undefined, kakao_linked: !!r.kakao_id, email: authInfo.get(r.id)?.email ?? null, last_sign_in_at: authInfo.get(r.id)?.last_sign_in_at ?? null }
     })
   })
 }
