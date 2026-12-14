@@ -11,6 +11,8 @@ import { DAY_NAMES, checkStaffAvailability, shiftTextColor } from '../constants'
 import { toMinutes, MIN_REST_MINUTES } from '@/lib/staffing';
 import { prevDate, dayOfWeek } from '@/lib/date';
 import StaffAddPicker from './StaffAddPicker';
+import { useQuery } from '@tanstack/react-query';
+import { fetchAvailabilityForDate } from '@/app/actions/availability';
 
 interface Props {
   dateStr: string;
@@ -49,6 +51,18 @@ export default function DayPanel({
   // 휴무일인데 배정이 남아 있으면 그 사람은 급여가 계산된다 — 휴무 지정이 배정을 자동으로 지우지
   // 않기 때문이다(급여는 배정 행이 기준). 그래서 건수를 눈에 보이게 띄우고 치우는 버튼을 붙인다.
   const assignedCount = shifts.reduce((sum, s) => sum + getAssigned(dateStr, s.id).length, 0);
+
+  // 직원이 '내 근무'에서 제출한 그날 가능/불가 — 실패하면 표시만 빠지고 배정은 그대로 된다
+  const { data: submitted } = useQuery({
+    queryKey: ['staffAvailability', dateStr],
+    queryFn: async () => {
+      const r = await fetchAvailabilityForDate(dateStr);
+      return r.success && r.data ? r.data : {};
+    },
+    staleTime: 60_000,
+  });
+  const submittedYes = staffList.filter(s => submitted?.[s.id] === true).length;
+  const submittedNo = staffList.filter(s => submitted?.[s.id] === false).length;
 
   const [editingTimeId, setEditingTimeId] = useState<number | null>(null);
   const [editStart, setEditStart] = useState('');
@@ -157,6 +171,13 @@ export default function DayPanel({
         </div>
       </div>
 
+      {(submittedYes > 0 || submittedNo > 0) && (
+        <p className="m-0 mb-3 text-[11px] text-ink-muted">
+          직원 제출 · <span className="font-semibold text-emerald-700">가능 {submittedYes}명</span>
+          {submittedNo > 0 && <> · <span className="font-semibold text-rose-600">불가 {submittedNo}명</span></>}
+        </p>
+      )}
+
       {isClosed && (
         <div className="mb-3 rounded-xl border border-hairline bg-canvas-soft px-3 py-2">
           <p className="m-0 text-[12px] font-bold text-ink-secondary">
@@ -192,9 +213,12 @@ export default function DayPanel({
             if (prevEnd && toMinutes(shift.start_time) + 24 * 60 - toMinutes(prevEnd) < MIN_REST_MINUTES) {
               reasons.push('전날 야간 근무 (9h 미만 휴식)');
             }
-            return { staff: s, avail: { ok: reasons.length === 0, reasons } };
+            const mark = submitted?.[s.id];
+            if (mark === false) reasons.push('본인이 근무 불가 제출');
+            return { staff: s, avail: { ok: reasons.length === 0, reasons }, submitted: mark ?? null };
           })
-          .sort((a, b) => Number(b.avail.ok) - Number(a.avail.ok));
+          // 가능한 사람 먼저, 그 안에서 '가능'을 직접 제출한 사람을 맨 위로
+          .sort((a, b) => Number(b.avail.ok) - Number(a.avail.ok) || Number(b.submitted === true) - Number(a.submitted === true));
 
         return (
           <div key={shift.id} className="mb-3 last:mb-0">

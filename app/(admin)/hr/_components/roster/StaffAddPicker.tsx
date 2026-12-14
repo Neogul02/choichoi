@@ -6,6 +6,8 @@ import type { StaffProfile } from '@/types/database';
 interface Candidate {
   staff: StaffProfile;
   avail: { ok: boolean; reasons: string[] };
+  /** 직원이 제출한 그날 근무 가능(true)/불가(false), 미응답 null */
+  submitted?: boolean | null;
 }
 
 interface Props {
@@ -48,7 +50,7 @@ export default function StaffAddPicker({ candidates, onPick }: Props) {
           {filtered.length === 0 ? (
             <p className="m-0 px-2.5 py-2 text-[11px] text-ink-faint">검색 결과가 없습니다</p>
           ) : (
-            filtered.map(({ staff, avail }) => (
+            filtered.map(({ staff, avail, submitted }) => (
               <button
                 key={staff.id}
                 type="button"
@@ -58,6 +60,7 @@ export default function StaffAddPicker({ candidates, onPick }: Props) {
               >
                 <span className={avail.ok ? 'text-emerald-600' : 'text-rose-500'}>{avail.ok ? '✓' : '✗'}</span>{' '}
                 <span className="font-semibold text-ink">{staff.name}</span>
+                {submitted === true && <span className="ml-1 text-[10px] font-semibold px-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">가능 제출</span>}
                 {!avail.ok && <span className="block text-[10px] text-ink-faint mt-0.5">{avail.reasons.join(', ')}</span>}
               </button>
             ))
