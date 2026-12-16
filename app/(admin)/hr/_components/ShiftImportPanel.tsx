@@ -6,7 +6,7 @@ import type { RosterUnit } from '@/app/actions/roster';
 import type { RosterShift } from '@/types/database';
 import { usePopupEventsAll } from '@/hooks/usePopupDayCompare';
 import { buildImportSources, duplicateNameIds } from '@/lib/roster/shiftImport';
-import { formatTimeRange } from '@/lib/workhours';
+import { formatTimeRange, shiftPaidHours } from '@/lib/workhours';
 import { formatBreakMinutes } from '@/lib/utils';
 import { kstToday } from '@/lib/date';
 import { showMsg } from '@/lib/toast';
@@ -122,6 +122,7 @@ export default function ShiftImportPanel({ unit, existing, popupPeriod, onImport
                     <span className="flex-1 min-w-0">
                       <span className="flex items-center gap-1.5">
                         <span className="text-[13px] font-bold text-ink truncate">{s.name}</span>
+                        <span className="shrink-0 px-1.5 py-px rounded bg-primary-50 text-[10px] font-bold text-primary-700" title="휴게시간을 뺀 유급 근무시간">실근무 {shiftPaidHours(s)}h</span>
                         {dupIds.has(s.id) && (
                           <span className="shrink-0 px-1.5 py-px rounded bg-canvas-soft text-[10px] text-ink-faint font-semibold">이미 있음</span>
                         )}

@@ -86,6 +86,14 @@ export function paidMinutes(
   return Math.max(0, shiftRawMinutes(start, end) - resolveBreakMinutes(assignmentBreak, shiftBreak))
 }
 
+/**
+ * 파트 1회 근무의 유급 시간(h) — 파트관리에 "실근무 7h"처럼 보여준다.
+ * 급여와 같은 규칙(paidMinutes)을 써서, 휴게 0(미설정)이면 기본 1시간이 빠진 값이 나온다.
+ */
+export function shiftPaidHours(shift: { start_time: string; end_time: string; break_minutes: number | null | undefined }): number {
+  return minutesToHours(paidMinutes(shift.start_time, shift.end_time, null, shift.break_minutes))
+}
+
 /** 분 → 시간, 0.1h 단위 반올림. 합계는 분을 모두 더한 뒤 마지막에 한 번만 이 함수를 거칠 것 */
 export function minutesToHours(min: number): number {
   return Math.round(min / 60 * 10) / 10
