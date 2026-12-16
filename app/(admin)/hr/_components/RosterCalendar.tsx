@@ -346,6 +346,41 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
       ? '전체'
       : (popups.find(p => p.id === unit.popupId)?.name ?? ROLE_LABELS.cashier);
 
+  // 주간 근무표를 이미지로 — 폰은 공유 시트(카톡), 아니면 PNG 다운로드
+  const handleShareWeekImage = async () => {
+    if (!weekStart) return;
+    try {
+      const { buildRosterImageModel, drawRosterImage } = await import('@/lib/roster/rosterImage');
+      const model = buildRosterImageModel({
+        title: unitLabel,
+        dates: Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
+        shifts: visibleShifts,
+        getAssigned,
+        getShiftOn,
+        getShiftLabel,
+        getClosedLabel,
+        weekendCfg: unit.popupId != null && !isAllPopups(unit) ? weekendCfg.get(unit.popupId) : undefined,
+      });
+      if (model.rows.length === 0) { showMsg('이번 주에 배정된 근무자가 없습니다'); return; }
+      const blob = await drawRosterImage(model);
+      const fileName = `근무표_${unitLabel}_${weekStart}.png`;
+      const file = new File([blob], fileName, { type: 'image/png' });
+      if (navigator.canShare?.({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: `${unitLabel} 근무표` }); return; }
+        catch (e) { if ((e as Error).name === 'AbortError') return; }
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showMsg('근무표 이미지를 저장했어요');
+    } catch (e) {
+      showMsg(`이미지를 만들지 못했습니다: ${(e as Error).message}`);
+    }
+  };
+
   const prevWeekLabel = weekStart ? `${addDays(weekStart, -7)} ~ ${addDays(weekStart, -1)}` : '';
   const confirmDialogProps = (() => {
     switch (confirmAction) {
@@ -446,6 +481,7 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
           syncCursorToDate={syncCursorToDate}
           onCopyPrevWeek={handleCopyPrevWeek}
           onCopyWeekText={handleCopyWeekText}
+          onShareWeekImage={handleShareWeekImage}
           onClearRoster={handleClearRoster}
           onShowBulkEdit={() => setShowBulkEdit(true)}
           onShowShiftManage={() => setShowShiftManage(true)}
