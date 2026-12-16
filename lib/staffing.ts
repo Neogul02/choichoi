@@ -2,6 +2,7 @@ import type { PopupEvent, StaffProfile } from '@/types/database';
 import { prevDate, dayOfWeek } from '@/lib/date';
 import { shiftRawMinutes } from '@/lib/workhours';
 import { isClosedDay, type ClosedDayIndex } from '@/lib/closedDays';
+import { isKoreanHoliday } from '@/lib/holidays';
 
 export const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'] as const;
 
@@ -22,6 +23,20 @@ export interface ShiftRequirementSource {
   weekend_required: number;
 }
 
+/** 팝업별 주말 설정 — popup_events.weekend_days / holidays_as_weekend */
+export interface WeekendConfig {
+  weekend_days?: number[] | null;
+  holidays_as_weekend?: boolean | null;
+}
+export const DEFAULT_WEEKEND_DAYS = [0, 6];
+
+/** 그 날이 주말 인원을 쓰는 날인지 — 설정한 요일이거나, 공휴일 주말 취급이 켜진 공휴일 */
+export function isWeekendDay(dateStr: string, cfg?: WeekendConfig | null): boolean {
+  const days = cfg?.weekend_days ?? DEFAULT_WEEKEND_DAYS;
+  if (days.includes(dayOfWeek(dateStr))) return true;
+  return (cfg?.holidays_as_weekend ?? true) && isKoreanHoliday(dateStr);
+}
+
 /**
  * 파트의 해당 날짜 요구 인원 — 팝업 휴무일이거나 활성 기간 밖이면 0, 날짜별 예외(overrides) 우선.
  * 활성 기간을 아예 설정하지 않은 파트(무제한)는 평일/주말 기본값을 전체 날짜에 자동 적용하지 않는다 —
@@ -35,6 +50,7 @@ export function requiredFor(
   shift: ShiftRequirementSource,
   overrides: Record<string, number>,
   closedDays?: ClosedDayIndex,
+  weekendCfg?: Map<number, WeekendConfig>,
 ): number {
   if (isClosedDay(closedDays, shift.popup_id, dateStr)) return 0;
   if (shift.active_from && dateStr < shift.active_from) return 0;
@@ -42,8 +58,9 @@ export function requiredFor(
   const override = overrides[`${dateStr}|${shift.id}`];
   if (override !== undefined) return override;
   if (!shift.active_from && !shift.active_to) return 0;
-  const day = dayOfWeek(dateStr);
-  return day === 0 || day === 6 ? shift.weekend_required : shift.weekday_required;
+  // 주방(popup_id 없음)은 팝업 설정이 없으니 기본(토·일 + 공휴일)
+  const cfg = shift.popup_id != null ? weekendCfg?.get(shift.popup_id) : undefined;
+  return isWeekendDay(dateStr, cfg) ? shift.weekend_required : shift.weekday_required;
 }
 
 /** 배정 목록 → `${work_date}|${shift_id}` 키 맵 (날짜+파트별 조회용) */

@@ -31,6 +31,10 @@ export interface PopupEvent {
   is_active: boolean;
   /** 고정 수수료율(%) — 통계 정산 예상에 쓴다. 미설정이면 null */
   fee_percent?: number | null;
+  /** 주말로 치는 요일(0=일 … 6=토) — 근무표 주말 인원 판정. 기본 [0,6] */
+  weekend_days?: number[];
+  /** 공휴일도 주말로 칠지 — 기본 true */
+  holidays_as_weekend?: boolean;
   created_at: string;
 }
 
