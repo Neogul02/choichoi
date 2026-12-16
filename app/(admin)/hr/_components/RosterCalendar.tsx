@@ -20,6 +20,7 @@ import { useUndoToast } from './roster/useUndoToast';
 import DayPanel from './roster/DayPanel';
 import CalendarToolbar from './roster/CalendarToolbar';
 import MonthGrid from './roster/MonthGrid';
+import LaborSummaryCard from './roster/LaborSummaryCard';
 import UndoToast from './roster/UndoToast';
 import ShiftPickerPopover from './roster/ShiftPickerPopover';
 import ShiftManageModal from './ShiftManageModal';
@@ -460,6 +461,17 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
               </span>
             ))}
           </div>
+        )}
+
+        {!isLoading && (
+          <LaborSummaryCard
+            assignments={assignments}
+            shifts={shifts}
+            staffList={staffList}
+            from={loadFrom}
+            to={loadTo}
+            salesPopupId={unit.staffRole === 'cashier' && !isAllPopups(unit) ? unit.popupId : null}
+          />
         )}
 
         {isLoading ? (
