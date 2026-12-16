@@ -131,6 +131,58 @@ export async function createRosterShift(unit: RosterUnit, input: RosterShiftInpu
   })
 }
 
+/**
+ * 다른 팝업의 캐셔 파트를 이 팝업으로 복사한다 — 이름·시간·휴게·평일/주말 인원만 가져오고
+ * 활성 기간은 원본 팝업 날짜 대신 이 팝업 기간(period, 없으면 제한 없음)으로 바꾼다.
+ */
+export async function importRosterShifts(
+  unit: RosterUnit,
+  sourceShiftIds: number[],
+  period: { from: string; to: string } | null,
+): Promise<ApiResponse<RosterShift[]>> {
+  return wrap(async () => {
+    await requireAdmin()
+    if (isAllPopups(unit) || unit.popupId == null) throw new Error('팝업을 선택한 뒤 불러오세요.')
+    if (unit.staffRole !== 'cashier') throw new Error('캐셔 파트만 불러올 수 있습니다.')
+    const ids = [...new Set(sourceShiftIds.filter(n => Number.isInteger(n)))]
+    if (ids.length === 0) throw new Error('불러올 파트를 선택하세요.')
+
+    const { data: sources, error: srcErr } = await supabaseAdmin
+      .from('roster_shifts')
+      .select('*')
+      .in('id', ids)
+      .eq('staff_role', 'cashier')
+      .neq('popup_id', unit.popupId)
+      .order('sort_order')
+      .order('id')
+    if (srcErr) throw new Error(srcErr.message)
+    if (!sources?.length) throw new Error('불러올 파트를 찾지 못했습니다.')
+
+    const { data: last } = await applyUnitFilter(
+      supabaseAdmin.from('roster_shifts').select('sort_order').order('sort_order', { ascending: false }).limit(1),
+      unit,
+    )
+    const base = ((last as { sort_order: number }[] | null)?.[0]?.sort_order ?? -1) + 1
+
+    const rows = (sources as RosterShift[]).map((s, i) => ({
+      name: s.name,
+      start_time: s.start_time,
+      end_time: s.end_time,
+      break_minutes: s.break_minutes,
+      weekday_required: s.weekday_required,
+      weekend_required: s.weekend_required,
+      active_from: period?.from ?? null,
+      active_to: period?.to ?? null,
+      staff_role: unit.staffRole,
+      popup_id: unit.popupId,
+      sort_order: base + i,
+    }))
+    const { data, error } = await supabaseAdmin.from('roster_shifts').insert(rows).select('*').order('sort_order')
+    if (error) throw new Error(error.message)
+    return (data ?? []) as RosterShift[]
+  })
+}
+
 export async function updateRosterShift(id: number, input: RosterShiftInput): Promise<ApiResponse<RosterShift>> {
   return wrap(async () => {
     await requireAdmin()
