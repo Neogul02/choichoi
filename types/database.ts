@@ -117,6 +117,10 @@ export interface RosterShift {
   active_from: string | null; // YYYY-MM-DD, null = 제한 없음
   active_to: string | null;   // YYYY-MM-DD, null = 종료일 없음
   break_minutes: number;      // 이 파트의 고정 휴게시간(분) — 관리자가 파트관리에서 설정
+  /** 주말(팝업 주말 요일·공휴일) 시간 — null이면 평일 값 사용 */
+  weekend_start_time?: string | null;
+  weekend_end_time?: string | null;
+  weekend_break_minutes?: number | null;
   sort_order: number;
   created_at: string;
 }

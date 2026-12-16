@@ -13,7 +13,7 @@ import { useModalKeyboard } from '@/lib/useModalKeyboard';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import ShiftImportPanel from './ShiftImportPanel';
 import ShiftSuggestPanel from './ShiftSuggestPanel';
-import { isAllPopups } from '@/lib/roster/query-helpers';
+import { isAllPopups, hasWeekendTimes, shiftTimesOn } from '@/lib/roster/query-helpers';
 import { createRosterShift, updateRosterShift, deleteRosterShift, updateRosterShiftOrder } from '@/app/actions/roster';
 import type { RosterUnit, RosterShiftInput } from '@/app/actions/roster';
 import type { RosterShift } from '@/types/database';
@@ -64,6 +64,9 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
       active_from: shift.active_from ?? (shift.active_to ? null : popupPeriod?.from ?? null),
       active_to: shift.active_to ?? (shift.active_from ? null : popupPeriod?.to ?? null),
       break_minutes: shift.break_minutes,
+      weekend_start_time: shift.weekend_start_time ?? null,
+      weekend_end_time: shift.weekend_end_time ?? null,
+      weekend_break_minutes: shift.weekend_break_minutes ?? null,
     });
   };
 
@@ -127,6 +130,7 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
     reorderShift(id, fromIdx + dir);
   };
 
+  const weekendOn = Boolean(form.weekend_start_time && form.weekend_end_time);
   const inputCls = 'px-2 py-1.5 border border-hairline rounded-lg text-[13px] bg-canvas focus:outline-none focus:border-primary-700';
   const labelCls = 'text-[10px] font-semibold text-ink-muted';
 
@@ -161,6 +165,39 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
           {form.break_minutes > 0 ? '' : ` (기본 휴게 ${formatBreakMinutes(DEFAULT_BREAK_MINUTES)} 제외)`}
           {crossesMidnight(form.start_time, form.end_time) && ' · 자정을 넘겨 다음 날 끝납니다'}
         </p>
+      </div>
+      {/* 주말(팝업 설정 요일·공휴일) 시간 — 켜면 그날 배정에 이 시간이 자동으로 들어간다 */}
+      <div className="flex flex-col gap-1">
+        <label className="flex items-center gap-1.5 cursor-pointer">
+          <input
+            type="checkbox" checked={weekendOn} className="accent-primary-700"
+            onChange={e => setForm(f => e.target.checked
+              ? { ...f, weekend_start_time: f.start_time, weekend_end_time: f.end_time, weekend_break_minutes: f.break_minutes }
+              : { ...f, weekend_start_time: null, weekend_end_time: null, weekend_break_minutes: null })}
+          />
+          <span className={labelCls}>주말 시간 다르게</span>
+        </label>
+        {weekendOn && (
+          <div className="flex flex-col gap-1 pl-5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className={`${labelCls} w-8 shrink-0`}>주말</span>
+              <TimeOfDayField value={form.weekend_start_time!} onChange={v => setForm(f => ({ ...f, weekend_start_time: v }))} ariaLabel="주말 시작" />
+              <span className="text-ink-faint text-[12px]">~</span>
+              <TimeOfDayField value={form.weekend_end_time!} onChange={v => setForm(f => ({ ...f, weekend_end_time: v }))} ariaLabel="주말 종료" />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <label className={labelCls}>주말 휴게(분)</label>
+              <input
+                type="number" inputMode="numeric" min={0} step={5} value={form.weekend_break_minutes ?? 0}
+                onChange={e => setForm(f => ({ ...f, weekend_break_minutes: Math.max(0, Number(e.target.value)) }))}
+                className={`${inputCls} w-16 text-center`}
+              />
+              <span className="text-[10px] text-ink-faint">
+                실근무 {shiftPaidHours({ start_time: form.weekend_start_time!, end_time: form.weekend_end_time!, break_minutes: form.weekend_break_minutes ?? 0 })}h
+              </span>
+            </div>
+          </div>
+        )}
       </div>
       <div className="flex items-center gap-1.5">
         <label className={labelCls}>휴게시간(분)</label>
@@ -278,6 +315,12 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
                     {shift.break_minutes > 0 && ` · 휴게 ${formatBreakMinutes(shift.break_minutes)}`}
                     {' '}· 평일 {shift.weekday_required}명 · 주말 {shift.weekend_required}명
                   </p>
+                  {hasWeekendTimes(shift) && (
+                    <p className="m-0 text-[11px] text-ink-muted">
+                      주말 {formatTimeRange(shift.weekend_start_time!, shift.weekend_end_time!)}
+                      {' '}· 실근무 {shiftPaidHours(shiftTimesOn(shift, true))}h
+                    </p>
+                  )}
                   {(shift.active_from || shift.active_to) && (
                     <p className="m-0 text-[10px] text-primary-600 mt-0.5">
                       {shift.active_from ? shift.active_from.slice(5).replace('-', '/') : '∞'} ~ {shift.active_to ? shift.active_to.slice(5).replace('-', '/') : '∞'}

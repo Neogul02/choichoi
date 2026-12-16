@@ -6,10 +6,10 @@ import { showMsg } from '@/lib/toast';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { clearRosterRange, copyPreviousWeek } from '@/app/actions/roster';
 import type { RosterUnit, RosterMonthData } from '@/app/actions/roster';
-import { ALL_POPUPS, isAllPopups, keptSuffix } from '@/lib/roster/query-helpers';
+import { ALL_POPUPS, isAllPopups, keptSuffix, hasWeekendTimes, shiftTimesOn } from '@/lib/roster/query-helpers';
 import type { StaffProfile, PopupEvent, StaffRole, RosterShift } from '@/types/database';
 import { DAY_NAMES, ROLE_LABELS, popupTint, popupTintSoft } from './constants';
-import { getWeekStart, findRosterViolations, requiredFor, buildAssignMap, pickOngoingPopup } from '@/lib/staffing';
+import { getWeekStart, findRosterViolations, requiredFor, buildAssignMap, pickOngoingPopup, isWeekendDay } from '@/lib/staffing';
 import { popupsOnDate, popupTintGradient, type CalendarPopup } from '@/lib/popupPeriod';
 import { closedDayReason, isClosedDay } from '@/lib/closedDays';
 import { addDays, kstToday } from '@/lib/date';
@@ -198,6 +198,15 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
     (dateStr: string, shift: RosterShift): number => requiredFor(dateStr, shift, overrides, closedDays, weekendCfg),
     [overrides, closedDays, weekendCfg],
   );
+  // 그 날 기준 파트 — 주말(팝업 설정 요일·공휴일)이면 파트의 주말 시간·휴게로 바꾼 사본
+  const getShiftOn = useCallback(
+    (dateStr: string, shift: RosterShift): RosterShift => {
+      if (!hasWeekendTimes(shift)) return shift;
+      const cfg = shift.popup_id != null ? weekendCfg.get(shift.popup_id) : undefined;
+      return { ...shift, ...shiftTimesOn(shift, isWeekendDay(dateStr, cfg)) };
+    },
+    [weekendCfg],
+  );
 
   // 휴무일 토글의 대상 팝업 — 캐셔 개별 보기에서만 하나로 정해진다.
   // 주방은 팝업에 귀속되지 않고, "전체" 보기는 어느 팝업을 쉬게 할지 알 수 없다.
@@ -269,8 +278,9 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
         for (const shift of visibleShifts) {
           const assigned = getAssigned(dateStr, shift.id);
           if (assigned.length === 0) continue;
-          dayLines.push(shiftCopyLine(getShiftLabel(shift), shift));
-          for (const a of assigned) dayLines.push(assignmentCopyLine(a, shift));
+          const dayShift = getShiftOn(dateStr, shift);
+          dayLines.push(shiftCopyLine(getShiftLabel(shift), dayShift));
+          for (const a of assigned) dayLines.push(assignmentCopyLine(a, dayShift));
         }
         if (dayLines.length === 0) continue;
         hasAny = true;
@@ -492,6 +502,7 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
       {/* ── 날짜 상세 패널 ── */}
       {selectedDate && (
         <DayPanel
+          getShiftOn={getShiftOn}
           dateStr={selectedDate}
           shifts={visibleShifts}
           staffList={unitStaff}

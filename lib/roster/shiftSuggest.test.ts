@@ -58,15 +58,17 @@ describe('suggestWeekShifts', () => {
     const r = suggestWeekShifts({ weekday: { open: '10:30', close: '20:00' }, weekend: { open: '10:30', close: '20:00' }, weekdayRequired: 1, weekendRequired: 2 })
     expect(r.shifts.map(s => `${s.name} ${s.weekday_required}/${s.weekend_required}`)).toEqual(['오전 1/2', '오후 1/2', '풀타임 1/2'])
   })
-  it('다르면 평일·주말 두 벌 (홍대: 평일 11:00, 주말 10:30 오픈 · 22시 폐점)', () => {
+  it('다르면 한 벌에 주말 시간 (홍대: 평일 11:00, 주말 10:30 오픈 · 22시 폐점)', () => {
     const r = suggestWeekShifts({ weekday: { open: '11:00', close: '22:00' }, weekend: { open: '10:30', close: '22:00' }, weekdayRequired: 1, weekendRequired: 2 })
-    expect(r.shifts.map(s => `${s.name} ${s.start_time}~${s.end_time} ${s.weekday_required}/${s.weekend_required}`)).toEqual([
-      '평일 오전 11:00~17:00 1/0',
-      '평일 오후 16:30~22:00 1/0',
-      '평일 풀타임 11:00~22:00 1/0',
-      '주말 오전 10:30~16:30 0/2',
-      '주말 오후 16:00~22:00 0/2',
-      '주말 풀타임 10:30~22:00 0/2',
+    expect(r.shifts.map(s => `${s.name} ${s.start_time}~${s.end_time} / ${s.weekend?.start_time}~${s.weekend?.end_time} ${s.weekday_required}/${s.weekend_required}`)).toEqual([
+      '오전 11:00~17:00 / 10:30~16:30 1/2',
+      '오후 16:30~22:00 / 16:00~22:00 1/2',
+      '풀타임 11:00~22:00 / 10:30~22:00 1/2',
     ])
+  })
+  it('나눔 개수가 다르면 많은 쪽에 맞춘다', () => {
+    const r = suggestWeekShifts({ weekday: { open: '10:00', close: '16:00' }, weekend: { open: '10:00', close: '20:00' }, weekdayRequired: 1, weekendRequired: 1 })
+    expect(r.shifts.map(s => s.name)).toEqual(['오전', '오후', '풀타임'])
+    expect(r.shifts[0].weekend?.end_time).toBe('15:30')
   })
 })

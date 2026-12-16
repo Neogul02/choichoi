@@ -14,6 +14,7 @@ import {
 import { crossesMidnight, paidMinutes } from '@/lib/workhours'
 import { normalizePhone } from '@/lib/phone'
 import { materializeFromShift, shiftStartPriority } from '@/lib/roster/query-helpers'
+import { isWeekendDay } from '@/lib/staffing'
 import { queryMissingClockIns, type MissingClockIn } from '@/lib/attendance-queries'
 import { wrap, requireAdmin, requireKioskOrAdmin, requireManagerOrAdmin } from './_base'
 
@@ -234,7 +235,7 @@ async function assertMonthNotSettled(staffId: number, workDate: string) {
 async function pickDefaultKitchenShift(today: string) {
   const { data, error } = await supabaseAdmin
     .from('roster_shifts')
-    .select('id, start_time, end_time, break_minutes, active_from, active_to, sort_order')
+    .select('id, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes, active_from, active_to, sort_order')
     .eq('staff_role', 'kitchen')
     .is('popup_id', null)
   if (error) throw new Error(error.message)
@@ -301,7 +302,8 @@ export async function clockIn(staffId: number, phone: string): Promise<ApiRespon
         .insert({
           work_date: workDate, shift_id: shift.id, staff_id: staffId,
           staff_role: 'kitchen', popup_id: null,
-          ...materializeFromShift(shift),
+          // 주방은 팝업 주말 설정이 없어 기본(토·일 + 공휴일)으로 주말 시간을 고른다
+          ...materializeFromShift(shift, isWeekendDay(workDate)),
         })
         .select('id')
         .single()
