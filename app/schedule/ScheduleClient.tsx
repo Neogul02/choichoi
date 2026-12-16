@@ -1,13 +1,16 @@
 'use client'
 
 import AnimatedNumber from '@/components/AnimatedNumber'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatTimeRange } from '@/lib/workhours';
 import { getMyStaffProfile, type StaffPickerItem } from '@/app/actions/staff'
 import { fetchStaffMonthlyDetail, fetchStaffPayEstimateInfo, type StaffDayDetail, type StaffPayEstimateInfo } from '@/app/actions/payroll'
 import { minutesToHours } from '@/lib/workhours'
-import { basePayByDate } from '@/lib/wagePolicy'
-import { estimatePay, isSameDeduction, DEFAULT_DEDUCTIONS, WITHHOLDING_LABEL } from '@/lib/payroll-deductions'
+import { computePayslip } from '@/lib/payslip'
+import dynamic from 'next/dynamic'
+
+// react-pdf를 끌고 오므로 명세서를 열 때만 불러온다
+const PayslipModal = dynamic(() => import('@/components/PayslipModal'), { ssr: false })
 import { formatBreakMinutes } from '@/lib/utils'
 import { DAY_NAMES } from '@/lib/staffing'
 import { showMsg } from '@/lib/toast'
@@ -200,7 +203,7 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
       <div className="flex flex-col gap-7 lg:grid lg:grid-cols-[380px_1fr] lg:gap-8 lg:items-start">
         <div className="flex flex-col gap-7">
           {/* key — 직원·달을 바꾸면 3.3% 스위치를 그 사람의 기본 공제로 다시 맞춘다 */}
-          <PayEstimate key={`${viewingId}-${cursor.y}-${cursor.m}`} month={cursor.m} details={details} payInfo={payInfo} isLoading={isLoading} />
+          <PayEstimate key={`${viewingId}-${cursor.y}-${cursor.m}`} year={cursor.y} month={cursor.m} name={staffName} details={details} payInfo={payInfo} isLoading={isLoading} />
           {!isLoading && details.length > 0 && <WorkDetailList details={details} />}
         </div>
 
@@ -310,36 +313,25 @@ function StaffPicker({ staffPicker, ownStaffId, viewingId, onPick }: {
 // 출근부로 퇴근을 찍으면 그날 배정이 실측 시간으로 바뀌므로, 이 금액은 찍힌 근무를 따라간다.
 // 근무자도 정산 내역을 그대로 볼 수 있게 공개한다(2026-10-31) — 3.3% 공제 체크로 공제 후 금액을 직접 확인한다.
 
-function PayEstimate({ month, details, payInfo, isLoading }: {
+function PayEstimate({ year, month, name, details, payInfo, isLoading }: {
+  year: number
   month: number
+  name: string
   details: StaffDayDetail[]
   payInfo: StaffPayEstimateInfo | null
   isLoading: boolean
 }) {
-  const adjustments = payInfo?.adjustments ?? []
   // 관리자가 이미 3.3%를 넣었으면 확정값이라 끌 수 없다. 아니면 직원 기본 공제가 3.3%일 때 켜진 채로 시작한다
-  const withholdingSaved = adjustments.some(a => isSameDeduction(a.label, WITHHOLDING_LABEL))
   const [withholdingOn, setWithholdingOn] = useState(payInfo?.defaultDeduction === 'withholding33')
   // payInfo가 늦게 도착해도(포커스 재조회 등) 기본값을 따라가도록, 사용자가 건드리기 전까지는 기본 공제를 쓴다
   const [touched, setTouched] = useState(false)
-  const checked = withholdingSaved || (touched ? withholdingOn : payInfo?.defaultDeduction === 'withholding33')
-
-  const rawSum = details.reduce((s, d) => s + d.rawMinutes, 0)
-  const breakSum = details.reduce((s, d) => s + d.breakMinutes, 0)
-  const totalHours = minutesToHours(details.reduce((s, d) => s + d.paidMinutes, 0))
-  const hourlyRate = payInfo?.hourlyRate ?? null
-  const { pay: basePay, segments: paySegments } = basePayByDate(details.map(d => ({ date: d.date, paidMinutes: d.paidMinutes })), hourlyRate)
-  const rateFormula = paySegments.length > 1
-    ? paySegments.map(s => `${s.hours}h × ${won(s.rate)}`).join(' + ')
-    : `${totalHours}h × ${won(paySegments[0]?.rate ?? hourlyRate ?? 0)}`
-  const deductions: (string | { label: string; amount: number })[] = []
-  if (payInfo?.defaultDeduction && payInfo.defaultDeduction !== 'withholding33') deductions.push(DEFAULT_DEDUCTIONS[payInfo.defaultDeduction])
-  if (checked) deductions.push(WITHHOLDING_LABEL)
-  // 이 달 국민연금·건강보험 가입 대상이면 근로자 몫을 미리 뺀다 — 서버가 사람 단위로 계산해 이 프로필 몫으로 나눈 금액(관리자 정산과 같은 값)
-  const insuranceEligible = payInfo?.pension?.status === 'eligible'
-  if (insuranceEligible) deductions.push(...payInfo!.pension!.deductions)
-  const estimate = basePay != null ? estimatePay(basePay, adjustments, deductions) : null
-  const paid = payInfo?.paid ?? false
+  const switchOn = touched ? withholdingOn : payInfo?.defaultDeduction === 'withholding33'
+  // 계산은 급여명세서와 공유한다(lib/payslip.ts) — 화면과 PDF 숫자가 어긋나지 않게
+  const slip = useMemo(() => computePayslip(details, payInfo, switchOn), [details, payInfo, switchOn])
+  const { withholdingSaved, rawMinutes: rawSum, breakMinutes: breakSum, totalHours, basePay, rateFormula, insuranceEligible, paid } = slip
+  const checked = withholdingSaved || switchOn
+  const estimate = slip.finalPay != null ? { lines: slip.lines, finalPay: slip.finalPay } : null
+  const [showSlip, setShowSlip] = useState(false)
 
   return (
     <section>
@@ -386,7 +378,15 @@ function PayEstimate({ month, details, payInfo, isLoading }: {
             {estimate.lines.length > 0 && (
               <Row label={<span className="font-semibold">{paid ? '지급액' : '예상 지급액'}</span>} value={<span className="font-semibold text-label">{won(estimate.finalPay)}</span>} />
             )}
+            {details.length > 0 && <Row label="급여명세서 보기" sub="근무 내역과 지급·공제를 PDF로" tone="tint" onClick={() => setShowSlip(true)} chevron />}
           </Group>
+          {showSlip && (
+            <PayslipModal
+              name={name} year={year} month={month} details={details} numbers={slip}
+              issuedAt={new Date().toLocaleDateString('ko-KR')}
+              onClose={() => setShowSlip(false)}
+            />
+          )}
           {checked && insuranceEligible && (
             <p className="m-0 mt-2 px-4 text-[13px] text-warn">4대보험 가입자는 보통 3.3%를 떼지 않아요. 실제 공제는 관리자 정산을 따라요.</p>
           )}

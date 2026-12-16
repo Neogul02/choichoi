@@ -24,6 +24,7 @@ export default async function MyPage() {
     contracts: contractsRes.success ? contractsRes.data ?? [] : [],
     shifts: rosterRes.success && rosterRes.data ? rosterRes.data.shifts : null,
     cumulativeHours: hoursRes.success ? hoursRes.data?.totalHours ?? 0 : null,
+    records: hoursRes.success ? hoursRes.data?.records ?? null : null,
   }
   return <MyPageClient initial={initial} />
 }

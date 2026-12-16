@@ -9,6 +9,7 @@ import { signAvatarPaths } from '@/lib/avatar-server'
 import { addDays, kstToday, kstYearMonth, ymdToDateStr, monthEndDateStr } from '@/lib/date'
 import { wrap, requireAuth, requireAdmin, requireManagerOrAdmin } from './_base'
 import { isWeekendDay, type WeekendConfig } from '@/lib/staffing'
+import { buildMyRecords, type MyRecords, type WorkDay } from '@/lib/myRecords'
 import { ASSIGNMENT_COLUMNS, SNAPSHOT_COLUMNS, DEFAULT_SHIFTS, applyUnitFilter, castAssignment, castAssignments, isAllPopups, materializeFromShift } from '@/lib/roster/query-helpers'
 
 // 스케줄 단위(unit) = 주방 전체(popupId null) 또는 캐셔의 특정 팝업
@@ -877,6 +878,8 @@ export async function getMyRoster(): Promise<ApiResponse<MyRosterData | null>> {
 export interface MyCumulativeHours {
   totalHours: number
   totalDays: number
+  /** MY "내 기록" — 함께한 팝업·연속 근무·월별 시간 (lib/myRecords.ts) */
+  records: MyRecords
 }
 
 async function fetchCumulativeWorkedHoursForUserProfileId(userProfileId: string): Promise<MyCumulativeHours> {
@@ -887,27 +890,31 @@ async function fetchCumulativeWorkedHoursForUserProfileId(userProfileId: string)
   if (staffError) throw new Error(staffError.message)
 
   const staffIds = (staffRows ?? []).map(s => s.id)
-  if (staffIds.length === 0) return { totalHours: 0, totalDays: 0 }
+  if (staffIds.length === 0) return { totalHours: 0, totalDays: 0, records: buildMyRecords([], kstToday()) }
 
   // 아직 근무하지 않은 미래 배정까지 누적시간에 잡히면 티어가 미리 올라가버린다 — 오늘까지만 합산
   const { data: assignData, error: assignError } = await supabaseAdmin
     .from('roster_assignments')
-    .select('work_date, start_time, end_time, break_minutes, roster_shifts!roster_assignments_shift_id_fkey (start_time, end_time, break_minutes)')
+    .select('work_date, start_time, end_time, break_minutes, popup_id, roster_shifts!roster_assignments_shift_id_fkey (start_time, end_time, break_minutes), popup_events (name)')
     .in('staff_id', staffIds)
     .lte('work_date', kstToday())
   if (assignError) throw new Error(assignError.message)
 
   let totalMinutes = 0
   const days = new Set<string>()
+  const workDays: WorkDay[] = []
   for (const a of assignData ?? []) {
     const shift = a.roster_shifts as unknown as { start_time: string; end_time: string; break_minutes: number } | null
+    const popup = a.popup_events as unknown as { name: string } | { name: string }[] | null
     const start = a.start_time ?? shift?.start_time ?? '00:00'
     const end = a.end_time ?? shift?.end_time ?? '00:00'
-    totalMinutes += paidMinutes(start, end, a.break_minutes, shift?.break_minutes)
+    const min = paidMinutes(start, end, a.break_minutes, shift?.break_minutes)
+    totalMinutes += min
     days.add(a.work_date)
+    workDays.push({ date: a.work_date, paidMinutes: min, popupId: a.popup_id, popupName: (Array.isArray(popup) ? popup[0]?.name : popup?.name) ?? null })
   }
 
-  return { totalHours: minutesToHours(totalMinutes), totalDays: days.size }
+  return { totalHours: minutesToHours(totalMinutes), totalDays: days.size, records: buildMyRecords(workDays, kstToday()) }
 }
 
 /**
