@@ -9,6 +9,8 @@ import { showMsg } from '@/lib/toast'
 import CopyText from '@/components/CopyText'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import { ListSkeleton } from '@/components/Skeleton'
+import { kstToday } from '@/lib/date'
+import { CONTRACT_SIGN_OVERDUE_DAYS, daysWaitingForSign } from '@/lib/contractReminder'
 
 type ContractFilter = 'all' | 'signed' | 'pending' | 'missing'
 
@@ -60,6 +62,7 @@ export default function ContractsPanel({ staffList, popups, refreshSignal, onWri
     return staffList.filter(s => s.status === 'confirmed' && !contracted.has(s.id))
   }, [contracts, staffList])
 
+  const today = kstToday()
   const signedCount = (contracts ?? []).filter(c => c.worker_signed_at).length
   const pendingCount = (contracts ?? []).length - signedCount
   const counts: Record<ContractFilter, number> = {
@@ -144,9 +147,15 @@ export default function ContractsPanel({ staffList, popups, refreshSignal, onWri
                           서명완료
                         </span>
                       ) : (
-                        <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-                          서명대기
-                        </span>
+                        (() => {
+                          const days = daysWaitingForSign(c.issued_at, today)
+                          const late = days >= CONTRACT_SIGN_OVERDUE_DAYS
+                          return (
+                            <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full border ${late ? 'bg-red-50 text-red-700 border-red-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                              서명대기{days > 0 ? ` ${days}일` : ''}
+                            </span>
+                          )
+                        })()
                       )}
                     </div>
                     <div className="text-[10px] text-ink-muted mt-0.5">
