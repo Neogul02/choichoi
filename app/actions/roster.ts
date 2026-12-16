@@ -158,13 +158,7 @@ export async function importRosterShifts(
     if (srcErr) throw new Error(srcErr.message)
     if (!sources?.length) throw new Error('불러올 파트를 찾지 못했습니다.')
 
-    const { data: last } = await applyUnitFilter(
-      supabaseAdmin.from('roster_shifts').select('sort_order').order('sort_order', { ascending: false }).limit(1),
-      unit,
-    )
-    const base = ((last as { sort_order: number }[] | null)?.[0]?.sort_order ?? -1) + 1
-
-    const rows = (sources as RosterShift[]).map((s, i) => ({
+    return insertShiftsForUnit(unit, (sources as RosterShift[]).map(s => ({
       name: s.name,
       start_time: s.start_time,
       end_time: s.end_time,
@@ -173,14 +167,35 @@ export async function importRosterShifts(
       weekend_required: s.weekend_required,
       active_from: period?.from ?? null,
       active_to: period?.to ?? null,
-      staff_role: unit.staffRole,
-      popup_id: unit.popupId,
-      sort_order: base + i,
-    }))
-    const { data, error } = await supabaseAdmin.from('roster_shifts').insert(rows).select('*').order('sort_order')
-    if (error) throw new Error(error.message)
-    return (data ?? []) as RosterShift[]
+    })))
   })
+}
+
+/** 여러 파트를 한 번에 만든다 — 파트관리의 "파트 제안" 미리보기에서 고른 것들 */
+export async function createRosterShifts(unit: RosterUnit, inputs: RosterShiftInput[]): Promise<ApiResponse<RosterShift[]>> {
+  return wrap(async () => {
+    await requireAdmin()
+    if (isAllPopups(unit)) throw new Error('전체 보기에서는 새 파트를 만들 수 없습니다. 팝업을 선택하세요.')
+    if (inputs.length === 0) throw new Error('추가할 파트를 선택하세요.')
+    if (inputs.some(i => !i.name.trim())) throw new Error('파트 이름을 입력하세요.')
+    return insertShiftsForUnit(unit, inputs.map(i => ({ ...i, name: i.name.trim() })))
+  })
+}
+
+// 이 단위(역할·팝업)의 마지막 순서 뒤에 이어 붙여 한 번에 insert — 권한 확인은 호출하는 쪽에서
+async function insertShiftsForUnit(unit: RosterUnit, rows: RosterShiftInput[]): Promise<RosterShift[]> {
+  const { data: last } = await applyUnitFilter(
+    supabaseAdmin.from('roster_shifts').select('sort_order').order('sort_order', { ascending: false }).limit(1),
+    unit,
+  )
+  const base = ((last as { sort_order: number }[] | null)?.[0]?.sort_order ?? -1) + 1
+  const { data, error } = await supabaseAdmin
+    .from('roster_shifts')
+    .insert(rows.map((r, i) => ({ ...r, staff_role: unit.staffRole, popup_id: unit.popupId, sort_order: base + i })))
+    .select('*')
+    .order('sort_order')
+  if (error) throw new Error(error.message)
+  return (data ?? []) as RosterShift[]
 }
 
 export async function updateRosterShift(id: number, input: RosterShiftInput): Promise<ApiResponse<RosterShift>> {

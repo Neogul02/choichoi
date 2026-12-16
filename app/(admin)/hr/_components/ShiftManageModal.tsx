@@ -12,6 +12,7 @@ import { useBodyScrollLock } from '@/lib/useBodyScrollLock';
 import { useModalKeyboard } from '@/lib/useModalKeyboard';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import ShiftImportPanel from './ShiftImportPanel';
+import ShiftSuggestPanel from './ShiftSuggestPanel';
 import { isAllPopups } from '@/lib/roster/query-helpers';
 import { createRosterShift, updateRosterShift, deleteRosterShift, updateRosterShiftOrder } from '@/app/actions/roster';
 import type { RosterUnit, RosterShiftInput } from '@/app/actions/roster';
@@ -38,6 +39,9 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
   const [dragOverId, setDragOverId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RosterShift | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  // 파트 제안은 실제 단위(주방·개별 팝업)에서만 — 전체 보기는 새 파트를 만들 수 없다
+  const canSuggest = !isAllPopups(unit);
   // 다른 팝업 파트 불러오기는 캐셔 개별 팝업 보기에서만 — 주방·전체 보기는 대상 팝업이 없다
   const canImport = unit.staffRole === 'cashier' && unit.popupId != null && !isAllPopups(unit);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -301,7 +305,15 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
             )
           ))}
 
-          {editingId === 'new' ? editForm : importOpen ? (
+          {editingId === 'new' ? editForm : suggestOpen ? (
+            <ShiftSuggestPanel
+              unit={unit}
+              existing={shifts}
+              popupPeriod={popupPeriod}
+              onAdded={inserted => { onShiftsChange([...shifts, ...inserted]); setSuggestOpen(false); }}
+              onCancel={() => setSuggestOpen(false)}
+            />
+          ) : importOpen ? (
             <ShiftImportPanel
               unit={unit}
               existing={shifts}
@@ -310,20 +322,32 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
               onCancel={() => setImportOpen(false)}
             />
           ) : (
-            <div className="flex gap-1.5">
+            <div className="flex flex-col gap-1.5">
               <button
                 onClick={() => { setEditingId('new'); setForm({ ...EMPTY_FORM, active_from: popupPeriod?.from ?? null, active_to: popupPeriod?.to ?? null }); }}
-                className="flex-1 py-2 rounded-lg border border-dashed border-hairline bg-transparent text-[12px] text-primary-600 font-bold cursor-pointer hover:border-primary-400 hover:bg-primary-50/40 transition"
+                className="w-full py-2 rounded-lg border border-dashed border-hairline bg-transparent text-[12px] text-primary-600 font-bold cursor-pointer hover:border-primary-400 hover:bg-primary-50/40 transition"
               >
                 + 파트 추가
               </button>
-              {canImport && (
-                <button
-                  onClick={() => { setEditingId(null); setImportOpen(true); }}
-                  className="flex-1 py-2 rounded-lg border border-dashed border-hairline bg-transparent text-[12px] text-ink-muted font-bold cursor-pointer hover:border-primary-400 hover:bg-primary-50/40 hover:text-primary-700 transition"
-                >
-                  다른 팝업에서 불러오기
-                </button>
+              {(canImport || canSuggest) && (
+                <div className="flex gap-1.5">
+                  {canImport && (
+                    <button
+                      onClick={() => { setEditingId(null); setImportOpen(true); }}
+                      className="flex-1 py-1.5 rounded-lg border border-hairline bg-canvas text-[11px] text-ink-muted font-semibold cursor-pointer hover:border-primary-400 hover:text-primary-700 transition"
+                    >
+                      다른 팝업 불러오기
+                    </button>
+                  )}
+                  {canSuggest && (
+                    <button
+                      onClick={() => { setEditingId(null); setSuggestOpen(true); }}
+                      className="flex-1 py-1.5 rounded-lg border border-hairline bg-canvas text-[11px] text-ink-muted font-semibold cursor-pointer hover:border-primary-400 hover:text-primary-700 transition"
+                    >
+                      파트 제안
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           )}
