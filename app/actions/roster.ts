@@ -8,6 +8,7 @@ import { buildTierRanking } from '@/lib/tierRanking'
 import { signAvatarPaths } from '@/lib/avatar-server'
 import { addDays, kstToday, kstYearMonth, ymdToDateStr, monthEndDateStr } from '@/lib/date'
 import { wrap, requireAuth, requireAdmin, requireManagerOrAdmin } from './_base'
+import { isWeekendDay, type WeekendConfig } from '@/lib/staffing'
 import { ASSIGNMENT_COLUMNS, SNAPSHOT_COLUMNS, DEFAULT_SHIFTS, applyUnitFilter, castAssignment, castAssignments, isAllPopups, materializeFromShift } from '@/lib/roster/query-helpers'
 
 // 스케줄 단위(unit) = 주방 전체(popupId null) 또는 캐셔의 특정 팝업
@@ -25,6 +26,10 @@ export interface RosterShiftInput {
   active_from?: string | null
   active_to?: string | null
   break_minutes: number
+  /** 주말 시간 — 셋 다 null이면 주말도 평일과 같다 */
+  weekend_start_time?: string | null
+  weekend_end_time?: string | null
+  weekend_break_minutes?: number | null
 }
 
 export interface RosterMonthData {
@@ -123,7 +128,7 @@ export async function createRosterShift(unit: RosterUnit, input: RosterShiftInpu
     )
     const { data, error } = await supabaseAdmin
       .from('roster_shifts')
-      .insert([{ ...input, name: input.name.trim(), staff_role: unit.staffRole, popup_id: unit.popupId, sort_order: count ?? 0 }])
+      .insert([{ ...normalizeWeekend(input), name: input.name.trim(), staff_role: unit.staffRole, popup_id: unit.popupId, sort_order: count ?? 0 }])
       .select('*')
       .single()
     if (error) throw new Error(error.message)
@@ -165,6 +170,9 @@ export async function importRosterShifts(
       break_minutes: s.break_minutes,
       weekday_required: s.weekday_required,
       weekend_required: s.weekend_required,
+      weekend_start_time: s.weekend_start_time ?? null,
+      weekend_end_time: s.weekend_end_time ?? null,
+      weekend_break_minutes: s.weekend_break_minutes ?? null,
       active_from: period?.from ?? null,
       active_to: period?.to ?? null,
     })))
@@ -178,7 +186,7 @@ export async function createRosterShifts(unit: RosterUnit, inputs: RosterShiftIn
     if (isAllPopups(unit)) throw new Error('전체 보기에서는 새 파트를 만들 수 없습니다. 팝업을 선택하세요.')
     if (inputs.length === 0) throw new Error('추가할 파트를 선택하세요.')
     if (inputs.some(i => !i.name.trim())) throw new Error('파트 이름을 입력하세요.')
-    return insertShiftsForUnit(unit, inputs.map(i => ({ ...i, name: i.name.trim() })))
+    return insertShiftsForUnit(unit, inputs.map(i => ({ ...normalizeWeekend(i), name: i.name.trim() })))
   })
 }
 
@@ -204,7 +212,7 @@ export async function updateRosterShift(id: number, input: RosterShiftInput): Pr
     if (!input.name.trim()) throw new Error('파트 이름을 입력하세요.')
     const { data, error } = await supabaseAdmin
       .from('roster_shifts')
-      .update({ ...input, name: input.name.trim() })
+      .update({ ...normalizeWeekend(input), name: input.name.trim() })
       .eq('id', id)
       .select('*')
       .single()
@@ -327,10 +335,11 @@ export async function addRosterAssignment(
     // 일반 모드에서는 shift.popup_id === unit.popupId라 동작이 그대로다.
     const { data: shift, error: shiftError } = await supabaseAdmin
       .from('roster_shifts')
-      .select('popup_id, start_time, end_time, break_minutes')
+      .select('popup_id, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes')
       .eq('id', shiftId)
       .single()
     if (shiftError || !shift) throw new Error('파트 정보를 찾을 수 없습니다.')
+    const isWeekend = await loadWeekendCheck(shift.popup_id)
     const { data, error } = await supabaseAdmin
       .from('roster_assignments')
       .insert([{
@@ -338,7 +347,7 @@ export async function addRosterAssignment(
         staff_role: unit.staffRole, popup_id: shift.popup_id,
         // 파트 시간을 빌려 쓰지 않고 이 근무일의 확정 시간으로 복사해 둔다 — 파트를 나중에 수정·삭제해도
         // 이미 기록된 근로내역이 흔들리지 않는다 (20261006082614 마이그레이션과 같은 기준).
-        ...materializeFromShift(shift),
+        ...materializeFromShift(shift, isWeekend(workDate)),
       }])
       .select(ASSIGNMENT_COLUMNS)
       .single()
@@ -447,7 +456,7 @@ export async function moveStaffAssignments(
     if (fromShiftId === toShiftId) throw new Error('같은 파트로는 이동할 수 없습니다.')
     const { data: toShift, error: toShiftError } = await supabaseAdmin
       .from('roster_shifts')
-      .select('start_time, end_time, break_minutes')
+      .select('popup_id, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes')
       .eq('id', toShiftId)
       .single()
     if (toShiftError || !toShift) throw new Error('대상 파트 정보를 찾을 수 없습니다.')
@@ -473,11 +482,17 @@ export async function moveStaffAssignments(
     if (toMove.length > 0) {
       // 기존 시간은 이전 파트 기준이므로 대상 파트의 시간·휴게로 바꿔 쓴다.
       // NULL로 비우면 다시 파트 조인에 의존하게 되므로 확정값을 그대로 기록한다.
-      const { error: moveError } = await supabaseAdmin
-        .from('roster_assignments')
-        .update({ shift_id: toShiftId, ...materializeFromShift(toShift) })
-        .in('id', toMove.map(r => r.id))
-      if (moveError) throw new Error(moveError.message)
+      // 주말 시간이 있는 파트면 근무일이 주말인지에 따라 확정 시간이 달라 두 묶음으로 나눠 쓴다
+      const isWeekend = await loadWeekendCheck(toShift.popup_id)
+      const groups = [true, false].map(we => ({ we, ids: toMove.filter(r => isWeekend(r.work_date) === we).map(r => r.id) }))
+      for (const g of groups) {
+        if (g.ids.length === 0) continue
+        const { error: moveError } = await supabaseAdmin
+          .from('roster_assignments')
+          .update({ shift_id: toShiftId, ...materializeFromShift(toShift, g.we) })
+          .in('id', g.ids)
+        if (moveError) throw new Error(moveError.message)
+      }
     }
     if (toMerge.length > 0) {
       const { error: mergeError } = await supabaseAdmin
@@ -647,18 +662,18 @@ export async function bulkAddRosterAssignments(
 
     const { data: shift, error: shiftError } = await supabaseAdmin
       .from('roster_shifts')
-      .select('start_time, end_time, break_minutes')
+      .select('popup_id, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes')
       .eq('id', shiftId)
       .single()
     if (shiftError || !shift) throw new Error('파트 정보를 찾을 수 없습니다.')
-    const materialized = materializeFromShift(shift)
+    const isWeekend = await loadWeekendCheck(shift.popup_id)
     const inserts = openDates.map(date => ({
       work_date: date,
       shift_id: shiftId,
       staff_id: staffId,
       staff_role: unit.staffRole,
       popup_id: unit.popupId,
-      ...materialized,
+      ...materializeFromShift(shift, isWeekend(date)),
     }))
     const { data, error } = await supabaseAdmin
       .from('roster_assignments')
@@ -1007,4 +1022,28 @@ export async function getStaffRosterAsManager(staffId: number): Promise<ApiRespo
 
     return fetchRosterDataForStaff(staff.id)
   })
+}
+
+/**
+ * 팝업의 주말 설정을 읽어 "그 날이 주말인가" 판정 함수를 돌려준다 — 파트 주말 시간을 배정에 확정할 때.
+ * 팝업이 없으면(주방) 기본(토·일 + 공휴일).
+ */
+async function loadWeekendCheck(popupId: number | null): Promise<(date: string) => boolean> {
+  let cfg: WeekendConfig | null = null
+  if (popupId != null) {
+    const { data } = await supabaseAdmin.from('popup_events').select('weekend_days, holidays_as_weekend').eq('id', popupId).maybeSingle()
+    cfg = (data as WeekendConfig | null) ?? null
+  }
+  return (date: string) => isWeekendDay(date, cfg)
+}
+
+// 주말 시간은 시작·종료가 둘 다 있어야 의미가 있다 — 하나라도 비면 셋 다 비워 "주말도 평일과 같음"으로 저장
+function normalizeWeekend(input: RosterShiftInput): RosterShiftInput {
+  const on = Boolean(input.weekend_start_time && input.weekend_end_time)
+  return {
+    ...input,
+    weekend_start_time: on ? input.weekend_start_time : null,
+    weekend_end_time: on ? input.weekend_end_time : null,
+    weekend_break_minutes: on ? (input.weekend_break_minutes ?? null) : null,
+  }
 }

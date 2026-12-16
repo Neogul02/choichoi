@@ -1,7 +1,7 @@
 'use client';
 
 import { shiftCopyLine, assignmentCopyLine } from '@/lib/roster/copyText';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import TimeOfDayField from '@/components/TimeOfDayField';
 import { formatTimeRange, crossesMidnight, shiftRawMinutes, minutesToHours, resolveBreakMinutes } from '@/lib/workhours';
 import { formatBreakMinutes } from '@/lib/utils';
@@ -38,14 +38,21 @@ interface Props {
   /** 이 날 배정 전체 삭제 — 휴무로 지정한 날에 남은 배정을 한 번에 치우는 용도. 불가한 단위에서는 null */
   onClearDay: (() => void) | null;
   onClose: () => void;
+  /** 그 날 기준 파트(주말이면 주말 시간이 들어간 사본) — 없으면 파트 그대로 */
+  getShiftOn?: (d: string, shift: RosterShift) => RosterShift;
 }
 
 /** 날짜 상세 패널 — 파트별 배정 조회/추가/삭제, 개별 시간 수정, 요구 인원 조정, 근무 안내 복사 */
 export default function DayPanel({
-  dateStr, shifts, staffList, overrides, violations,
+  dateStr, shifts: rawShifts, staffList, overrides, violations,
   getAssigned, getRequired, getShiftLabel, getWeeklyDayCount, onAdd, onRemove, onTimeChange, onBreakChange,
-  onRequirementChange, onRequirementReset, closedReason, onToggleClosed, onClearDay, onClose,
+  onRequirementChange, onRequirementReset, closedReason, onToggleClosed, onClearDay, onClose, getShiftOn,
 }: Props) {
+  // 이 패널의 파트 시간은 모두 "그 날" 기준 — 주말에는 파트의 주말 시간이 기본값이 된다
+  const shifts = useMemo(
+    () => (getShiftOn ? rawShifts.map(s => getShiftOn(dateStr, s)) : rawShifts),
+    [rawShifts, getShiftOn, dateStr],
+  );
   const day = dayOfWeek(dateStr);
   const isClosed = closedReason !== undefined;
   // 휴무일인데 배정이 남아 있으면 그 사람은 급여가 계산된다 — 휴무 지정이 배정을 자동으로 지우지

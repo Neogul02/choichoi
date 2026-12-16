@@ -57,14 +57,17 @@ function makeShift(name: string, from: number, to: number, maxPaidHours: number,
   return { name, ...shift, paidHours, note, defaultChecked }
 }
 
-/** 영업시간을 오전·오후(·미들)와 풀타임 파트로 나눠 제안한다 */
-export function suggestShifts({ open, close, overlapMin = 30, maxPaidHours = 8 }: ShiftSuggestOptions): ShiftSuggestResult {
+/** 영업시간을 오전·오후(·미들)와 풀타임 파트로 나눠 제안한다. parts를 주면 그 개수로 나눈다(평일·주말 맞추기용) */
+export function suggestShifts(
+  { open, close, overlapMin = 30, maxPaidHours = 8 }: ShiftSuggestOptions,
+  parts?: 1 | 2 | 3,
+): ShiftSuggestResult & { parts: 1 | 2 | 3 } {
   const o = hhmmToMinutes(open)
   let c = hhmmToMinutes(close)
-  if (c === o) return { shifts: [], error: '영업 시작과 종료가 같아요' }
+  if (c === o) return { shifts: [], error: '영업 시작과 종료가 같아요', parts: 1 }
   if (c < o) c += MINUTES_IN_DAY
   const span = c - o
-  if (span < 60) return { shifts: [], error: '영업시간이 1시간보다 짧아요' }
+  if (span < 60) return { shifts: [], error: '영업시간이 1시간보다 짧아요', parts: 1 }
   const ov = Math.max(0, roundSlot(overlapMin))
 
   const full = makeShift('풀타임', o, c, maxPaidHours, false)
@@ -72,11 +75,15 @@ export function suggestShifts({ open, close, overlapMin = 30, maxPaidHours = 8 }
   // 두 파트 — 가운데 지점에서 겹침만큼 앞뒤로 벌린다
   const e1 = Math.min(c, roundSlot(o + span / 2 + ov / 2))
   const s2 = Math.max(o, e1 - ov)
-  if (e1 - o <= 240 || c - s2 <= 240) {
-    return { shifts: [{ ...full, defaultChecked: true }], note: '영업시간이 짧아 나누면 4시간 이하가 되어 풀타임만 제안해요' }
-  }
+  const tooShort = e1 - o <= 240 || c - s2 <= 240
   const halves = [makeShift('오전', o, e1, maxPaidHours, true), makeShift('오후', s2, c, maxPaidHours, true)]
-  if (halves.every(h => h.paidHours <= maxPaidHours)) return { shifts: [...halves, full] }
+  const auto: 1 | 2 | 3 = tooShort ? 1 : halves.every(h => h.paidHours <= maxPaidHours) ? 2 : 3
+  const n = parts ?? auto
+
+  if (n === 1) {
+    return { shifts: [{ ...full, defaultChecked: true }], note: tooShort ? '영업시간이 짧아 나누면 4시간 이하가 되어 풀타임만 제안해요' : undefined, parts: 1 }
+  }
+  if (n === 2) return { shifts: [...halves, full], parts: 2 }
 
   // 반으로 나눠도 상한을 넘으면 세 파트
   const f1 = Math.min(c, roundSlot(o + span / 3 + ov / 2))
@@ -86,7 +93,7 @@ export function suggestShifts({ open, close, overlapMin = 30, maxPaidHours = 8 }
     makeShift('미들', Math.max(o, f1 - ov), f2, maxPaidHours, true),
     makeShift('오후', Math.max(o, f2 - ov), c, maxPaidHours, true),
   ]
-  return { shifts: [...thirds, full] }
+  return { shifts: [...thirds, full], parts: 3 }
 }
 
 export interface WeekHours {
@@ -101,8 +108,8 @@ export interface WeekHours {
 export interface SuggestedWeekShift extends SuggestedShift {
   weekday_required: number
   weekend_required: number
-  /** 평일 전용 / 주말 전용 / 공통 — 미리보기에서 묶어 보여준다 */
-  group: 'all' | 'weekday' | 'weekend'
+  /** 주말 시간 — 평일과 같으면 null */
+  weekend?: { start_time: string; end_time: string; break_minutes: number; paidHours: number; note?: string } | null
 }
 
 export interface WeekSuggestResult {
@@ -112,29 +119,35 @@ export interface WeekSuggestResult {
 }
 
 /**
- * 평일·주말 영업시간이 같으면 공통 파트 한 벌(평일/주말 인원 둘 다),
- * 다르면 "평일 오전"(주말 인원 0)과 "주말 오전"(평일 인원 0)처럼 두 벌로 나눠 제안한다.
- * 달력은 파트의 평일/주말 인원으로 그날 필요 인원을 정하므로(lib/staffing.ts requiredFor),
- * 시간대가 다른 날은 다른 파트여야 한다.
+ * 오전·오후(·미들)·풀타임 한 벌만 만든다. 주말(팝업 설정 요일·공휴일) 영업시간이 다르면
+ * 같은 파트에 주말 시간을 함께 넣는다 — 배정할 때 근무일이 주말이면 주말 시간이 들어간다.
+ * 평일·주말의 나눔 개수가 다르면 많은 쪽에 맞춰 이름(오전/미들/오후)이 짝지어지게 한다.
  */
 export function suggestWeekShifts({ weekday, weekend, overlapMin, maxPaidHours, weekdayRequired, weekendRequired }: WeekHours): WeekSuggestResult {
+  const opts = { overlapMin, maxPaidHours }
   const same = weekday.open === weekend.open && weekday.close === weekend.close
+  const withCounts = (s: SuggestedShift) => ({ ...s, weekday_required: weekdayRequired, weekend_required: weekendRequired })
   if (same) {
-    const r = suggestShifts({ ...weekday, overlapMin, maxPaidHours })
-    return {
-      shifts: r.shifts.map(s => ({ ...s, weekday_required: weekdayRequired, weekend_required: weekendRequired, group: 'all' as const })),
-      errors: r.error ? [r.error] : [],
-      notes: r.note ? [r.note] : [],
-    }
+    const r = suggestShifts({ ...weekday, ...opts })
+    return { shifts: r.shifts.map(s => ({ ...withCounts(s), weekend: null })), errors: r.error ? [r.error] : [], notes: r.note ? [r.note] : [] }
   }
-  const wd = suggestShifts({ ...weekday, overlapMin, maxPaidHours })
-  const we = suggestShifts({ ...weekend, overlapMin, maxPaidHours })
+  const wdAuto = suggestShifts({ ...weekday, ...opts })
+  const weAuto = suggestShifts({ ...weekend, ...opts })
+  const errors = [...(wdAuto.error ? [`평일: ${wdAuto.error}`] : []), ...(weAuto.error ? [`주말: ${weAuto.error}`] : [])]
+  if (errors.length > 0) return { shifts: [], errors, notes: [] }
+  const n = Math.max(wdAuto.parts, weAuto.parts) as 1 | 2 | 3
+  const wd = suggestShifts({ ...weekday, ...opts }, n)
+  const we = suggestShifts({ ...weekend, ...opts }, n)
   return {
-    shifts: [
-      ...wd.shifts.map(s => ({ ...s, name: `평일 ${s.name}`, weekday_required: weekdayRequired, weekend_required: 0, group: 'weekday' as const })),
-      ...we.shifts.map(s => ({ ...s, name: `주말 ${s.name}`, weekday_required: 0, weekend_required: weekendRequired, group: 'weekend' as const })),
-    ],
-    errors: [...(wd.error ? [`평일: ${wd.error}`] : []), ...(we.error ? [`주말: ${we.error}`] : [])],
+    shifts: wd.shifts.map((s, i) => {
+      const w = we.shifts[i]
+      return {
+        ...withCounts(s),
+        note: s.note,
+        weekend: { start_time: w.start_time, end_time: w.end_time, break_minutes: w.break_minutes, paidHours: w.paidHours, note: w.note },
+      }
+    }),
+    errors: [],
     notes: [...(wd.note ? [`평일: ${wd.note}`] : []), ...(we.note ? [`주말: ${we.note}`] : [])],
   }
 }

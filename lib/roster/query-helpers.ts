@@ -18,12 +18,40 @@ export const SNAPSHOT_COLUMNS = 'work_date, shift_id, staff_id, staff_role, popu
  * roster_shifts.break_minutes는 NOT NULL DEFAULT 0이라 0은 "휴게 없음"이 아니라 "미설정"을 뜻하므로,
  * 그대로 복사하지 말고 반드시 기본값으로 넘겨야 한다 (복사하면 유급 시간이 하루 1시간씩 늘어난다).
  */
-export function materializeFromShift(shift: { start_time: string; end_time: string; break_minutes: number }) {
+export function materializeFromShift(shift: ShiftTimeSource, isWeekend = false) {
+  const t = shiftTimesOn(shift, isWeekend)
   return {
-    start_time: shift.start_time,
-    end_time: shift.end_time,
-    break_minutes: resolveBreakMinutes(null, shift.break_minutes),
+    start_time: t.start_time,
+    end_time: t.end_time,
+    break_minutes: resolveBreakMinutes(null, t.break_minutes),
   }
+}
+
+export interface ShiftTimeSource {
+  start_time: string
+  end_time: string
+  break_minutes: number
+  weekend_start_time?: string | null
+  weekend_end_time?: string | null
+  weekend_break_minutes?: number | null
+}
+
+/** 파트에 주말 시간이 따로 있는지 — 시작·종료가 둘 다 있어야 쓴다 */
+export const hasWeekendTimes = (s: ShiftTimeSource) => Boolean(s.weekend_start_time && s.weekend_end_time)
+
+/**
+ * 그 날 이 파트의 기본 시간·휴게. 주말(lib/staffing.ts isWeekendDay)이고 주말 시간이 있으면 주말 값,
+ * 아니면 평일 값. 주말 휴게가 비어 있으면 평일 휴게를 쓴다. 휴게 0→기본 처리는 호출하는 쪽(resolveBreakMinutes).
+ */
+export function shiftTimesOn(shift: ShiftTimeSource, isWeekend: boolean): { start_time: string; end_time: string; break_minutes: number } {
+  if (isWeekend && hasWeekendTimes(shift)) {
+    return {
+      start_time: shift.weekend_start_time!,
+      end_time: shift.weekend_end_time!,
+      break_minutes: shift.weekend_break_minutes ?? shift.break_minutes,
+    }
+  }
+  return { start_time: shift.start_time, end_time: shift.end_time, break_minutes: shift.break_minutes }
 }
 
 // 캐셔 달력의 "전체" 보기 — 실제 popup_id로 쓰이지 않는 센티널이라 음수로 고정.
