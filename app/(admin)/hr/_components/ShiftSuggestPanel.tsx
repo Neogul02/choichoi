@@ -33,7 +33,7 @@ function loadHours(): { weekday: Hours; weekend: Hours } {
   return DEFAULT_HOURS;
 }
 
-const GROUP_LABEL: Record<SuggestedWeekShift['group'], string> = { all: '평일·주말 공통', weekday: '평일 (월~금)', weekend: '주말 (토·일)' };
+const GROUP_LABEL: Record<SuggestedWeekShift['group'], string> = { all: '평일·주말 공통', weekday: '평일', weekend: '주말·공휴일 (팝업 설정 요일)' };
 const inputCls = 'px-2 py-1.5 border border-hairline rounded-lg text-[13px] bg-canvas focus:outline-none focus:border-primary-700';
 const labelCls = 'text-[10px] font-semibold text-ink-muted';
 

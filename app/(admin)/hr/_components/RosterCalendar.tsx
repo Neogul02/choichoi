@@ -189,9 +189,14 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
     return set;
   }, [assignments, violations]);
 
+  // 팝업별 주말 요일·공휴일 설정 — 주말 인원을 어느 날에 쓸지 (lib/staffing.ts isWeekendDay)
+  const weekendCfg = useMemo(
+    () => new Map(allPopups.map(p => [p.id, { weekend_days: p.weekend_days, holidays_as_weekend: p.holidays_as_weekend }])),
+    [allPopups],
+  );
   const getRequired = useCallback(
-    (dateStr: string, shift: RosterShift): number => requiredFor(dateStr, shift, overrides, closedDays),
-    [overrides, closedDays],
+    (dateStr: string, shift: RosterShift): number => requiredFor(dateStr, shift, overrides, closedDays, weekendCfg),
+    [overrides, closedDays, weekendCfg],
   );
 
   // 휴무일 토글의 대상 팝업 — 캐셔 개별 보기에서만 하나로 정해진다.

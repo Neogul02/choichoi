@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { StaffProfile } from '@/types/database'
-import { requiredFor, buildAssignMap, getWeekStart, checkStaffAvailability, findRosterViolations } from './staffing'
+import { requiredFor, isWeekendDay, buildAssignMap, getWeekStart, checkStaffAvailability, findRosterViolations } from './staffing'
 import { buildClosedDayIndex } from './closedDays'
 
 // 2026-08-02(일) ~ 2026-08-08(토) 주간을 기준으로 테스트한다
@@ -209,5 +209,27 @@ describe('findRosterViolations', () => {
     )
     expect(v.get(2)).toContain('전일 퇴근 후 9시간 미만 휴식')
     expect(v.has(3)).toBe(false)
+  })
+})
+
+describe('isWeekendDay · 팝업 주말 설정', () => {
+  it('기본은 토·일', () => {
+    expect(isWeekendDay('2026-12-18')).toBe(false) // 금
+    expect(isWeekendDay('2026-12-19')).toBe(true) // 토
+  })
+  it('홍대처럼 금토일', () => {
+    expect(isWeekendDay('2026-12-18', { weekend_days: [0, 5, 6] })).toBe(true)
+    expect(isWeekendDay('2026-12-17', { weekend_days: [0, 5, 6] })).toBe(false)
+  })
+  it('평일 공휴일은 켜져 있을 때만 주말', () => {
+    expect(isWeekendDay('2026-12-25')).toBe(true) // 금, 성탄절
+    expect(isWeekendDay('2026-12-25', { weekend_days: [0, 6], holidays_as_weekend: false })).toBe(false)
+  })
+  it('requiredFor가 팝업 설정을 따른다 (주방은 기본)', () => {
+    const cfg = new Map([[7, { weekend_days: [0, 5, 6] }]])
+    const fri = '2026-12-18'
+    const s = { id: 1, popup_id: 7, active_from: '2026-12-01', active_to: '2026-12-31', weekday_required: 1, weekend_required: 3 }
+    expect(requiredFor(fri, s, {}, undefined, cfg)).toBe(3)
+    expect(requiredFor(fri, { ...s, popup_id: null }, {}, undefined, cfg)).toBe(1)
   })
 })

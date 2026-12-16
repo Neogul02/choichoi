@@ -159,6 +159,29 @@ export async function setPopupFeePercent(id: number, feePercent: number | null):
   return wrap(async () => { await requireAdmin(); return updatePopupFee(id, fee.data); });
 }
 
+const WeekendSchema = z.object({
+  days: z.array(z.number().int().min(0).max(6)).max(7),
+  holidays: z.boolean(),
+});
+
+/** 팝업의 주말 요일·공휴일 주말 취급 — 근무표 주말 인원 판정(lib/staffing.ts isWeekendDay) */
+export async function setPopupWeekend(id: number, days: number[], holidays: boolean): Promise<ApiResponse<PopupEvent>> {
+  const parsed = WeekendSchema.safeParse({ days, holidays });
+  if (!parsed.success || !Number.isInteger(id) || id <= 0) return { success: false, error: '주말 요일을 확인하세요' };
+  return wrap(async () => {
+    await requireAdmin();
+    const weekendDays = [...new Set(parsed.data.days)].sort((a, b) => a - b);
+    const { data, error } = await supabaseAdmin
+      .from('popup_events')
+      .update({ weekend_days: weekendDays, holidays_as_weekend: parsed.data.holidays })
+      .eq('id', id)
+      .select()
+      .single();
+    if (error) throw error;
+    return data as PopupEvent;
+  });
+}
+
 export async function removePopupEvent(id: number): Promise<ApiResponse> { return wrap(async () => { await requireAdmin(); return deletePopupEvent(id); }); }
 
 export async function editPopupEvent(id: number, name: string, startDate: string, endDate: string): Promise<ApiResponse<PopupEvent>> {

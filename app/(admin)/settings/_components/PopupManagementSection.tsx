@@ -6,10 +6,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import {
-  fetchPopupEvents, createNewPopupEvent, removePopupEvent, editPopupEvent, togglePopupEventActive, setPopupFeePercent,
+  fetchPopupEvents, createNewPopupEvent, removePopupEvent, editPopupEvent, togglePopupEventActive, setPopupFeePercent, setPopupWeekend,
 } from '@/app/actions/schedule';
 import type { PopupEvent } from '@/types/database';
-import { DAY_NAMES } from '@/lib/staffing';
+import { DAY_NAMES, DEFAULT_WEEKEND_DAYS } from '@/lib/staffing';
 import PopupClosedDaysPanel from './PopupClosedDaysPanel';
 import { ListSkeleton } from '@/components/Skeleton';
 import { Group, Row, FieldRow, Switch } from '@/components/ios';
@@ -21,9 +21,20 @@ const dateInputCls = `${sheetInputCls} [&::-webkit-date-and-time-value]:text-rig
 const shortDate = (d: string) => d.slice(2).replace(/-/g, '.');
 
 /** feePercent: 입력 문자열 — 비우면 수수료 미설정 */
-type EventForm = { name: string; startDate: string; endDate: string; feePercent: string };
+type EventForm = { name: string; startDate: string; endDate: string; feePercent: string; weekendDays: number[]; holidaysAsWeekend: boolean };
 
-const INITIAL_FORM: EventForm = { name: '', startDate: '', endDate: '', feePercent: '' };
+const INITIAL_FORM: EventForm = { name: '', startDate: '', endDate: '', feePercent: '', weekendDays: DEFAULT_WEEKEND_DAYS, holidaysAsWeekend: true };
+
+const sameDays = (a: number[], b: number[]) => a.length === b.length && [...a].sort().every((v, i) => v === [...b].sort()[i]);
+/** 주말 설정이 기본(토·일 + 공휴일)과 다를 때만 목록에 적는다 — 예: "주말 금토일" */
+function weekendMeta(ev: PopupEvent): string | null {
+  const days = ev.weekend_days ?? DEFAULT_WEEKEND_DAYS;
+  const holidays = ev.holidays_as_weekend ?? true;
+  if (sameDays(days, DEFAULT_WEEKEND_DAYS) && holidays) return null;
+  // 월요일부터 읽히게 일요일을 뒤로
+  const label = [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DAY_NAMES[d]).join('');
+  return `주말 ${label || '없음'}${holidays ? '' : ' (공휴일 제외)'}`;
+}
 
 /** '32' → 32, '' → null, 이상한 값 → undefined(검증 실패) */
 function parseFee(raw: string): number | null | undefined {
@@ -76,7 +87,10 @@ export default function PopupManagementSection() {
     const invalid = validateForm(addForm);
     if (invalid) { toast.error(invalid); return false; }
     setIsAdding(true);
-    const res = await createNewPopupEvent(addForm.name.trim(), addForm.startDate, addForm.endDate, parseFee(addForm.feePercent) ?? null);
+    let res = await createNewPopupEvent(addForm.name.trim(), addForm.startDate, addForm.endDate, parseFee(addForm.feePercent) ?? null);
+    if (res.success && res.data && !(sameDays(addForm.weekendDays, DEFAULT_WEEKEND_DAYS) && addForm.holidaysAsWeekend)) {
+      res = await setPopupWeekend(res.data.id, addForm.weekendDays, addForm.holidaysAsWeekend);
+    }
     setIsAdding(false);
     if (res.success && res.data) {
       setEvents(p => [res.data!, ...p]);
@@ -90,7 +104,7 @@ export default function PopupManagementSection() {
 
   // ── 인라인 수정 ────────────────────────────────────────
   const startEdit = (ev: PopupEvent) => {
-    setInlineEdits(p => ({ ...p, [ev.id]: { name: ev.name, startDate: ev.start_date, endDate: ev.end_date, feePercent: ev.fee_percent != null ? String(Number(ev.fee_percent)) : '' } }));
+    setInlineEdits(p => ({ ...p, [ev.id]: { name: ev.name, startDate: ev.start_date, endDate: ev.end_date, feePercent: ev.fee_percent != null ? String(Number(ev.fee_percent)) : '', weekendDays: ev.weekend_days ?? DEFAULT_WEEKEND_DAYS, holidaysAsWeekend: ev.holidays_as_weekend ?? true } }));
   };
 
   const cancelEdit = (id: number) => {
@@ -108,6 +122,9 @@ export default function PopupManagementSection() {
     const fee = parseFee(draft.feePercent) ?? null;
     const before = events.find(e => e.id === id);
     if (res.success && (before?.fee_percent == null ? null : Number(before.fee_percent)) !== fee) res = await setPopupFeePercent(id, fee);
+    if (res.success && (!sameDays(draft.weekendDays, before?.weekend_days ?? DEFAULT_WEEKEND_DAYS) || draft.holidaysAsWeekend !== (before?.holidays_as_weekend ?? true))) {
+      res = await setPopupWeekend(id, draft.weekendDays, draft.holidaysAsWeekend);
+    }
     setSavingId(null);
     if (res.success && res.data) {
       setEvents(p => p.map(ev => ev.id === id ? res.data! : ev));
@@ -184,6 +201,7 @@ export default function PopupManagementSection() {
                 `${shortDate(ev.start_date)} ~ ${shortDate(ev.end_date)}`,
                 ev.fee_percent != null ? `수수료 ${Number(ev.fee_percent)}%` : null,
                 closedCounts[ev.id] ? `휴무 ${closedCounts[ev.id]}일` : null,
+                weekendMeta(ev),
               ].filter(Boolean).join(', ');
               return (
                 <li key={ev.id} className="ios-row relative flex items-center bg-white">
@@ -248,6 +266,25 @@ export default function PopupManagementSection() {
                   onChange={e => updateDraft({ feePercent: e.target.value })} className={sheetInputCls} />
                 <span className="shrink-0 text-[16px] text-label-2">%</span>
               </FieldRow>
+            </Group>
+            <Group header="주말" footer="주말 인원과 주말 파트가 이 요일에 적용돼요. 공휴일은 올해·내년 달력 기준이에요.">
+              <div className="flex gap-1.5 px-4 py-3" role="group" aria-label="주말 요일">
+                {[1, 2, 3, 4, 5, 6, 0].map(d => {
+                  const on = draft.weekendDays.includes(d);
+                  return (
+                    <button
+                      key={d} type="button" aria-pressed={on}
+                      onClick={() => updateDraft({ weekendDays: on ? draft.weekendDays.filter(x => x !== d) : [...draft.weekendDays, d] })}
+                      className={`flex-1 h-9 rounded-lg border text-[14px] font-semibold cursor-pointer transition focus-visible:outline-2 focus-visible:outline-tint ${
+                        on ? 'bg-tint border-tint text-white' : `bg-white border-separator ${d === 0 ? 'text-red-500' : d === 6 ? 'text-blue-500' : 'text-label-2'}`
+                      }`}
+                    >
+                      {DAY_NAMES[d]}
+                    </button>
+                  );
+                })}
+              </div>
+              <Row label="공휴일도 주말로" value={<Switch checked={draft.holidaysAsWeekend} onChange={v => updateDraft({ holidaysAsWeekend: v })} label="공휴일도 주말로" />} />
             </Group>
           </form>
 
