@@ -10,7 +10,7 @@ import { useBodyScrollLock } from '@/lib/useBodyScrollLock'
 import { ATTENDANCE_BREAK_OPTIONS, ATTENDANCE_BREAK_MAX, ATTENDANCE_BREAK_STEP, ATTENDANCE_LOG_DAYS as LOG_DAYS, type AttendanceBreak, formatWorkedDuration, kstHHMMOf, kstHHMMSSOf, kstSlashDateOf } from '@/lib/attendance'
 import { formatPhoneInput, isValidKoreanPhone } from '@/lib/phone'
 import {
-  clockIn, clockOut, fetchAttendanceBoard, fetchAttendanceLog, fetchMissingClockIns, recordMissedAttendance, voidAttendance,
+  clockIn, clockOut, fetchAttendanceBoard, fetchAttendanceRosterSettings, setAttendanceHidden, type AttendanceRosterEntry, fetchAttendanceLog, fetchMissingClockIns, recordMissedAttendance, voidAttendance,
   type AttendanceBoard, type AttendanceBoardItem, type AttendanceLogEntry, type ClockOutDone, type MissingClockIn,
 } from '@/app/actions/attendance'
 import { removeRosterAssignment } from '@/app/actions/roster'
@@ -45,6 +45,7 @@ export default function AttendanceClient({ initialBoard, initialLog, initialMiss
   const [missing, setMissing] = useState(initialMissing)
   const [selected, setSelected] = useState<AttendanceBoardItem | null>(null)
   const [finished, setFinished] = useState<ClockOutDone | null>(null)
+  const [editingRoster, setEditingRoster] = useState(false)
   // 자동 닫힘 타이머가 1분마다 오는 reload 렌더에 리셋되지 않도록 고정
   const closeResult = useCallback(() => setFinished(null), [])
   const nowHHMM = useNowHHMM()
@@ -81,6 +82,15 @@ export default function AttendanceClient({ initialBoard, initialLog, initialMiss
       <main className="min-h-screen p-4 pb-10">
         <div className="relative max-w-[1100px] mx-auto space-y-5">
           <ReloadButton />
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setEditingRoster(true)}
+              className="absolute left-0 top-0 rounded-full border border-hairline bg-canvas px-4 py-2.5 text-[14px] font-semibold text-ink-muted cursor-pointer active:scale-[0.97] transition"
+            >
+              명단 편집
+            </button>
+          )}
           <Clock />
           {!board ? (
             <p className="text-center text-ink-muted py-10">출근부를 불러오지 못했습니다. 새로고침 해주세요.</p>
@@ -111,6 +121,12 @@ export default function AttendanceClient({ initialBoard, initialLog, initialMiss
         />
       )}
       {finished && <ClockOutResult result={finished} onClose={closeResult} />}
+      {editingRoster && (
+        <RosterEditDialog
+          onClose={() => setEditingRoster(false)}
+          onSaved={() => { setEditingRoster(false); reload() }}
+        />
+      )}
     </>
   )
 }
@@ -635,4 +651,90 @@ function TimeFixForm({ item, onDone }: { item: MissingClockIn; onDone: () => voi
 function Flag({ tone, children }: { tone: 'amber' | 'rose'; children: React.ReactNode }) {
   const cls = tone === 'rose' ? 'bg-rose-50 text-rose-600 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200'
   return <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${cls}`}>{children}</span>
+}
+
+// 관리자 전용 — 출근부에 띄울 주방 직원을 고른다. 체크 = 보임. 오늘 근무표에 있는 사람은 숨겨도 서버가 다시 띄운다
+function RosterEditDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  useBodyScrollLock(true)
+  const [entries, setEntries] = useState<AttendanceRosterEntry[] | null>(null)
+  const [visible, setVisible] = useState<Set<number>>(new Set())
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    fetchAttendanceRosterSettings().then(res => {
+      if (!res.success || !res.data) { setError(res.error ?? '명단을 불러오지 못했습니다.'); return }
+      setEntries(res.data)
+      setVisible(new Set(res.data.filter(e => !e.hidden).map(e => e.staffId)))
+    })
+  }, [])
+
+  const toggle = (id: number) => setVisible(prev => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
+
+  const save = async () => {
+    if (!entries) return
+    setSaving(true)
+    const res = await setAttendanceHidden(entries.filter(e => !visible.has(e.staffId)).map(e => e.staffId))
+    setSaving(false)
+    if (!res.success) { setError(res.error ?? '저장하지 못했습니다.'); return }
+    showMsg('출근부 명단을 저장했어요')
+    onSaved()
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="출근부 명단 편집"
+    >
+      <div className="bg-canvas w-full max-w-[460px] max-h-[100dvh] flex flex-col rounded-2xl shadow-level-2 border border-hairline">
+        <div className="px-6 pt-6 pb-3">
+          <p className="m-0 text-[20px] font-bold text-ink">출근부 명단 편집</p>
+          <p className="m-0 mt-1 text-[14px] text-ink-muted">체크한 주방 직원만 출근부에 보여요. 숨겨도 오늘 근무표에 있으면 보여요.</p>
+        </div>
+        {entries && entries.length > 0 && (
+          <div className="flex items-center justify-between px-6 pb-2 text-[13px]">
+            <span className="text-ink-muted tabular-nums">{visible.size}/{entries.length}명 보임</span>
+            <span className="flex gap-3">
+              <button type="button" className="text-primary-700 font-semibold cursor-pointer" onClick={() => setVisible(new Set(entries.map(e => e.staffId)))}>전체 선택</button>
+              <button type="button" className="text-ink-muted font-semibold cursor-pointer" onClick={() => setVisible(new Set())}>전체 해제</button>
+            </span>
+          </div>
+        )}
+        <div className="flex-1 overflow-y-auto px-3">
+          {!entries && !error && <p className="text-center text-ink-muted py-8">불러오는 중…</p>}
+          {entries?.length === 0 && <p className="text-center text-ink-muted py-8">재직 중인 주방 직원이 없습니다.</p>}
+          {entries?.map(e => (
+            <label key={e.staffId} className="flex items-center gap-3 px-3 py-3 rounded-xl cursor-pointer active:bg-canvas-soft">
+              <input
+                type="checkbox"
+                checked={visible.has(e.staffId)}
+                onChange={() => toggle(e.staffId)}
+                className="w-5 h-5 accent-primary-700 cursor-pointer"
+              />
+              <span className={`text-[16px] ${visible.has(e.staffId) ? 'text-ink font-semibold' : 'text-ink-faint'}`}>{e.name}</span>
+            </label>
+          ))}
+        </div>
+        {error && <p className="m-0 px-6 pt-2 text-[14px] text-rose-700">{error}</p>}
+        <div className="flex gap-2 p-4 border-t border-hairline">
+          <button type="button" onClick={onClose} disabled={saving}
+            className="flex-1 h-12 rounded-xl border border-hairline bg-canvas text-[16px] font-semibold text-ink-secondary cursor-pointer disabled:opacity-60">
+            취소
+          </button>
+          <button type="button" onClick={save} disabled={!entries || saving}
+            className="flex-1 h-12 rounded-xl bg-primary-700 text-white text-[16px] font-bold cursor-pointer disabled:opacity-60">
+            {saving ? '저장 중…' : '저장'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
 }

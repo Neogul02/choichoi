@@ -16,6 +16,7 @@ import { normalizePhone } from '@/lib/phone'
 import { materializeFromShift, shiftStartPriority } from '@/lib/roster/query-helpers'
 import { isWeekendDay } from '@/lib/staffing'
 import { queryMissingClockIns, type MissingClockIn } from '@/lib/attendance-queries'
+import { z } from 'zod'
 import { wrap, requireAdmin, requireKioskOrAdmin, requireManagerOrAdmin } from './_base'
 
 export type AttendanceStatus = 'open' | 'closed' | 'voided'
@@ -118,7 +119,7 @@ async function fetchLiveRecords(nowMs: number, today: string, staffId?: number):
   return (data ?? []) as unknown as LiveRecordRow[]
 }
 
-/** 키오스크 화면 — 재직 중인 주방 직원 + 오늘 주방 근무표에 있는 사람 */
+/** 키오스크 화면 — 재직 중인 주방 직원(명단 편집에서 숨긴 사람 제외) + 오늘 주방 근무표에 있는 사람 */
 export async function fetchAttendanceBoard(): Promise<ApiResponse<AttendanceBoard>> {
   return wrap(async () => {
     await requireKioskOrAdmin()
@@ -131,6 +132,8 @@ export async function fetchAttendanceBoard(): Promise<ApiResponse<AttendanceBoar
         .select('id, name, sort_order')
         .eq('staff_role', 'kitchen')
         .eq('status', 'confirmed')
+        // 관리자가 명단 편집에서 뺀 사람 — 오늘 근무표에 있으면 아래 배정 루프가 다시 넣는다
+        .eq('attendance_hidden', false)
         .order('sort_order', { ascending: true }),
       supabaseAdmin
         .from('roster_assignments')
@@ -550,6 +553,47 @@ export async function voidAttendance(recordId: number): Promise<ApiResponse> {
     if (rpcError) {
       if (rpcError.message.includes('ATTENDANCE_ALREADY_VOIDED')) throw new Error('이미 취소된 기록입니다.')
       throw new Error(rpcError.message)
+    }
+  })
+}
+
+export interface AttendanceRosterEntry {
+  staffId: number
+  name: string
+  hidden: boolean
+}
+
+/** 출근부 명단 편집 — 재직 중인 주방 직원 전체와 숨김 여부 (관리자 전용) */
+export async function fetchAttendanceRosterSettings(): Promise<ApiResponse<AttendanceRosterEntry[]>> {
+  return wrap(async () => {
+    await requireAdmin()
+    const { data, error } = await supabaseAdmin
+      .from('staff_profiles')
+      .select('id, name, attendance_hidden')
+      .eq('staff_role', 'kitchen')
+      .eq('status', 'confirmed')
+    if (error) throw new Error(error.message)
+    return (data ?? [])
+      .map(s => ({ staffId: s.id, name: s.name, hidden: !!s.attendance_hidden }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ko') || a.staffId - b.staffId)
+  })
+}
+
+const hiddenIdsSchema = z.array(z.number().int().positive()).max(500)
+
+/** 출근부에서 숨길 주방 직원을 통째로 정한다 — 목록에 없는 재직 주방 직원은 다시 보이게 */
+export async function setAttendanceHidden(hiddenIds: number[]): Promise<ApiResponse> {
+  return wrap(async () => {
+    await requireAdmin()
+    const ids = [...new Set(hiddenIdsSchema.parse(hiddenIds))]
+    const show = supabaseAdmin.from('staff_profiles').update({ attendance_hidden: false })
+      .eq('staff_role', 'kitchen').eq('status', 'confirmed')
+    const { error: showError } = ids.length > 0 ? await show.not('id', 'in', `(${ids.join(',')})`) : await show
+    if (showError) throw new Error(showError.message)
+    if (ids.length > 0) {
+      const { error } = await supabaseAdmin.from('staff_profiles').update({ attendance_hidden: true })
+        .eq('staff_role', 'kitchen').eq('status', 'confirmed').in('id', ids)
+      if (error) throw new Error(error.message)
     }
   })
 }
