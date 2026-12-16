@@ -4,7 +4,7 @@ import { syncRangeEnd, syncRangeStart } from '@/lib/date';
 
 import { useRef, useState } from 'react';
 import TimeOfDayField from '@/components/TimeOfDayField';
-import { formatTimeRange, crossesMidnight, shiftRawMinutes, minutesToHours } from '@/lib/workhours';
+import { formatTimeRange, crossesMidnight, shiftRawMinutes, minutesToHours, shiftPaidHours, DEFAULT_BREAK_MINUTES } from '@/lib/workhours';
 import { createPortal } from 'react-dom';
 import { showMsg } from '@/lib/toast';
 import { formatBreakMinutes } from '@/lib/utils';
@@ -153,6 +153,8 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
         <p className="m-0 ml-12 text-[10px] text-ink-faint">
           {formatTimeRange(form.start_time, form.end_time)}
           {' · 근무 '}{minutesToHours(shiftRawMinutes(form.start_time, form.end_time))}h
+          {' · 실근무 '}{shiftPaidHours(form)}h
+          {form.break_minutes > 0 ? '' : ` (기본 휴게 ${formatBreakMinutes(DEFAULT_BREAK_MINUTES)} 제외)`}
           {crossesMidnight(form.start_time, form.end_time) && ' · 자정을 넘겨 다음 날 끝납니다'}
         </p>
       </div>
@@ -263,7 +265,10 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
                   </button>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="m-0 text-[13px] font-bold text-ink truncate">{shift.name}</p>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <p className="m-0 text-[13px] font-bold text-ink truncate">{shift.name}</p>
+                    <span className="shrink-0 px-1.5 py-px rounded bg-primary-50 text-[10px] font-bold text-primary-700" title="휴게시간을 뺀 유급 근무시간">실근무 {shiftPaidHours(shift)}h</span>
+                  </div>
                   <p className="m-0 text-[11px] text-ink-muted">
                     {formatTimeRange(shift.start_time, shift.end_time)}
                     {shift.break_minutes > 0 && ` · 휴게 ${formatBreakMinutes(shift.break_minutes)}`}

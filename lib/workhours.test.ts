@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  hhmmToMinutes, minutesToHHMM, shiftRawMinutes, paidMinutes, minutesToHours,
+  hhmmToMinutes, minutesToHHMM, shiftRawMinutes, paidMinutes, minutesToHours, shiftPaidHours,
   crossesMidnight, isFullDay, formatTimeRange, resolveBreakMinutes,
   DEFAULT_BREAK_MINUTES, MINUTES_IN_DAY,
 } from './workhours'
@@ -176,5 +176,13 @@ describe('minutesToHours', () => {
     // 각 265분(4.416...h) 근무 3회: 개별 반올림 4.4*3=13.2, 합산 후 반올림 795분=13.3
     expect(minutesToHours(265) * 3).toBeCloseTo(13.2)
     expect(minutesToHours(265 * 3)).toBe(13.3)
+  })
+})
+
+describe('shiftPaidHours', () => {
+  it('휴게를 뺀 유급 시간', () => {
+    expect(shiftPaidHours({ start_time: '10:00', end_time: '18:00', break_minutes: 30 })).toBe(7.5)
+    expect(shiftPaidHours({ start_time: '10:00', end_time: '18:00', break_minutes: 0 })).toBe(7)
+    expect(shiftPaidHours({ start_time: '22:00', end_time: '02:00', break_minutes: 0 })).toBe(3)
   })
 })
