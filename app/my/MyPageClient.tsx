@@ -25,6 +25,8 @@ import { formatPhoneInput, normalizePhone } from '@/lib/phone'
 import { getMyContracts, getContractsAsAdmin } from '@/app/actions/contracts'
 import { getMyRoster, getMyCumulativeWorkedHours, getRosterAsAdmin, getCumulativeWorkedHoursAsAdmin, getWorkerTierRanking, type MyShift, type WorkerTierRankingByRole } from '@/app/actions/roster'
 import { formatPrice } from '@/lib/utils'
+import { buildMilestones, type MyRecords } from '@/lib/myRecords'
+import AnimatedNumber from '@/components/AnimatedNumber'
 import { USER_SORT_OPTIONS, isUserSortKey, sortUsers, type UserSortKey } from '@/lib/userSort'
 import type { UserProfile, MyOrderStats, PopupOrderStat } from '@/app/actions/workers'
 import type { ContractRecord } from '@/app/actions/contracts'
@@ -63,6 +65,7 @@ export interface InitialMyData {
   contracts: ContractRecord[]
   shifts: MyShift[] | null
   cumulativeHours: number | null
+  records?: MyRecords | null
 }
 
 export default function MyPageClient({ initial }: { initial: InitialMyData | null }) {
@@ -77,6 +80,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
   const [loading, setLoading] = useState(initial == null)
   const [myShifts, setMyShifts] = useState<MyShift[] | null>(initial?.shifts ?? null)
   const [workedHours, setWorkedHours] = useState<number>(initial?.cumulativeHours ?? 0)
+  const [records, setRecords] = useState<MyRecords | null>(initial?.records ?? null)
 
   // 관리자가 다른 근무자의 MY 페이지를 조회하는 기능 — 스케줄 탭의 직원 선택기와 동일한 패턴.
   // ownUserId(로그인 계정)와 viewingUserId(현재 화면에 보이는 대상)를 분리한다.
@@ -208,6 +212,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
       }
       if (hoursRes.success && hoursRes.data) {
         setWorkedHours(hoursRes.data.totalHours)
+        setRecords(hoursRes.data.records)
       }
       setLoading(false)
     }
@@ -239,6 +244,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
       setContracts(contractsRes.success && contractsRes.data ? contractsRes.data : [])
       setMyShifts(rosterRes.success && rosterRes.data ? rosterRes.data.shifts : [])
       setWorkedHours(hoursRes.success && hoursRes.data ? hoursRes.data.totalHours : 0)
+      setRecords(hoursRes.success && hoursRes.data ? hoursRes.data.records : null)
       setIsSwitchingUser(false)
     })
   }
@@ -500,6 +506,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
                   <Row icon='clock' label='이번 달' value={`${monthSummary.days}일 · ${monthSummary.hours}시간`} />
                 )}
               </Group>}
+              {records && records.totalDays > 0 && <MyRecordsGroup records={records} totalOrders={stats?.totalOrders ?? 0} />}
             </>)
           })()}
 
@@ -901,6 +908,57 @@ function TierCard({ tier, hours, progress, toNext }: { tier: WorkerTier; hours: 
             </li>
           ))}
         </ol>
+      </div>
+    </Group>
+  )
+}
+
+/** 내 기록 — 함께한 날·팝업·연속 근무와 작은 마일스톤. 등급(누적 시간)은 TierCard가 맡는다 */
+function MyRecordsGroup({ records, totalOrders }: { records: MyRecords; totalOrders: number }) {
+  const milestones = buildMilestones(records, totalOrders)
+  const done = milestones.filter(m => m.achieved).length
+  const diff = Math.round((records.thisMonthHours - records.lastMonthHours) * 10) / 10
+  const [, fm, fd] = (records.firstDate ?? '').split('-').map(Number)
+  return (
+    <Group header='내 기록' footer={records.firstDate ? `${records.firstDate.slice(0, 4)}년 ${fm}월 ${fd}일에 처음 함께했어요.` : undefined}>
+      <div className='grid grid-cols-3 gap-2 px-4 py-3.5'>
+        {([
+          ['함께한 지', records.daysSinceFirst ?? 0, '일째'],
+          ['총 근무', records.totalDays, '일'],
+          ['최장 연속', records.longestStreak, '일'],
+        ] as const).map(([label, value, unit]) => (
+          <div key={label} className='flex min-w-0 flex-col items-center gap-0.5'>
+            <span className='text-[12px] text-label-2'>{label}</span>
+            <span className='text-[20px] font-semibold tabular-nums text-label'>
+              <AnimatedNumber value={value} formatter={n => Math.round(n).toLocaleString('ko-KR')} />
+              <span className='ml-0.5 text-[13px] font-normal text-label-2'>{unit}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <Row icon='clock' label='이번 달 · 지난달' value={`${records.thisMonthHours}시간 · ${records.lastMonthHours}시간`}
+        sub={records.lastMonthHours > 0 && diff !== 0 ? `지난달보다 ${Math.abs(diff)}시간 ${diff > 0 ? '더' : '덜'} 일했어요` : undefined} />
+      {records.popups.length > 0 && (
+        <div className='flex flex-col gap-2 px-4 py-3'>
+          <span className='text-[13px] text-label-2'>함께한 팝업 {records.popups.length}곳</span>
+          <div className='flex flex-wrap gap-1.5'>
+            {records.popups.map(p => (
+              <span key={p.id} className='rounded-full bg-fill px-2.5 py-1 text-[13px] text-label'>
+                {p.name} <span className='tabular-nums text-label-2'>{p.days}일</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className='flex flex-col gap-2 px-4 py-3'>
+        <span className='text-[13px] text-label-2'>기록 {done}/{milestones.length}</span>
+        <div className='flex flex-wrap gap-1.5'>
+          {milestones.map(m => (
+            <span key={m.key} className={`rounded-full px-2.5 py-1 text-[13px] ${m.achieved ? 'bg-tint/12 font-semibold text-tint' : 'bg-fill text-label-3'}`}>
+              {m.label}{m.progress && <span className='ml-1 tabular-nums text-[12px]'>{m.progress}</span>}
+            </span>
+          ))}
+        </div>
       </div>
     </Group>
   )
