@@ -92,6 +92,8 @@ export interface StaffProfile {
   auto_created?: boolean;
   user_profile_id: string | null;
   sort_order: number;
+  /** 출근부(키오스크) 명단에서 숨김 — 오늘 주방 근무표에 있으면 그래도 보인다 */
+  attendance_hidden?: boolean;
   created_at: string;
   updated_at: string;
 }
