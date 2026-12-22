@@ -4,20 +4,22 @@
 // 퇴근하면 실측 시각이 그날의 배정 행(roster_assignments)에 덮어써지고, 급여·근무표는 그 행을 그대로 읽는다.
 // 테이블·RPC의 이유는 supabase/migrations/20261014092902_create_attendance_records.sql 참고.
 
+import { after } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin-client'
 import type { ApiResponse } from '@/types/api'
 import { addDays, kstToday } from '@/lib/date'
 import {
   ATTENDANCE_LAUNCH_DATE, OPEN_WINDOW_HOURS, isAttendanceBreak, isWithinOpenWindow, kstDateOf, kstHHMMOf, kstHHMMSSOf, kstInstant,
-  resolveClockOutTimes, isBreakShort, payrollMonthKey,
+  formatWorkedDuration, resolveClockOutTimes, isBreakShort, payrollMonthKey,
 } from '@/lib/attendance'
-import { crossesMidnight, paidMinutes } from '@/lib/workhours'
+import { crossesMidnight, formatTimeRange, paidMinutes } from '@/lib/workhours'
 import { normalizePhone } from '@/lib/phone'
 import { materializeFromShift, shiftStartPriority } from '@/lib/roster/query-helpers'
 import { isWeekendDay } from '@/lib/staffing'
+import { notifyDiscord } from '@/lib/discord'
 import { queryMissingClockIns, type MissingClockIn } from '@/lib/attendance-queries'
 import { z } from 'zod'
-import { wrap, requireAdmin, requireKioskOrAdmin, requireManagerOrAdmin } from './_base'
+import { ExpectedError, wrap, requireAdmin, requireKioskOrAdmin, requireManagerOrAdmin } from './_base'
 
 export type AttendanceStatus = 'open' | 'closed' | 'voided'
 export type { MissingClockIn }
@@ -266,7 +268,7 @@ async function verifyStaffPhone(staffId: number, phoneInput: string): Promise<{ 
   const account = (Array.isArray(data.user_profiles) ? data.user_profiles[0] : data.user_profiles) as { phone: string | null } | null
   const registered = normalizePhone(data.phone || account?.phone || '')
   if (!registered) throw new Error(`${data.name}님의 전화번호가 등록되어 있지 않습니다. 관리자에게 문의하세요.`)
-  if (normalizePhone(phoneInput) !== registered) throw new Error('전화번호가 일치하지 않습니다.')
+  if (normalizePhone(phoneInput) !== registered) throw new ExpectedError('전화번호가 일치하지 않습니다.')
   return { name: data.name }
 }
 
@@ -280,8 +282,8 @@ export async function clockIn(staffId: number, phone: string): Promise<ApiRespon
     const workDate = kstDateOf(nowMs)
 
     const current = pickCurrentRecord(await fetchLiveRecords(nowMs, workDate, staffId), workDate, nowMs)
-    if (current?.work_date === workDate) throw new Error(`${staff.name}님은 오늘 이미 출근 처리되었습니다.`)
-    if (current) throw new Error(`${staff.name}님의 어제 근무가 아직 퇴근 처리되지 않았습니다. 퇴근을 먼저 눌러주세요.`)
+    if (current?.work_date === workDate) throw new ExpectedError(`${staff.name}님은 오늘 이미 출근 처리되었습니다.`)
+    if (current) throw new ExpectedError(`${staff.name}님의 어제 근무가 아직 퇴근 처리되지 않았습니다. 퇴근을 먼저 눌러주세요.`)
     // 퇴근이 배정 행을 덮어쓰므로, 지급 완료로 찍힌 달에 기록하면 이미 지급한 금액이 조용히 바뀐다
     await assertMonthNotSettled(staffId, workDate)
 
@@ -326,9 +328,13 @@ export async function clockIn(staffId: number, phone: string): Promise<ApiRespon
       if (unscheduled && assignmentId != null) {
         await supabaseAdmin.from('roster_assignments').delete().eq('id', assignmentId)
       }
-      if (insertError.code === '23505') throw new Error(`${staff.name}님은 오늘 이미 출근 처리되었습니다.`)
+      if (insertError.code === '23505') throw new ExpectedError(`${staff.name}님은 오늘 이미 출근 처리되었습니다.`)
       throw new Error(insertError.message)
     }
+    // 응답 후 전송 — 키오스크가 웹훅 왕복을 기다리지 않는다
+    after(() => notifyDiscord('add', '🟢 출근', `**${staff.name}** 님이 ${kstHHMMOf(nowMs)}에 출근했어요.`, [
+      { name: '근무표', value: unscheduled ? '오늘 근무표에 없던 출근' : assignment?.start_time ? `${assignment.start_time.slice(0, 5)} 출근 예정` : '' },
+    ], '/attendance'))
     return { name: staff.name, time: kstHHMMSSOf(nowMs) }
   })
 }
@@ -340,7 +346,7 @@ export async function clockOut(
 ): Promise<ApiResponse<ClockOutDone>> {
   return wrap(async () => {
     await requireKioskOrAdmin()
-    if (!isAttendanceBreak(breakMinutes)) throw new Error('휴게시간을 선택하세요.')
+    if (!isAttendanceBreak(breakMinutes)) throw new ExpectedError('휴게시간을 선택하세요.')
 
     const { data, error } = await supabaseAdmin
       .from('attendance_records')
@@ -352,10 +358,10 @@ export async function clockOut(
     const rec = data as RecordRow
     const { name } = await verifyStaffPhone(rec.staff_id, String(phone ?? ''))
     const nowMs = Date.now()
-    if (rec.status !== 'open') throw new Error(`${name}님은 이미 퇴근 처리되었습니다.`)
+    if (rec.status !== 'open') throw new ExpectedError(`${name}님은 이미 퇴근 처리되었습니다.`)
     const clockInMs = Date.parse(rec.clock_in_at)
     if (!isWithinOpenWindow(clockInMs, nowMs)) {
-      throw new Error(`출근 후 ${OPEN_WINDOW_HOURS}시간이 지나 퇴근을 기록할 수 없습니다. 관리자에게 문의하세요.`)
+      throw new ExpectedError(`출근 후 ${OPEN_WINDOW_HOURS}시간이 지나 퇴근을 기록할 수 없습니다. 관리자에게 문의하세요.`)
     }
     if (rec.assignment_id == null) throw new Error('연결된 근무가 없습니다. 관리자에게 문의하세요.')
 
@@ -368,7 +374,7 @@ export async function clockOut(
     const shift = assignment.roster_shifts as unknown as { break_minutes: number | null } | null
 
     const times = resolveClockOutTimes({ clockInMs, clockOutMs: nowMs })
-    if ('reason' in times) throw new Error(`출근(${times.startTime}) 후 1분이 지나야 퇴근할 수 있습니다.`)
+    if ('reason' in times) throw new ExpectedError(`출근(${times.startTime}) 후 1분이 지나야 퇴근할 수 있습니다.`)
 
     const { error: rpcError } = await supabaseAdmin.rpc('attendance_clock_out', {
       p_record_id: rec.id,
@@ -378,9 +384,15 @@ export async function clockOut(
       p_break_minutes: breakMinutes,
     })
     if (rpcError) {
-      if (rpcError.message.includes('ATTENDANCE_NOT_OPEN')) throw new Error(`${name}님은 이미 퇴근 처리되었습니다.`)
+      if (rpcError.message.includes('ATTENDANCE_NOT_OPEN')) throw new ExpectedError(`${name}님은 이미 퇴근 처리되었습니다.`)
       throw new Error(rpcError.message)
     }
+    const paid = paidMinutes(times.startTime, times.endTime, breakMinutes, shift?.break_minutes)
+    after(() => notifyDiscord('edit', '🏁 퇴근', `**${name}** 님이 ${times.endTime}에 퇴근했어요.`, [
+      { name: '근무', value: formatTimeRange(times.startTime, times.endTime), inline: true },
+      { name: '휴게', value: breakMinutes > 0 ? `${breakMinutes}분` : '없음', inline: true },
+      { name: '근무시간(휴게 제외)', value: formatWorkedDuration(paid), inline: true },
+    ], '/attendance'))
     return {
       name,
       time: kstHHMMSSOf(nowMs),
@@ -388,7 +400,7 @@ export async function clockOut(
       startTime: times.startTime,
       endTime: times.endTime,
       breakMinutes,
-      paidMinutes: paidMinutes(times.startTime, times.endTime, breakMinutes, shift?.break_minutes),
+      paidMinutes: paid,
     }
   })
 }
@@ -491,8 +503,8 @@ export async function recordMissedAttendance(assignmentId: number, startTime: st
   return wrap(async () => {
     await requireAdmin()
     const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/
-    if (!hhmm.test(startTime) || !hhmm.test(endTime)) throw new Error('시각은 HH:MM 형식이어야 합니다.')
-    if (startTime === endTime) throw new Error('시작과 종료가 같습니다.')
+    if (!hhmm.test(startTime) || !hhmm.test(endTime)) throw new ExpectedError('시각은 HH:MM 형식이어야 합니다.')
+    if (startTime === endTime) throw new ExpectedError('시작과 종료가 같습니다.')
 
     const { data: a, error } = await supabaseAdmin
       .from('roster_assignments')
@@ -501,7 +513,7 @@ export async function recordMissedAttendance(assignmentId: number, startTime: st
       .maybeSingle()
     if (error) throw new Error(error.message)
     if (!a) throw new Error('근무를 찾을 수 없습니다.')
-    if (a.work_date >= kstToday()) throw new Error('오늘 근무는 출근부에서 직접 찍어주세요.')
+    if (a.work_date >= kstToday()) throw new ExpectedError('오늘 근무는 출근부에서 직접 찍어주세요.')
     await assertMonthNotSettled(a.staff_id, a.work_date)
 
     const clockInMs = kstInstant(a.work_date, startTime)
@@ -516,7 +528,7 @@ export async function recordMissedAttendance(assignmentId: number, startTime: st
       .select('id')
       .single()
     if (insertError) {
-      if (insertError.code === '23505') throw new Error('이 날은 이미 출퇴근 기록이 있습니다.')
+      if (insertError.code === '23505') throw new ExpectedError('이 날은 이미 출퇴근 기록이 있습니다.')
       throw new Error(insertError.message)
     }
 
@@ -551,7 +563,7 @@ export async function voidAttendance(recordId: number): Promise<ApiResponse> {
 
     const { error: rpcError } = await supabaseAdmin.rpc('attendance_void', { p_record_id: recordId, p_user: user.id })
     if (rpcError) {
-      if (rpcError.message.includes('ATTENDANCE_ALREADY_VOIDED')) throw new Error('이미 취소된 기록입니다.')
+      if (rpcError.message.includes('ATTENDANCE_ALREADY_VOIDED')) throw new ExpectedError('이미 취소된 기록입니다.')
       throw new Error(rpcError.message)
     }
   })
