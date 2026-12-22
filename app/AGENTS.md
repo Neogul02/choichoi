@@ -48,6 +48,8 @@ export async function myAction(arg: string): Promise<ApiResponse<MyType>> {
 - `wrap<T>()`이 try/catch·오류 메시지 변환을 전담한다 — 액션마다 try/catch를 쓰지 않는다.
   단, Next 내부 제어흐름 오류(redirect 등)는 `isNextInternalControlFlowError`로 되던져야 하므로
   `wrap`을 쓰지 않고 직접 try/catch하는 액션도 있다(그 패턴을 복사해 쓸 것).
+- 사용자가 다시 하면 풀리는 실패(입력 실수·중복 누름)는 `ExpectedError`로 던진다 — 화면에는 보이고
+  Discord 오류 알림은 가지 않는다. 관리자가 손봐야 하는 문제는 일반 `Error`로 둔다.
 - **역할 검사 없는 내부 구현 함수를 export하지 말 것.** export하는 순간 인증 없는 공개
   엔드포인트가 생긴다. `fetchRosterShiftsUnchecked`처럼 `Unchecked` 접미사를 붙여 모듈 안에만 둔다.
 - 반환은 항상 `ApiResponse<T>` (`{ success, data?, error? }`). 클라이언트는 `r.success`로 분기한다.

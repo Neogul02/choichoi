@@ -35,9 +35,19 @@ export class AuthError extends Error {
   }
 }
 
+// 사용자가 고쳐서 다시 하면 되는 실패(입력 실수·중복 누름 등) — 화면에는 그대로 보여주되 Discord 오류 알림은 보내지 않는다.
+// 관리자가 손봐야 풀리는 문제(설정 누락·DB 오류)에는 쓰지 말 것 — 알림이 사라져 아무도 모르게 된다.
+export class ExpectedError extends Error {
+  readonly expected = true;
+  constructor(message: string) {
+    super(message);
+    this.name = 'ExpectedError';
+  }
+}
+
 // instanceof는 같은 모듈이 여러 서버 청크로 중복 번들되면 실패할 수 있어 expected 플래그도 함께 본다
 export function isExpectedError(e: unknown): boolean {
-  if (e instanceof AuthError) return true;
+  if (e instanceof AuthError || e instanceof ExpectedError) return true;
   return typeof e === 'object' && e !== null && (e as { expected?: unknown }).expected === true;
 }
 
@@ -47,7 +57,7 @@ export async function wrap<T>(fn: () => Promise<T>): Promise<ApiResponse<T>> {
   } catch (e) {
     if (isNextInternalControlFlowError(e)) throw e;
     const message = extractErrorMessage(e);
-    // 미인증·권한 없음은 정상 동작이므로 오류 알림을 보내지 않는다
+    // 미인증·권한 없음·입력 실수는 정상 동작이므로 오류 알림을 보내지 않는다
     if (isExpectedError(e)) return { success: false, error: message };
     // 어느 액션에서 났는지 스택 상단으로 식별 — 응답 후 전송(after)이라 응답을 막지 않고, 서버리스에서도 완료 보장
     const stack = e instanceof Error && e.stack ? e.stack.split('\n').slice(1, 4).join('\n') : null;
