@@ -512,6 +512,9 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
           setTodaySales(result.sales)
           // 응답에 온 합계를 캐시에 바로 넣는다 — 다시 조회하지 않는다
           queryClient.setQueryData(queryKeys.todaySales(popupId), result.sales)
+        } else {
+          // 주문은 저장됐는데 합계만 못 받은 경우 — 다시 조회한다
+          queryClient.invalidateQueries({ queryKey: queryKeys.todaySales(popupId) })
         }
         setFlashKey((k) => k + 1)
 

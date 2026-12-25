@@ -38,6 +38,7 @@ const SaveOrderSchema = z.object({
 /**
  * 주문 저장 + 오늘 합계를 함께 돌려준다. 합계는 orders만 보므로 주문 행이 생긴 뒤 order_items 삽입과
  * 동시에 조회한다(결제마다 DB 왕복 1회 절약).
+ * 합계 조회만 실패하면 sales는 null — 이미 저장된 주문을 실패로 알리면 '다시 시도'가 중복으로 처리돼 알림이 빠진다.
  * requestId가 이미 저장된 주문이면(응답만 잃고 '다시 시도') 새로 넣지 않고 그 주문을 돌려준다.
  */
 async function createOrder(
@@ -46,7 +47,7 @@ async function createOrder(
   cashierName?: string,
   popupId?: string | number | null,
   requestId?: string,
-): Promise<{ order: Order; sales: TodaysSales; duplicate?: boolean }> {
+): Promise<{ order: Order; sales: TodaysSales | null; duplicate?: boolean }> {
   const { data: order, error: orderError } = await supabaseAdmin
     .from('orders')
     .insert([
@@ -70,7 +71,7 @@ async function createOrder(
         .eq('client_request_id', requestId)
         .maybeSingle()
       if (findError) throw findError
-      if (existing) return { order: existing as Order, sales: await getTodaysSales(popupId), duplicate: true }
+      if (existing) return { order: existing as Order, sales: await getTodaysSales(popupId).catch(logSalesError), duplicate: true }
     }
     throw orderError
   }
@@ -85,12 +86,11 @@ async function createOrder(
       subtotal: item.price * item.count,
     }))
 
-  // 합계 조회 실패가 항목 삽입 실패 정리(아래)를 건너뛰지 않게 결과로 받아 둔다
-  const [{ error: itemsError }, salesRes] = await Promise.all([
+  const [{ error: itemsError }, sales] = await Promise.all([
     orderItems.length > 0
       ? supabaseAdmin.from('order_items').insert(orderItems)
       : Promise.resolve({ error: null }),
-    getTodaysSales(popupId).then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e })),
+    getTodaysSales(popupId).catch(logSalesError),
   ])
   if (itemsError) {
     // orders와 order_items 삽입이 한 트랜잭션이 아니라, 여기서 실패하면 항목 없는 유령 주문이
@@ -98,10 +98,13 @@ async function createOrder(
     await supabaseAdmin.from('orders').delete().eq('id', order.id)
     throw itemsError
   }
-  if ('e' in salesRes) throw salesRes.e
-  const sales = salesRes.v
 
   return { order: order as Order, sales }
+}
+
+function logSalesError(err: unknown): null {
+  console.error('[saveOrder] 오늘 합계 조회 실패(주문은 저장됨):', extractErrorMessage(err))
+  return null
 }
 
 async function deleteOrder(id: number): Promise<void> {
@@ -308,22 +311,28 @@ export async function saveOrder(items: OrderItemInput[], totalPrice: number, cas
     // '다시 시도'로 이미 저장된 주문을 돌려받은 경우는 알림도 이미 갔다 — 두 번 보내지 않는다
     if (!duplicate) after(async () => {
       try {
-        const popupName = popupId && popupId !== '0' ? await getPopupEventName(Number(popupId)) : null;
         const { start, end } = getKSTDateBounds();
-        const menuToday = await getMenuSalesByPeriod(start, end, popupId);
+        // 부가 정보 조회가 실패해도 알림은 보낸다 — 못 읽은 칸만 비운다
+        const [popupName, menuToday, today] = await Promise.all([
+          popupId && popupId !== '0' ? getPopupEventName(Number(popupId)).catch(() => '팝업 이름 확인 실패') : null,
+          getMenuSalesByPeriod(start, end, popupId).catch(() => []),
+          sales ?? getTodaysSales(popupId).catch(() => null),
+        ]);
         const { notifyDiscord } = await import('@/lib/discord');
         const won = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
         const count = items.reduce((s, i) => s + i.count, 0);
-        await notifyDiscord('order', `🧾 오늘 ${sales.totalOrders}번째 주문`, `**${popupName ?? '팝업 미지정'}** · ${won(totalPrice)} (${count}개)`, [
+        await notifyDiscord('order', today ? `🧾 오늘 ${today.totalOrders}번째 주문` : '🧾 새 주문', `**${popupName ?? '팝업 미지정'}** · ${won(totalPrice)} (${count}개)`, [
           { name: '주문 내역', value: items.map((i) => `${i.name} ×${i.count}  ${won(i.price * i.count)}`).join('\n') },
           { name: '캐셔', value: cashierName || '-', inline: true },
-          { name: '오늘 누적', value: `${won(sales.totalRevenue)} · ${sales.totalOrders}건`, inline: true },
+          { name: '오늘 누적', value: today ? `${won(today.totalRevenue)} · ${today.totalOrders}건` : '-', inline: true },
           { name: '오늘 메뉴별 판매', value: [...menuToday].sort((a, b) => b.totalQuantity - a.totalQuantity).map((m) => `${m.name} ${m.totalQuantity}개`).join(', ') || '-' },
         ], '/stats');
-      } catch { /* 알림 실패는 무시 */ }
+      } catch (err) {
+        console.error('[saveOrder] 주문 알림 실패:', extractErrorMessage(err));
+      }
     });
 
-    return { success: true, orderId: order.id, dailyOrderNumber: sales.totalOrders, sales };
+    return { success: true, orderId: order.id, dailyOrderNumber: sales?.totalOrders, sales: sales ?? undefined };
   } catch (error) {
     const msg = extractErrorMessage(error);
     console.error('[saveOrder] Critical failure:', msg);
