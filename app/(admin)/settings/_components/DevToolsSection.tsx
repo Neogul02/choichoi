@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { fetchMenuItems, getAllMenu, fetchPopupMenuHidden } from '@/app/actions/menu';
+import { fetchMenuItems, getAllMenu, fetchPopupMenuHidden, fetchPopupMenuPrices } from '@/app/actions/menu';
 import { fetchTodaysSales, fetchTodaysOrdersWithItems, fetchHourlySalesByPopup } from '@/app/actions/orders';
 import {
   fetchMonthlySalesCalendar, fetchTodaysSalesForStats, fetchTodaysSalesByPopupForStats, fetchLifetimeSalesTotals,
@@ -42,9 +42,10 @@ const kstDayISO = (d: string) => ({ start: new Date(`${d}T00:00:00+09:00`).toISO
 
 // 화면들이 실제로 쓰는 조회 액션 — 결과·응답 시간을 그 자리에서 본다(쓰기 액션은 넣지 않는다)
 const API_ACTIONS: { label: string; desc: string; fn: () => Promise<unknown> }[] = [
-  { label: 'fetchMenuItems(진행 팝업)', desc: 'POS 메뉴 — 활성 메뉴 중 그 팝업에서 끈 메뉴(popup_menu_hidden) 제외', fn: async () => fetchMenuItems(await currentPopupId()) },
+  { label: 'fetchMenuItems(진행 팝업)', desc: 'POS 메뉴 — 활성 메뉴 중 그 팝업에서 끈 메뉴(popup_menu_hidden) 제외, 가격은 팝업 가격(popup_menu_prices) 우선', fn: async () => fetchMenuItems(await currentPopupId()) },
   { label: 'getAllMenu', desc: '전체 메뉴 — 비활성 포함(설정 › 메뉴)', fn: getAllMenu },
   { label: 'fetchPopupMenuHidden', desc: '팝업별로 끈 메뉴 목록', fn: fetchPopupMenuHidden },
+  { label: 'fetchPopupMenuPrices', desc: '팝업별로 따로 정한 가격 목록', fn: fetchPopupMenuPrices },
   { label: 'fetchPopupEvents', desc: '팝업 목록 — 기간·활성·수수료(fee_percent)', fn: fetchPopupEvents },
   { label: 'fetchTodaysSales', desc: 'POS 오늘 합계 — 결제 번호에 쓰는 원본(정정 미반영)', fn: () => fetchTodaysSales() },
   { label: 'fetchTodaysSalesForStats', desc: '통계 오늘 합계 — 수기 정정 반영(get_day_sales)', fn: fetchTodaysSalesForStats },

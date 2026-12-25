@@ -318,6 +318,7 @@ types/
 |-------|-------------|-------|
 | `menu_items` | `id`, `name`, `price`, `color` (hex), `emoji`, `is_active`, `display_order` | Soft delete |
 | `popup_menu_hidden` | `popup_id`, `menu_item_id` | Menus a pop-up does not sell (no row = sold) |
+| `popup_menu_prices` | `popup_id`, `menu_item_id`, `price` | Price a pop-up charges instead of `menu_items.price` (no row = base price) |
 | `orders` | `id`, `total_price`, `payment_method`, `payment_status`, `cashier_name`, `is_prepared`, `popup_id`, `client_request_id` (unique), `created_at` | KST filtering is applied at query time; `client_request_id` makes a retried checkout save once |
 | `order_items` | `order_id`, `menu_item_id`, `quantity`, `unit_price`, `subtotal` | Kept for FK integrity |
 | `popup_events` | `id`, `name`, `start_date`, `end_date`, `is_active`, `fee_percent` | The popup name itself doubles as the store identity; the fee rate drives the expected settlement in analytics |

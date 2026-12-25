@@ -63,12 +63,13 @@ export default function PopupManualEntryModal({ popupId, popupName, startDate, e
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    fetchMenuItems().then((res) => {
+    // 가격은 이 팝업 가격, 지금은 끈 메뉴도 지난 판매를 넣을 수 있게 포함한다
+    fetchMenuItems(popupId, true).then((res) => {
       if (res.success && res.data) setMenuItems(res.data);
       else if (!res.success) toast.error(`메뉴 조회 실패: ${res.error}`);
       setLoadingMenu(false);
     });
-  }, []);
+  }, [popupId]);
 
   useEffect(() => {
     fetchManualHourlySales(popupId).then((res) => {

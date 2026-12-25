@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { wrap, requireAdmin } from './_base';
 import { supabaseAdmin } from '@/lib/supabase-admin-client';
 import { getKSTDateBounds, kstToday } from '@/lib/date';
-import { getMenuSalesByPeriod } from '@/lib/menuSales';
+import { getMenuSalesByPeriod, getPopupMenuPrices } from '@/lib/menuSales';
+import { popupMenuPrice } from '@/lib/popupMenuPrice';
 import { pickDayHourly, type DayHourRow } from '@/lib/dayDetail';
 import { fetchTodaysSalesByPopup } from './orders';
 import type {
@@ -236,24 +237,30 @@ async function deleteDailySales(id: number): Promise<void> {
 }
 
 async function getManualMenuSalesForPopup(popupId: number): Promise<MenuSalesItem[]> {
-  const { data, error } = await supabaseAdmin
-    .from('manual_menu_sales')
-    .select('quantity, menu_items(id, name, price, color)')
-    .eq('popup_id', popupId)
+  const [{ data, error }, prices] = await Promise.all([
+    supabaseAdmin
+      .from('manual_menu_sales')
+      .select('quantity, menu_items(id, name, price, color)')
+      .eq('popup_id', popupId),
+    getPopupMenuPrices([popupId]),
+  ])
   if (error) throw error
   type MenuItemRef = { id: number; name: string; price: number; color: string }
   type Row = { quantity: number; menu_items: MenuItemRef | MenuItemRef[] | null }
   return ((data ?? []) as unknown as Row[])
     .map((row) => ({ quantity: row.quantity, item: Array.isArray(row.menu_items) ? row.menu_items[0] : row.menu_items }))
     .filter((row): row is { quantity: number; item: MenuItemRef } => Boolean(row.item))
-    .map((row) => ({
-      id: row.item.id,
-      name: row.item.name,
-      price: Number(row.item.price),
-      color: row.item.color,
-      totalQuantity: row.quantity,
-      totalRevenue: row.quantity * Number(row.item.price),
-    }))
+    .map((row) => {
+      const price = popupMenuPrice(prices, popupId, row.item)
+      return {
+        id: row.item.id,
+        name: row.item.name,
+        price,
+        color: row.item.color,
+        totalQuantity: row.quantity,
+        totalRevenue: row.quantity * price,
+      }
+    })
 }
 
 async function upsertManualMenuSales(
@@ -300,12 +307,15 @@ async function getManualDailyMenuSales(popupId: number, saleDate: string): Promi
 // 기간 내 날짜별 수기 입력을 메뉴 단위로 합산 — 실주문이 전혀 없던 메뉴도 누락 없이 포함하도록
 // menu_items를 조인해 이름/단가/색상까지 함께 반환한다 (applyMenuManualOverrides가 그대로 병합 가능한 형태)
 async function getManualDailyMenuSalesAggregate(popupId: number, startDate: string, endDate: string): Promise<MenuSalesItem[]> {
-  const { data, error } = await supabaseAdmin
-    .from('manual_daily_menu_sales')
-    .select('quantity, menu_items(id, name, price, color)')
-    .eq('popup_id', popupId)
-    .gte('sale_date', startDate)
-    .lte('sale_date', endDate)
+  const [{ data, error }, prices] = await Promise.all([
+    supabaseAdmin
+      .from('manual_daily_menu_sales')
+      .select('quantity, menu_items(id, name, price, color)')
+      .eq('popup_id', popupId)
+      .gte('sale_date', startDate)
+      .lte('sale_date', endDate),
+    getPopupMenuPrices([popupId]),
+  ])
   if (error) throw error
   type MenuItemRef = { id: number; name: string; price: number; color: string }
   type Row = { quantity: number; menu_items: MenuItemRef | MenuItemRef[] | null }
@@ -314,7 +324,7 @@ async function getManualDailyMenuSalesAggregate(popupId: number, startDate: stri
     const item = Array.isArray(row.menu_items) ? row.menu_items[0] : row.menu_items
     if (!item) continue
     const qty = (agg.get(item.id)?.totalQuantity ?? 0) + row.quantity
-    const price = Number(item.price)
+    const price = popupMenuPrice(prices, popupId, item)
     agg.set(item.id, { id: item.id, name: item.name, price, color: item.color, totalQuantity: qty, totalRevenue: qty * price })
   }
   return [...agg.values()]
@@ -576,15 +586,17 @@ async function getMenuSalesWithOverrides(date: string, popupId: number | null): 
 
   // 전체 범위면 정정한 팝업별 POS 품목을 따로 받아 그 팝업 몫만 뺀다
   const popupIds = [...new Set(manual.map(m => m.popupId))]
-  const posByPopup = new Map<number, MenuSalesItem[]>(
+  const [prices, posEntries] = await Promise.all([
+    getPopupMenuPrices(popupIds),
     popupId != null
-      ? [[popupId, pos]]
-      : await Promise.all(popupIds.map(async id => [id, await getMenuSalesByPeriod(start, end, id)] as const)),
-  )
+      ? [[popupId, pos] as const]
+      : Promise.all(popupIds.map(async id => [id, await getMenuSalesByPeriod(start, end, id)] as const)),
+  ])
+  const posByPopup = new Map<number, MenuSalesItem[]>(posEntries)
 
   const byId = new Map(pos.map(m => [m.id, { ...m }]))
   for (const m of manual) {
-    const price = Number(m.item.price)
+    const price = popupMenuPrice(prices, m.popupId, m.item)
     const raw = posByPopup.get(m.popupId)?.find(p => p.id === m.item.id)
     const cur = byId.get(m.item.id) ?? { id: m.item.id, name: m.item.name, price, color: m.item.color, totalQuantity: 0, totalRevenue: 0 }
     cur.totalQuantity += m.quantity - (raw?.totalQuantity ?? 0)

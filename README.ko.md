@@ -313,6 +313,7 @@ Supabase(PostgreSQL) 기준 31개 테이블.
 |--------|-----------|------|
 | `menu_items` | `id`, `name`, `price`, `color`(hex), `emoji`, `is_active`, `display_order` | 소프트 딜리트 |
 | `popup_menu_hidden` | `popup_id`, `menu_item_id` | 그 팝업에서 팔지 않는 메뉴만 기록(없으면 판매) |
+| `popup_menu_prices` | `popup_id`, `menu_item_id`, `price` | 기본 가격(`menu_items.price`)과 다르게 파는 메뉴만 기록(없으면 기본 가격) |
 | `orders` | `id`, `total_price`, `payment_method`, `payment_status`, `cashier_name`, `is_prepared`, `popup_id`, `client_request_id`(unique), `created_at` | KST 기준 필터링은 조회 시점에 처리, `client_request_id`로 '다시 시도'해도 한 번만 저장 |
 | `order_items` | `order_id`, `menu_item_id`, `quantity`, `unit_price`, `subtotal` | FK 보존 목적 |
 | `popup_events` | `id`, `name`, `start_date`, `end_date`, `is_active`, `fee_percent` | 팝업 이름 자체가 매장을 겸함, 수수료율은 통계 정산 예상에 사용 |
