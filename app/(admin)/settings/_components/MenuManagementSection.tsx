@@ -6,10 +6,11 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 import { ListSkeleton } from '@/components/Skeleton';
 import { Group, Row, FieldRow, Switch } from '@/components/ios';
 import {
-  getAllMenu, createNewMenuItem, editMenuItem, removeMenuItem, reorderMenuItems, fetchPopupMenuHidden, setPopupMenuSelling,
+  getAllMenu, createNewMenuItem, editMenuItem, removeMenuItem, reorderMenuItems, fetchPopupMenuHidden, fetchPopupMenuPrices, setPopupMenuSelling,
 } from '@/app/actions/menu';
 import { fetchPopupEvents } from '@/app/actions/schedule';
 import { kstToday } from '@/lib/date';
+import { popupMenuPrice, popupPriceKey } from '@/lib/popupMenuPrice';
 import { getShortcutBadgeColors } from '@/lib/utils';
 import type { MenuItem, PopupEvent } from '@/types/database';
 import SettingsSheet, { SheetAction, sheetInputCls } from './SettingsSheet';
@@ -37,13 +38,15 @@ const COLOR_PALETTE: { name: string; value: string }[] = [
 /** POS 단축키는 1~9번까지 — 목록 순서가 곧 POS 카드 순서·단축키 번호다 */
 const SHORTCUT_MAX = 9;
 
-type Draft = { name: string; price: string; color: string; isDiscount: boolean };
-const EMPTY_DRAFT: Draft = { name: '', price: '', color: COLOR_PALETTE[0].value, isDiscount: false };
+/** popupPrice는 고른 팝업에서만 받는 가격 — 비우면 기본 가격(price)으로 판다 */
+type Draft = { name: string; price: string; popupPrice: string; color: string; isDiscount: boolean };
+const EMPTY_DRAFT: Draft = { name: '', price: '', popupPrice: '', color: COLOR_PALETTE[0].value, isDiscount: false };
 
 /** 시트 상태 — 새로 만들기 / 기존 메뉴 고치기 */
 type SheetState = { mode: 'create' } | { mode: 'edit'; item: MenuItem };
 
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
+const priceLabel = (n: number) => (n < 0 ? `${won(-n)} 할인` : won(n));
 
 /**
  * 목록 맨 앞 둥근 표 — POS 카드 오른쪽 위 단축키 배지와 같은 모양·색이라, 여기서 순서를 바꾸면
@@ -84,17 +87,21 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
   // 팝업별 판매 — 진행 중·예정 팝업 하나를 골라 그 팝업 기준 스위치 한 열만 보여준다(끈 것만 popup_menu_hidden에 기록)
   const [sellPopups, setSellPopups] = useState<PopupEvent[]>([]);
   const [hiddenKeys, setHiddenKeys] = useState<Set<string>>(new Set());
+  // 팝업별로 따로 정한 가격(popup_menu_prices) — 못 읽었으면 null이고, 있는 값을 모르고 지우지 않게 입력칸을 숨긴다
+  const [popupPrices, setPopupPrices] = useState<Map<string, number> | null>(null);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
   const [sellPopupId, setSellPopupId] = useState<number | null>(null);
   const sellPopup = sellPopups.find(p => p.id === sellPopupId) ?? sellPopups[0] ?? null;
 
   useEffect(() => {
     const today = kstToday();
-    Promise.all([fetchPopupEvents(), fetchPopupMenuHidden()]).then(([pRes, hRes]) => {
+    Promise.all([fetchPopupEvents(), fetchPopupMenuHidden(), fetchPopupMenuPrices()]).then(([pRes, hRes, prRes]) => {
       if (pRes.success && pRes.data) {
         setSellPopups(pRes.data.filter(p => p.is_active && p.end_date >= today).sort((a, b) => a.start_date.localeCompare(b.start_date)));
       }
       if (hRes.success && hRes.data) setHiddenKeys(new Set(hRes.data.map(h => `${h.popupId}|${h.menuItemId}`)));
+      if (prRes.success && prRes.data) setPopupPrices(new Map(prRes.data.map(p => [popupPriceKey(p.popupId, p.menuItemId), p.price])));
+      else toast.error(`팝업별 가격을 불러오지 못했습니다: ${prRes.error}`);
     });
   }, []);
 
@@ -127,9 +134,11 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
   // ── 시트 열기 ──────────────────────────────────────────
   const openCreate = () => { setDraft(EMPTY_DRAFT); setSheet({ mode: 'create' }); };
   const openEdit = (item: MenuItem) => {
+    const own = sellPopup ? popupPrices?.get(popupPriceKey(sellPopup.id, item.id)) : undefined;
     setDraft({
       name: item.name,
       price: String(Math.abs(item.price)),
+      popupPrice: own == null ? '' : String(Math.abs(own)),
       color: /^#[0-9A-Fa-f]{6}$/.test(item.color) ? item.color : COLOR_PALETTE[0].value,
       isDiscount: item.price < 0,
     });
@@ -144,10 +153,15 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
     const magnitude = parseFloat(draft.price);
     if (isNaN(magnitude) || magnitude <= 0) { toast.error('가격은 0보다 큰 숫자여야 합니다'); return; }
     const price = draft.isDiscount ? -magnitude : magnitude;
+    const popupMagnitude = draft.popupPrice ? parseFloat(draft.popupPrice) : null;
+    if (popupMagnitude != null && !(popupMagnitude > 0)) { toast.error('팝업 가격은 0보다 큰 숫자여야 합니다'); return; }
+    const popupPrice = sheet.mode === 'edit' && sellPopup && popupPrices
+      ? { popupId: sellPopup.id, price: popupMagnitude == null ? null : draft.isDiscount ? -popupMagnitude : popupMagnitude }
+      : undefined;
     setIsSaving(true);
     const res = sheet.mode === 'create'
       ? await createNewMenuItem(draft.name.trim(), price, draft.color)
-      : await editMenuItem(sheet.item.id, draft.name.trim(), price, draft.color);
+      : await editMenuItem(sheet.item.id, draft.name.trim(), price, draft.color, popupPrice);
     setIsSaving(false);
     if (!res.success || !res.data) { toast.error(`오류: ${res.error}`); return; }
     const saved = res.data;
@@ -156,6 +170,14 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
       toast.success('메뉴를 추가했습니다');
     } else {
       setMenuItems(p => p.map(m => m.id === saved.id ? saved : m));
+      if (popupPrice) {
+        const key = popupPriceKey(popupPrice.popupId, saved.id);
+        setPopupPrices(prev => {
+          const next = new Map(prev);
+          if (popupPrice.price == null) next.delete(key); else next.set(key, popupPrice.price);
+          return next;
+        });
+      }
       toast.success('메뉴를 저장했습니다');
     }
     setSheet(null);
@@ -205,7 +227,8 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
 
   const editingItem = sheet?.mode === 'edit' ? sheet.item : null;
   const previewIndex = editingItem ? activeMenuItems.findIndex(m => m.id === editingItem.id) : activeMenuItems.length;
-  const previewPrice = Number(draft.price) > 0 ? (draft.isDiscount ? -1 : 1) * Number(draft.price) : null;
+  const previewMagnitude = Number(draft.popupPrice) || Number(draft.price);
+  const previewPrice = previewMagnitude > 0 ? (draft.isDiscount ? -1 : 1) * previewMagnitude : null;
 
   return (
     <>
@@ -213,7 +236,7 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
         <Group
           header="판매 기준 팝업"
           footer={sellPopup
-            ? `${sellPopup.name}에서 ${sellingCount}개를 팔아요. 스위치를 끈 메뉴는 이 팝업 POS에 보이지 않아요.`
+            ? `${sellPopup.name}에서 ${sellingCount}개를 팔아요. 스위치를 끈 메뉴는 이 팝업 POS에 보이지 않아요. 메뉴를 누르면 이 팝업에서만 받는 가격을 정할 수 있어요.`
             : undefined}
         >
           <label className="ios-row relative flex items-center gap-3 min-h-[44px] px-4 bg-white">
@@ -249,6 +272,7 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
             {activeMenuItems.map((item, index) => {
               const key = sellPopup ? `${sellPopup.id}|${item.id}` : '';
               const selling = sellPopup ? !hiddenKeys.has(key) : true;
+              const price = sellPopup && popupPrices ? popupMenuPrice(popupPrices, sellPopup.id, item) : item.price;
               const isDragged = draggedId === item.id;
               const isOver = dragOverId === item.id && draggedId !== item.id;
               return (
@@ -279,8 +303,9 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
                     <ShortcutBadge color={item.color} index={index} />
                     <span className="min-w-0 flex-1">
                       <span className={`block truncate text-[16px] leading-snug ${selling ? 'text-label' : 'text-label-3'}`}>{item.name}</span>
-                      <span className={`block text-[13px] tabular-nums ${item.price < 0 ? 'text-danger' : 'text-label-2'}`}>
-                        {item.price < 0 ? `${won(-item.price)} 할인` : won(item.price)}
+                      <span className={`block text-[13px] tabular-nums ${price < 0 ? 'text-danger' : 'text-label-2'}`}>
+                        {priceLabel(price)}
+                        {price !== item.price && <span className="text-label-3"> · 기본 {priceLabel(item.price)}</span>}
                       </span>
                     </span>
                   </button>
@@ -335,7 +360,7 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
           </section>
 
           <form id="menu-sheet-form" onSubmit={e => { e.preventDefault(); handleSave(); }} className="flex flex-col gap-6">
-            <Group>
+            <Group footer={editingItem && sellPopup && popupPrices ? `팝업 가격은 ${sellPopup.name}에서만 적용돼요. 비워 두면 기본 가격으로 팔아요.` : undefined}>
               <FieldRow label="이름">
                 <input
                   type="text" value={draft.name} maxLength={20} placeholder="예: 딸기 생크림"
@@ -344,7 +369,7 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
                   className={sheetInputCls}
                 />
               </FieldRow>
-              <FieldRow label={draft.isDiscount ? '할인 금액' : '가격'}>
+              <FieldRow label={editingItem && sellPopup ? (draft.isDiscount ? '기본 할인' : '기본 가격') : draft.isDiscount ? '할인 금액' : '가격'}>
                 <input
                   type="number" inputMode="numeric" min="0" step="100" value={draft.price} placeholder="0"
                   onChange={e => setDraft(p => ({ ...p, price: e.target.value }))}
@@ -352,6 +377,16 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
                 />
                 <span className="shrink-0 text-[16px] text-label-2">원</span>
               </FieldRow>
+              {editingItem && sellPopup && popupPrices && (
+                <FieldRow label={draft.isDiscount ? '팝업 할인' : '팝업 가격'}>
+                  <input
+                    type="number" inputMode="numeric" min="0" step="100" value={draft.popupPrice} placeholder={draft.price || '0'}
+                    onChange={e => setDraft(p => ({ ...p, popupPrice: e.target.value }))}
+                    className={sheetInputCls}
+                  />
+                  <span className="shrink-0 text-[16px] text-label-2">원</span>
+                </FieldRow>
+              )}
               <Row>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[16px] leading-snug text-label">할인 메뉴</span>
