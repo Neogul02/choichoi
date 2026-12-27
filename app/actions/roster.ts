@@ -9,6 +9,8 @@ import { signAvatarPaths } from '@/lib/avatar-server'
 import { addDays, kstToday, kstYearMonth, ymdToDateStr, monthEndDateStr } from '@/lib/date'
 import { wrap, requireAuth, requireAdmin, requireManagerOrAdmin } from './_base'
 import { isWeekendDay, type WeekendConfig } from '@/lib/staffing'
+import { selectAllRows } from '@/lib/selectAllRows'
+import type { HiringPopup, HiringSource } from '@/lib/roster/hiring'
 import { buildMyRecords, type MyRecords, type WorkDay } from '@/lib/myRecords'
 import { ASSIGNMENT_COLUMNS, SNAPSHOT_COLUMNS, DEFAULT_SHIFTS, applyUnitFilter, castAssignment, castAssignments, isAllPopups, materializeFromShift } from '@/lib/roster/query-helpers'
 
@@ -320,6 +322,47 @@ export async function fetchRosterRange(unit: RosterUnit, fromDate: string, toDat
   return wrap(async () => {
     await requireAdmin()
     return fetchRosterRangeUnchecked(unit, fromDate, toDate)
+  })
+}
+
+/**
+ * 구인 현황 — 아직 끝나지 않은 활성 팝업의 캐셔 파트·필요 인원·배정을 오늘부터 끝까지 한 번에 읽는다.
+ * 부족 인원 계산은 lib/roster/hiring.ts computeOpenings가 한다.
+ */
+export async function fetchHiringSource(): Promise<ApiResponse<HiringSource>> {
+  return wrap(async () => {
+    await requireAdmin()
+    const today = kstToday()
+    const popupRes = await supabaseAdmin
+      .from('popup_events')
+      .select('id, name, start_date, end_date, weekend_days, holidays_as_weekend')
+      .eq('is_active', true)
+      .gte('end_date', today)
+      .order('start_date')
+    if (popupRes.error) throw new Error(popupRes.error.message)
+    const popups = (popupRes.data ?? []) as HiringPopup[]
+    if (popups.length === 0) return { popups, shifts: [], assignments: [], requirements: [], closedDays: [] }
+    const popupIds = popups.map(p => p.id)
+
+    const [shiftRes, closedRes] = await Promise.all([
+      supabaseAdmin.from('roster_shifts').select('*').eq('staff_role', 'cashier').in('popup_id', popupIds),
+      supabaseAdmin.from('popup_closed_days').select('popup_id, closed_date, reason').in('popup_id', popupIds).gte('closed_date', today),
+    ])
+    if (shiftRes.error) throw new Error(shiftRes.error.message)
+    if (closedRes.error) throw new Error(closedRes.error.message)
+    const shifts = (shiftRes.data ?? []) as RosterShift[]
+    const shiftIds = shifts.map(s => s.id)
+
+    // 장기 팝업이 겹치면 1000행을 넘을 수 있다 — 잘리면 다 찬 날이 부족으로 보인다
+    const [assignments, requirements] = shiftIds.length === 0 ? [[], []] : await Promise.all([
+      selectAllRows<HiringSource['assignments'][number]>((from, to) => supabaseAdmin
+        .from('roster_assignments').select('work_date, shift_id')
+        .in('shift_id', shiftIds).gte('work_date', today).order('id').range(from, to)),
+      selectAllRows<HiringSource['requirements'][number]>((from, to) => supabaseAdmin
+        .from('roster_shift_requirements').select('work_date, shift_id, required')
+        .in('shift_id', shiftIds).gte('work_date', today).order('id').range(from, to)),
+    ])
+    return { popups, shifts, assignments, requirements, closedDays: closedRes.data ?? [] }
   })
 }
 
