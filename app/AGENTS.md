@@ -73,9 +73,12 @@ export async function myAction(arg: string): Promise<ApiResponse<MyType>> {
 
 ## (admin)/hr — 가장 복잡한 화면
 
-`HrPageClient.tsx`가 좌측 근무자 목록 + 우측 탭(근무표 / 급여 / 계약서 / 고용신고)을 들고 있다.
+`HrPageClient.tsx`가 좌측 근무자 목록 + 우측 탭(근무표 / 구인 / 급여 / 계약서 / 고용신고)을 들고 있다.
 근무표는 `RosterCalendar.tsx` → `roster/` 하위(`MonthGrid`·`DayCell`·`DayPanel`·`WeekMatrix`·
 `useRosterView`·`useRosterRange`)로 쪼개져 있다.
+
+구인 탭(`HiringPanel.tsx`)은 활성 팝업의 오늘 이후 캐셔 부족 인원을 달력·목록으로 보여주고 당근알바 공고를 복사한다.
+부족 인원 계산은 `lib/roster/hiring.ts`(근무표와 같은 `requiredFor`), 공고 문구는 `lib/roster/jobPost.ts`에 있다.
 
 주의할 점:
 

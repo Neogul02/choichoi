@@ -19,6 +19,7 @@ import StaffFormModal from './StaffFormModal';
 import RosterCalendar from './RosterCalendar';
 import PayrollPanel from './PayrollPanel';
 import ContractsPanel from './ContractsPanel';
+import HiringPanel from './HiringPanel';
 import StaffAssignModal from './StaffAssignModal';
 import ImportStaffFromPopupModal from './ImportStaffFromPopupModal';
 import PopupFilterPicker, { type PopupScope } from './PopupFilterPicker';
@@ -34,7 +35,7 @@ const HrContractModal = dynamic(() => import('./HrContractModal'), { ssr: false 
 const StaffContractsListModal = dynamic(() => import('./StaffContractsListModal'), { ssr: false });
 const StaffCalendarModal = dynamic(() => import('./StaffCalendarModal'), { ssr: false });
 
-type RightTab = 'roster' | 'payroll' | 'contracts';
+type RightTab = 'roster' | 'hiring' | 'payroll' | 'contracts';
 
 export interface InitialRoster {
   unit: RosterUnit;
@@ -299,7 +300,7 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
       <main className="min-h-screen p-3 md:p-5">
         {/* lg 미만 위쪽 탭: 직원 · 근무 배정 · 급여 정산 · 계약서 */}
         <div className="lg:hidden mb-3 flex rounded-xl overflow-hidden border border-hairline bg-canvas shadow-level-1">
-          {([['staff', '직원'], ['roster', '근무 배정'], ['payroll', '급여 정산'], ['contracts', '계약서']] as ['staff' | RightTab, string][]).map(([key, label]) => {
+          {([['staff', '직원'], ['roster', '근무 배정'], ['hiring', '구인'], ['payroll', '급여 정산'], ['contracts', '계약서']] as ['staff' | RightTab, string][]).map(([key, label]) => {
             const on = key === 'staff' ? mobilePane === 'staff' : mobilePane === 'right' && rightTab === key;
             return (
               <button
@@ -511,7 +512,7 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
             {/* 우측 탭 — lg 미만은 위쪽 탭이 대신한다 */}
             <div className="hidden lg:flex flex-wrap items-center gap-2">
               <div className="flex flex-wrap rounded-xl overflow-hidden border border-hairline bg-canvas shadow-level-1 w-fit">
-                {([['roster', '근무 배정'], ['payroll', '급여 정산'], ['contracts', '계약서']] as [RightTab, string][]).map(([tab, label]) => (
+                {([['roster', '근무 배정'], ['hiring', '구인'], ['payroll', '급여 정산'], ['contracts', '계약서']] as [RightTab, string][]).map(([tab, label]) => (
                   <button
                     key={tab}
                     onClick={() => setRightTab(tab)}
@@ -527,6 +528,8 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
 
             {rightTab === 'roster'
               ? <RosterCalendar staffList={staffList} popups={activePopups} allPopups={initialPopups} roleFilter={concreteRole} refreshSignal={calendarRefreshKey} initialData={initialRoster ?? undefined} />
+              : rightTab === 'hiring'
+                ? <HiringPanel />
               : rightTab === 'payroll'
                 ? <PayrollPanel
                     defaultRole={concreteRole}
