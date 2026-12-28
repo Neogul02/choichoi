@@ -175,7 +175,7 @@ export default function PopupDayPanel({ popupId, date, onChanged }: {
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
-            <p className="m-0 mt-1 text-[10px] text-ink-faint">
+            <p className="m-0 mt-1 text-[11px] text-ink-faint">
               {detail.hourlySource === 'manual' ? '※ 시간대별 수기 입력 기준' : '※ POS 주문 기준'}
               {hourlyMismatch && ` · 시간대 합계(₩${formatPrice(detail.posRevenue)})는 정정된 하루 합계와 달라요`}
             </p>
@@ -207,7 +207,7 @@ export default function PopupDayPanel({ popupId, date, onChanged }: {
           ))}
           {menuRows.length === 0 && <p className="m-0 py-3 text-center text-[12px] text-ink-faint">메뉴가 없습니다.</p>}
         </div>
-        <p className="m-0 mt-1 text-[10px] text-ink-faint">
+        <p className="m-0 mt-1 text-[11px] text-ink-faint">
           수량을 입력한 메뉴는 그 수량이 POS 기록을 대신합니다 · 0을 넣으면 POS 기록으로 돌아갑니다
           {detail.menuCorrected && ' · 이 날은 수기 입력한 메뉴가 있어요'}
         </p>

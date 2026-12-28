@@ -255,7 +255,7 @@ export default function DayPanel({
                   <button
                     onClick={() => onRequirementReset(dateStr, shift.id)}
                     title="기본 인원으로 되돌리기"
-                    className="text-[10px] text-primary-600 font-bold bg-transparent border-none cursor-pointer hover:text-primary-800 transition"
+                    className="text-[11px] text-primary-600 font-bold bg-transparent border-none cursor-pointer hover:text-primary-800 transition"
                   >
                     기본값
                   </button>
@@ -272,17 +272,17 @@ export default function DayPanel({
                       return (
                         <>
                           <TimeOfDayField value={editStart} onChange={setEditStart} ariaLabel="시작" className="shrink-0" />
-                          <span className="text-ink-faint text-[10px]">~</span>
+                          <span className="text-ink-faint text-[11px]">~</span>
                           <TimeOfDayField value={editEnd} onChange={setEditEnd} ariaLabel="종료" className="shrink-0" />
                           <span
                             title={crossesMidnight(editStart, editEnd) ? '자정을 넘겨 다음 날 끝나는 근무' : undefined}
-                            className="shrink-0 text-[10px] text-ink-faint whitespace-nowrap tabular-nums"
+                            className="shrink-0 text-[11px] text-ink-faint whitespace-nowrap tabular-nums"
                           >
                             {minutesToHours(shiftRawMinutes(editStart, editEnd))}h{crossesMidnight(editStart, editEnd) && ' 익일'}
                           </span>
                           <button
                             onClick={saveTimeEdit}
-                            className="shrink-0 text-[10px] font-bold text-white bg-primary-700 border-none rounded px-1.5 py-1 cursor-pointer hover:bg-primary-800 transition"
+                            className="shrink-0 text-[11px] font-bold text-white bg-primary-700 border-none rounded px-1.5 py-1 cursor-pointer hover:bg-primary-800 transition"
                           >
                             저장
                           </button>
@@ -294,7 +294,7 @@ export default function DayPanel({
                       <span className="text-[12px] font-bold text-ink flex-1 min-w-0 truncate">
                         {a.staff_profiles?.name ?? `#${a.staff_id}`}
                         {violations.get(a.id) && (
-                          <span className="ml-1 text-[10px]" title={violations.get(a.id)!.join(', ')}>⚠️</span>
+                          <span className="ml-1 text-[11px]" title={violations.get(a.id)!.join(', ')}>⚠️</span>
                         )}
                       </span>
                       <button
@@ -304,7 +304,7 @@ export default function DayPanel({
                           setEditEnd(a.end_time ?? shift.end_time);
                         }}
                         title="시간 수정"
-                        className={`text-[10px] bg-transparent border-none cursor-pointer transition ${a.start_time ? 'text-primary-700 font-bold' : 'text-ink-faint hover:text-primary-700'}`}
+                        className={`text-[11px] bg-transparent border-none cursor-pointer transition ${a.start_time ? 'text-primary-700 font-bold' : 'text-ink-faint hover:text-primary-700'}`}
                       >
                         {a.start_time && a.end_time ? formatTimeRange(a.start_time, a.end_time) : '기본시간'}
                       </button>
@@ -314,7 +314,7 @@ export default function DayPanel({
                         // 이미 지난 근무일의 급여까지 같이 바뀌었다 — 항상 확정값을 기록한다.
                         onClick={() => onBreakChange(a.id, a.break_minutes === 0 ? resolveBreakMinutes(null, shift.break_minutes) : 0)}
                         title="휴게시간 포함 여부 (클릭해서 전환)"
-                        className={`shrink-0 text-[10px] bg-transparent border-none cursor-pointer transition whitespace-nowrap ${
+                        className={`shrink-0 text-[11px] bg-transparent border-none cursor-pointer transition whitespace-nowrap ${
                           a.break_minutes === 0 ? 'text-rose-500 font-bold' : a.break_minutes != null ? 'text-primary-700 font-bold' : 'text-ink-faint hover:text-primary-700'
                         }`}
                       >

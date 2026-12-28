@@ -552,7 +552,7 @@ export default function PayrollPanel({ defaultRole, onRetire }: Props) {
                       }`}
                     >
                       {SORT_LABELS[key]}
-                      <span className={`ml-0.5 text-[10px] ${sort.key === key ? 'text-primary-700' : 'text-ink-faint'}`}>
+                      <span className={`ml-0.5 text-[11px] ${sort.key === key ? 'text-primary-700' : 'text-ink-faint'}`}>
                         {sort.key === key ? (sort.dir === 'asc' ? '↑' : '↓') : '⇅'}
                       </span>
                     </th>
@@ -589,7 +589,7 @@ export default function PayrollPanel({ defaultRole, onRetire }: Props) {
                         <CopyText value={row.name} label="이름">{row.name}</CopyText>
                       </div>
                       {defaults[row.staffId] && (
-                        <span className="mt-0.5 mr-1 inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded-full border bg-primary-50 text-primary-700 border-primary-700/30">
+                        <span className="mt-0.5 mr-1 inline-block text-[11px] font-semibold px-1.5 py-0.5 rounded-full border bg-primary-50 text-primary-700 border-primary-700/30">
                           {DEFAULT_DEDUCTIONS[defaults[row.staffId]]}
                         </span>
                       )}
@@ -598,13 +598,13 @@ export default function PayrollPanel({ defaultRole, onRetire }: Props) {
                       )}
                       {missingByStaff.has(row.staffId) && (
                         // 날짜를 툴팁에만 두면 폰에선 볼 수 없었다 — 배지에 바로 적고, 누르면 상세 모달에서 날짜별 계획 시간을 보여준다
-                        <div className="mt-0.5 inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded-lg border bg-rose-50 text-rose-600 border-rose-200">
+                        <div className="mt-0.5 inline-block text-[11px] font-semibold px-1.5 py-0.5 rounded-lg border bg-rose-50 text-rose-600 border-rose-200">
                           출근 기록 없음 {missingByStaff.get(row.staffId)!.length}일
                           <span className="ml-1 font-normal">· {formatMissingDates(missingByStaff.get(row.staffId)!)}</span>
                         </div>
                       )}
                       {/* 송금할 때 필요한 값(전화·계좌)을 상세 모달을 열지 않고 목록에서 바로 복사 */}
-                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5 text-[10px] text-ink-muted">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5 text-[11px] text-ink-muted">
                         {row.phone && (
                           <CopyText value={formatPhoneNumber(row.phone)} label="전화번호">{formatPhoneNumber(row.phone)}</CopyText>
                         )}
@@ -631,7 +631,7 @@ export default function PayrollPanel({ defaultRole, onRetire }: Props) {
                           {adjust !== 0 && (
                             <span
                               title={`기본급 ${row.totalPay!.toLocaleString('ko-KR')}원 + 조정 ${adjust >= 0 ? '+' : ''}${adjust.toLocaleString('ko-KR')}원`}
-                              className={`block text-[10px] font-semibold ${adjust >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}
+                              className={`block text-[11px] font-semibold ${adjust >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}
                             >
                               {adjust >= 0 ? '+' : ''}{adjust.toLocaleString('ko-KR')} 조정
                             </span>
@@ -733,7 +733,7 @@ function PensionBadge({ row }: { row: PensionRow }) {
   const eligible = row.status === 'eligible'
   return (
     <span
-      className={`mt-0.5 mr-1 inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded-lg border ${
+      className={`mt-0.5 mr-1 inline-block text-[11px] font-semibold px-1.5 py-0.5 rounded-lg border ${
         eligible ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-canvas-soft text-ink-muted border-hairline'
       }`}
       title={`${row.days}일 · ${row.hours}h · ${row.pay.toLocaleString('ko-KR')}원 (주방·캐셔 합산)`}

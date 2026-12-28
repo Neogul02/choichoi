@@ -401,11 +401,11 @@ function useIsDesktop(): boolean | null {
 }
 
 function MetaLine({ meta, saving, dirty }: { meta: { updated_by: string | null; updated_at: string } | null; saving: boolean; dirty: boolean }) {
-  if (saving) return <span className="text-[10px] text-primary-700 font-semibold shrink-0">저장 중…</span>;
-  if (dirty) return <span className="text-[10px] text-ink-faint shrink-0">자동 저장 대기…</span>;
+  if (saving) return <span className="text-[11px] text-primary-700 font-semibold shrink-0">저장 중…</span>;
+  if (dirty) return <span className="text-[11px] text-ink-faint shrink-0">자동 저장 대기…</span>;
   if (!meta?.updated_at) return null;
   return (
-    <span className="text-[10px] text-ink-faint truncate">
+    <span className="text-[11px] text-ink-faint truncate">
       {meta.updated_by ? `${meta.updated_by} · ` : ''}{formatRelative(meta.updated_at)}
     </span>
   );
@@ -414,7 +414,7 @@ function MetaLine({ meta, saving, dirty }: { meta: { updated_by: string | null; 
 function EditingBadge({ names, colors }: { names: string[]; colors: AuthorColors }) {
   if (names.length === 0) return null;
   return (
-    <div className="flex items-center gap-1 text-[10px] font-semibold text-primary-700 mb-1.5 min-w-0">
+    <div className="flex items-center gap-1 text-[11px] font-semibold text-primary-700 mb-1.5 min-w-0">
       <span className="w-1.5 h-1.5 rounded-full bg-primary-700 animate-pulse shrink-0" />
       <span className="truncate">
         {names.map((n, i) => (
@@ -439,7 +439,7 @@ function NoteFooter({ runs, length, colors }: { runs: AuthorRun[]; length: numbe
   const warn = length >= MAX_CHARS * CHAR_WARN_RATIO;
   if (authors.length === 0 && !warn) return null;
   return (
-    <div className="flex items-start justify-between gap-2 text-[10px] font-semibold min-w-0">
+    <div className="flex items-start justify-between gap-2 text-[11px] font-semibold min-w-0">
       <div className="flex flex-wrap gap-x-2 gap-y-0.5 min-w-0">
         {authors.map((a) => (
           <span key={a} className="flex items-center gap-1" style={{ color: authorColor(a, colors) ?? undefined }}>

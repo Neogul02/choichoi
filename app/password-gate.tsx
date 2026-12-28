@@ -4,6 +4,7 @@ import { hardNavigate } from '@/lib/hardNavigate'
 import { startKakao, takeKakaoStarted } from '@/lib/kakaoClient'
 import BusinessFooter from '@/components/BusinessFooter'
 import { kstToday } from '@/lib/date'
+import { withRo } from '@/lib/josa'
 import { useEffect, useRef, useState } from 'react'
 import { formatBankAccountInput, isValidBankAccount, normalizeBankAccount, BANK_ACCOUNT_MAX_DIGITS, BANK_ACCOUNT_RULE_MESSAGE } from '@/lib/bank'
 import { usePathname } from 'next/navigation'
@@ -45,6 +46,21 @@ export interface GateInitial {
   authed: boolean
   /** 로그인된 admin 세션이 관리자 코드를 아직 통과하지 않았다(코드 도입 전 세션, 쿠키 삭제 등) */
   adminCodePending?: boolean
+  /** 로그인 폼이 첫 렌더부터 쓸 활성 팝업 목록 — 로그인된 사람에게는 보내지 않는다 */
+  popups?: PopupEvent[]
+}
+
+/** 로그인 화면에서 고를 수 있는 팝업 — 끝난 것은 빼고, 오늘 운영 중 → 시작 예정 순 */
+function selectablePopups(all: PopupEvent[], today: string) {
+  // 끝난 '대구 신세계 #2'를 골라 #3 첫날 주문이 잘못 쌓인 적이 있다
+  return all
+    .filter(p => p.end_date >= today)
+    .sort((a, b) => Number(b.start_date <= today) - Number(a.start_date <= today) || a.start_date.localeCompare(b.start_date))
+}
+/** 오늘 운영 중인 팝업이 하나뿐이면 그곳을 미리 고른다 */
+function onlyOngoingId(list: PopupEvent[], today: string): number | '' {
+  const ongoing = list.filter(p => p.start_date <= today)
+  return ongoing.length === 1 ? ongoing[0].id : ''
 }
 
 type AuthUser = { id: string; user_metadata?: { name?: string }; app_metadata?: Record<string, unknown> }
@@ -78,8 +94,9 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
   const [view, setView] = useState<View>(initial?.adminCodePending ? 'admin-code' : 'login')
   // 이미 로그인된 세션의 관리자 코드 재확인 — 통과하면 로그인 후처리 없이 화면만 다시 연다
   const resumingAdminCode = useRef(!!initial?.adminCodePending)
-  const [popupEvents, setPopupEvents] = useState<PopupEvent[]>([])
-  const [selectedPopupId, setSelectedPopupId] = useState<number | 'kitchen' | ''>('')
+  const [popupEvents, setPopupEvents] = useState<PopupEvent[]>(() => selectablePopups(initial?.popups ?? [], kstToday()))
+  const [popupsLoaded, setPopupsLoaded] = useState(initial?.popups != null)
+  const [selectedPopupId, setSelectedPopupId] = useState<number | 'kitchen' | ''>(() => onlyOngoingId(popupEvents, kstToday()))
 
   // 로그인 필드
   const [loginEmail, setLoginEmail] = useState('')
@@ -152,26 +169,29 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
   useEffect(() => {
     if (hasFetchedPopupsRef.current) return
     if (pathname === '/display' || pathname === '/') return
+    // 로그인된 사람은 이 목록을 쓰지 않는다 — 화면을 열 때마다 나가던 요청을 없애고, 로그아웃되면 그때 받는다
+    if (!checked || isAuthed) return
     hasFetchedPopupsRef.current = true
-    fetchActivePopupEvents().then((result) => {
-      if (result.success && result.data) {
-        // 이미 끝난 팝업은 근무지로 고를 수 없게 뺀다 — 끝난 '대구 신세계 #2'를 골라 #3 첫날 주문이 잘못 쌓인 적이 있다.
-        // 오늘 운영 중인 팝업을 맨 위로, 그다음 시작 예정 순
+    const source = initial?.popups ? Promise.resolve({ success: true, data: initial.popups, error: undefined }) : fetchActivePopupEvents()
+    source.then((result) => {
+      setPopupsLoaded(true)
+      if (!result.success) { hasFetchedPopupsRef.current = false; setError('근무지 목록을 불러오지 못했어요. 새로고침해 주세요.'); return }
+      if (result.data) {
         const today = kstToday()
-        const list = result.data
-          .filter(p => p.end_date >= today)
-          .sort((a, b) => Number(b.start_date <= today) - Number(a.start_date <= today) || a.start_date.localeCompare(b.start_date))
+        const list = selectablePopups(result.data, today)
         setPopupEvents(list)
-        const ongoing = list.filter(p => p.start_date <= today)
-        if (ongoing.length === 1) { setSelectedPopupId(ongoing[0].id); return }
+        const only = onlyOngoingId(list, today)
+        if (only) { setSelectedPopupId(only); return }
         // 여러 곳이 운영 중이면 지난번 고른 근무지를 미리 골라 둔다 — 아직 목록에 있을 때만('0'은 주방)
         let last: string | null = null
         try { last = localStorage.getItem(POPUP_ID_KEY) } catch { /* ignore */ }
         if (last === '0') setSelectedPopupId('kitchen')
         else if (last && list.some(p => String(p.id) === last)) setSelectedPopupId(Number(last))
       }
-    })
-  }, [pathname])
+    }).catch(() => { hasFetchedPopupsRef.current = false; setPopupsLoaded(true); setError('근무지 목록을 불러오지 못했어요. 새로고침해 주세요.') })
+    // initial은 첫 렌더에만 쓰는 서버 값
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, checked, isAuthed])
 
   // 분기 페이지의 "처음이라면? 회원가입" 링크(/pos?view=signup)로 들어왔을 때 바로 회원가입 화면을 띄움
   // useSearchParams 대신 window.location을 직접 읽어 전체 앱의 정적 렌더링에 영향을 주지 않는다.
@@ -741,6 +761,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
       >
         <option value=''>선택하세요</option>
         <option value='kitchen'>주방</option>
+        {!popupsLoaded && <option value='loading' disabled>팝업 불러오는 중…</option>}
         {popupEvents.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name} ({Number(p.start_date.slice(5, 7))}/{Number(p.start_date.slice(8))}~{Number(p.end_date.slice(5, 7))}/{Number(p.end_date.slice(8))}){p.start_date <= today ? ' · 오늘 운영' : ''}
@@ -789,7 +810,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
     <div className='flex flex-col gap-2'>
       <p className='m-0 px-4 text-[13px] text-label-2'>오늘 들어갈 수 있는 근무지</p>
       {popupChoices.map(c => (
-        <Button key={String(c.id)} variant='gray' onClick={() => onPick(c.id)} disabled={isSubmitting}>{c.name}(으)로 들어가기</Button>
+        <Button key={String(c.id)} variant='gray' onClick={() => onPick(c.id)} disabled={isSubmitting}>{withRo(c.name)} 들어가기</Button>
       ))}
     </div>
   )

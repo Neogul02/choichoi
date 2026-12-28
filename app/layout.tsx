@@ -3,12 +3,18 @@ import { SpeedInsights } from '@vercel/speed-insights/next';
 // 셀프호스팅 Pretendard (dynamic subset) — CDN 렌더 블로킹 제거, 폰트 파일은 빌드 시 번들에 포함
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './globals.css';
+import localFont from 'next/font/local';
 import Providers from './providers';
 import { cookies } from 'next/headers';
 import PasswordGate, { type GateInitial } from './password-gate';
 import { kakaoEnabled } from '@/lib/kakao';
 import { getAuthUser } from '@/app/actions/_base';
+import { fetchActivePopupEvents } from '@/app/actions/schedule';
 import { POPUP_ID_KEY } from '@/lib/storage-keys';
+
+// 화면 문구 글자만 모은 Pretendard 한 파일(scripts/build-core-font.py) — 미리 받아 두면 화면마다 조각 8~14개를 받지 않는다.
+// 여기 없는 글자(이름·메뉴 일부)는 위 다이내믹 서브셋이 이어받는다(globals.css font-family 순서).
+const coreFont = localFont({ src: './fonts/choichoi-core.woff2', weight: '45 920', display: 'swap', variable: '--font-core', adjustFontFallback: false });
 
 export const metadata: Metadata = {
   title: 'ChoiChoi POS',
@@ -39,7 +45,11 @@ export const viewport: Viewport = {
 // getClaims()는 JWT를 로컬 검증해 네트워크 왕복이 없다. 판정은 화면 표시용일 뿐이고 권한은 proxy.ts가 건다.
 async function getGateInitial(): Promise<GateInitial> {
   const [user, cookieStore] = await Promise.all([getAuthUser(), cookies()]);
-  if (!user) return { checked: true, authed: false };
+  if (!user) {
+    // 로그인 폼에 근무지 목록을 실어 보낸다 — 화면이 뜬 뒤 따로 받으면 그동안 '주방'만 보인다
+    const popups = await fetchActivePopupEvents();
+    return { checked: true, authed: false, popups: popups.success ? popups.data ?? [] : undefined };
+  }
   // 세션은 있지만 이 세션에서 관리자 코드를 통과하지 않았다 — 서버는 일반 user로 보므로 코드부터 다시 묻는다
   if (user.adminCodePending) return { checked: true, authed: false, adminCodePending: true };
   if (!cookieStore.get(POPUP_ID_KEY)?.value) return { checked: false, authed: false };
@@ -50,7 +60,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const gateInitial = await getGateInitial();
   return (
     // suppressHydrationWarning(html) — 아래 스크립트가 하이드레이션 전에 data-nav-collapsed를 붙인다
-    <html lang="ko" suppressHydrationWarning>
+    <html lang="ko" className={coreFont.variable} suppressHydrationWarning>
       <head>
         {/* 내비를 접어 둔 사람은 첫 그림부터 접힌 상태로 — React가 깨어나기 전에 펼쳐졌다 접히며 화면이 흔들리던 것 방지 */}
         <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('choichoi_nav_collapsed')==='true')document.documentElement.dataset.navCollapsed='1'}catch(e){}" }} />

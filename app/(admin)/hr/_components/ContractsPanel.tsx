@@ -141,9 +141,9 @@ export default function ContractsPanel({ staffList, popups, refreshSignal, onWri
                       <span className="text-[12px] font-bold text-ink">
                         <CopyText value={staff?.name ?? `#${c.worker_id}`} label="이름">{staff?.name ?? `#${c.worker_id}`}</CopyText>
                       </span>
-                      {aff && <span className="text-[10px] font-semibold text-violet-600">{aff}</span>}
+                      {aff && <span className="text-[11px] font-semibold text-violet-600">{aff}</span>}
                       {c.worker_signed_at ? (
-                        <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                           서명완료
                         </span>
                       ) : (
@@ -151,14 +151,14 @@ export default function ContractsPanel({ staffList, popups, refreshSignal, onWri
                           const days = daysWaitingForSign(c.issued_at, today)
                           const late = days >= CONTRACT_SIGN_OVERDUE_DAYS
                           return (
-                            <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded-full border ${late ? 'bg-red-50 text-red-700 border-red-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                            <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border ${late ? 'bg-red-50 text-red-700 border-red-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
                               서명대기{days > 0 ? ` ${days}일` : ''}
                             </span>
                           )
                         })()
                       )}
                     </div>
-                    <div className="text-[10px] text-ink-muted mt-0.5">
+                    <div className="text-[11px] text-ink-muted mt-0.5">
                       {c.start_date}{c.end_date ? ` ~ ${c.end_date}` : ' ~'}
                       {' · '}₩{c.hourly_rate.toLocaleString('ko-KR')}/h
                       {' · '}발급 {new Date(c.issued_at).toLocaleDateString('ko-KR')}
@@ -167,18 +167,18 @@ export default function ContractsPanel({ staffList, popups, refreshSignal, onWri
                   </div>
                   {c.pdf_signed_url ? (
                     <a href={c.pdf_signed_url} target="_blank" rel="noopener noreferrer"
-                      className="shrink-0 text-[10px] font-semibold px-2.5 py-1 rounded-md bg-primary-50 text-primary-700 border border-primary-200 hover:bg-primary-100 transition-colors no-underline">
+                      className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-md bg-primary-50 text-primary-700 border border-primary-200 hover:bg-primary-100 transition-colors no-underline">
                       PDF
                     </a>
                   ) : (
-                    <span className="shrink-0 text-[10px] px-2.5 py-1 rounded-md bg-canvas text-ink-faint border border-hairline">
+                    <span className="shrink-0 text-[11px] px-2.5 py-1 rounded-md bg-canvas text-ink-faint border border-hairline">
                       PDF 없음
                     </span>
                   )}
                   <button
                     onClick={() => handleDelete(c)}
                     disabled={deletingId === c.id}
-                    className="shrink-0 text-[10px] font-semibold px-2.5 py-1 rounded-md bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition-colors cursor-pointer disabled:opacity-50">
+                    className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-md bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition-colors cursor-pointer disabled:opacity-50">
                     {deletingId === c.id ? '...' : '삭제'}
                   </button>
                 </div>
@@ -194,19 +194,19 @@ export default function ContractsPanel({ staffList, popups, refreshSignal, onWri
                   <div key={`missing-${s.id}`} className="flex items-center gap-2 flex-wrap bg-canvas rounded-lg px-3 py-2 border border-dashed border-amber-300 select-text">
                     <div className="flex-1 min-w-0 flex items-center gap-2 flex-wrap">
                       <span className="text-[12px] font-bold text-ink"><CopyText value={s.name} label="이름">{s.name}</CopyText></span>
-                      {affiliationLabel(s) && <span className="text-[10px] font-semibold text-violet-600">{affiliationLabel(s)}</span>}
-                      <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                      {affiliationLabel(s) && <span className="text-[11px] font-semibold text-violet-600">{affiliationLabel(s)}</span>}
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
                         미작성
                       </span>
                     </div>
                     {s.user_profile_id ? (
                       <button
                         onClick={() => onWriteContract(s)}
-                        className="shrink-0 text-[10px] font-semibold px-2.5 py-1 rounded-md bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer">
+                        className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-md bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer">
                         작성
                       </button>
                     ) : (
-                      <span className="shrink-0 text-[10px] text-ink-faint">계정 미연결</span>
+                      <span className="shrink-0 text-[11px] text-ink-faint">계정 미연결</span>
                     )}
                   </div>
                 ))}

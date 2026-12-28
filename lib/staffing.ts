@@ -7,11 +7,13 @@ import { isKoreanHoliday } from '@/lib/holidays';
 export const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'] as const;
 
 /** 오늘 날짜(YYYY-MM-DD)가 기간(start_date~end_date) 안에 든 팝업 — 인사 탭 달력 기본 포커스용. 없으면 null. */
-export function pickOngoingPopup<T extends Pick<PopupEvent, 'start_date' | 'end_date'>>(
+export function pickOngoingPopup<T extends Pick<PopupEvent, 'id' | 'start_date' | 'end_date'>>(
   popups: T[],
   todayStr: string,
+  preferredId?: number | null,
 ): T | null {
-  return popups.find(p => p.start_date <= todayStr && todayStr <= p.end_date) ?? null;
+  const ongoing = popups.filter(p => p.start_date <= todayStr && todayStr <= p.end_date);
+  return ongoing.find(p => p.id === preferredId) ?? ongoing[0] ?? null;
 }
 
 export interface ShiftRequirementSource {

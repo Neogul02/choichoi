@@ -74,12 +74,12 @@ function DayCell({
           {dayLabel}
         </span>
         {hasViolation && (
-          <span className="text-[9px] leading-none" title="근무 규칙 위반 있음 (휴식 9시간 미만 또는 주 최대일 초과)">⚠️</span>
+          <span className="text-[10px] leading-none" title="근무 규칙 위반 있음 (휴식 9시간 미만 또는 주 최대일 초과)">⚠️</span>
         )}
         {closedLabel && (
           <span
             title={`${closedLabel} — 영업하지 않는 날입니다`}
-            className="text-[9px] md:text-[10px] font-bold leading-none px-1 py-0.5 rounded bg-canvas-soft text-ink-faint truncate"
+            className="text-[10px] md:text-[11px] font-bold leading-none px-1 py-0.5 rounded bg-canvas-soft text-ink-faint truncate"
           >
             {closedLabel}
           </span>
@@ -97,7 +97,7 @@ function DayCell({
             <span
               key={shift.id}
               title={`${getShiftLabel(shift)} 미배정 (0/${required}명)`}
-              className="text-[9px] md:text-[10px] font-semibold rounded px-1 py-0.5 leading-none truncate border border-dashed border-hairline text-ink-faint"
+              className="text-[10px] md:text-[11px] font-semibold rounded px-0.5 md:px-1 py-0.5 leading-tight whitespace-normal break-keep border border-dashed border-hairline text-ink-faint"
             >
               {getShiftLabel(shift)} 0/{required}
             </span>
@@ -113,7 +113,7 @@ function DayCell({
             // 배정된 사람은 전원 이름이 보여야 한다 — 예전에는 "홍길동 외 2" 식으로 줄여서
             // 누가 나오는 날인지 달력만 보고는 알 수 없었다. 줄바꿈을 허용해 칸이 늘어나게 둔다.
             // break-keep: 한국어 이름이 글자 단위로 쪼개지지 않게 (이름 사이에서만 줄바꿈)
-            className="text-[9px] md:text-[10px] font-bold rounded px-1 py-0.5 leading-snug whitespace-normal break-keep bg-canvas-soft text-ink-muted text-left"
+            className="text-[10px] md:text-[11px] font-bold rounded px-1 py-0.5 leading-snug whitespace-normal break-keep bg-canvas-soft text-ink-muted text-left"
           >
             <span className="text-ink-faint">{getShiftLabel(shift)}</span>
             {names.length > 0 ? ` ${names.join(', ')}` : ` ${assigned.length}명`}

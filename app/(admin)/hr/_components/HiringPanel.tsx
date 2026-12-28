@@ -111,7 +111,7 @@ export default function HiringPanel() {
                 {items.map(o => (
                   <span
                     key={o.shiftId}
-                    className="text-[10px] md:text-[11px] font-bold rounded px-1 py-0.5 leading-tight break-keep text-ink-secondary"
+                    className="text-[11px] md:text-[11px] font-bold rounded px-1 py-0.5 leading-tight break-keep text-ink-secondary"
                     style={{ backgroundColor: popupTintSoft(o.colorIdx) }}
                   >
                     {o.shift.name} {o.short}명

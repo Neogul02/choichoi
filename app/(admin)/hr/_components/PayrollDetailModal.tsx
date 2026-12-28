@@ -313,9 +313,9 @@ export default function PayrollDetailModal({
                   onClick={() => copyText('phone', formatPhoneNumber(phone))}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-canvas-soft hover:bg-canvas-strong transition text-[12px] text-ink cursor-pointer"
                 >
-                  <span className="text-ink-muted text-[10px] font-semibold">전화</span>
+                  <span className="text-ink-muted text-[11px] font-semibold">전화</span>
                   <span className="font-semibold">{formatPhoneNumber(phone)}</span>
-                  <span className="text-[10px] text-primary-600">{copiedKey === 'phone' ? '복사됨!' : '복사'}</span>
+                  <span className="text-[11px] text-primary-600">{copiedKey === 'phone' ? '복사됨!' : '복사'}</span>
                 </button>
               )}
               {bankName && bankAccount && (
@@ -323,9 +323,9 @@ export default function PayrollDetailModal({
                   onClick={() => copyText('bank', bankAccount)}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-canvas-soft hover:bg-canvas-strong transition text-[12px] text-ink cursor-pointer"
                 >
-                  <span className="text-ink-muted text-[10px] font-semibold">{bankName}</span>
+                  <span className="text-ink-muted text-[11px] font-semibold">{bankName}</span>
                   <span className="font-semibold">{bankAccount}</span>
-                  <span className="text-[10px] text-primary-600">{copiedKey === 'bank' ? '복사됨!' : '복사'}</span>
+                  <span className="text-[11px] text-primary-600">{copiedKey === 'bank' ? '복사됨!' : '복사'}</span>
                 </button>
               )}
               {!bankName && bankAccount && (
@@ -333,9 +333,9 @@ export default function PayrollDetailModal({
                   onClick={() => copyText('bank', bankAccount)}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-canvas-soft hover:bg-canvas-strong transition text-[12px] text-ink cursor-pointer"
                 >
-                  <span className="text-ink-muted text-[10px] font-semibold">계좌</span>
+                  <span className="text-ink-muted text-[11px] font-semibold">계좌</span>
                   <span className="font-semibold">{bankAccount}</span>
-                  <span className="text-[10px] text-primary-600">{copiedKey === 'bank' ? '복사됨!' : '복사'}</span>
+                  <span className="text-[11px] text-primary-600">{copiedKey === 'bank' ? '복사됨!' : '복사'}</span>
                 </button>
               )}
             </div>
@@ -390,15 +390,15 @@ export default function PayrollDetailModal({
                         <td className="px-3 py-2 font-semibold text-ink whitespace-nowrap">
                           {formatDate(d.date)}
                           {missingDates.has(d.date) && (
-                            <span className="ml-1 text-[9px] font-bold px-1 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200 align-middle">출근 없음</span>
+                            <span className="ml-1 text-[10px] font-bold px-1 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200 align-middle">출근 없음</span>
                           )}
                         </td>
                         <td className="px-2 py-2 text-ink-muted">{d.shiftName}</td>
                         <td className={`px-2 py-2 text-center whitespace-nowrap ${d.isCustomTime ? 'text-primary-700 font-semibold' : 'text-ink-muted'}`} title={d.isCustomTime ? '파트 기본 시간이 아닌 개별 수정 시간' : undefined}>
-                          {formatTimeRange(d.startTime, d.endTime)}{d.isCustomTime && <span className="ml-0.5 align-super text-[9px]">*</span>}
+                          {formatTimeRange(d.startTime, d.endTime)}{d.isCustomTime && <span className="ml-0.5 align-super text-[10px]">*</span>}
                         </td>
                         <td className={`px-2 py-2 text-center ${d.isCustomBreak ? 'text-primary-700 font-semibold' : 'text-ink-faint'}`} title={d.isCustomBreak ? '기본 휴게시간이 아닌 이 근무일만 개별 조정된 값' : undefined}>
-                          {d.breakMinutes > 0 ? `−${minToH(d.breakMinutes)}h` : '없음'}{d.isCustomBreak && <span className="ml-0.5 align-super text-[9px]">*</span>}
+                          {d.breakMinutes > 0 ? `−${minToH(d.breakMinutes)}h` : '없음'}{d.isCustomBreak && <span className="ml-0.5 align-super text-[10px]">*</span>}
                         </td>
                         <td className="px-3 py-2 text-right font-semibold text-ink">{d.hours}h</td>
                       </tr>
@@ -414,7 +414,7 @@ export default function PayrollDetailModal({
               </div>
             )}
             {details && details.some(d => d.isCustomTime || d.isCustomBreak) && (
-              <p className="m-0 mt-1.5 text-[10px] text-ink-faint"><span className="text-primary-700 font-semibold">*</span> 기본값이 아닌 이 근무일만 개별 조정된 시간/휴게시간</p>
+              <p className="m-0 mt-1.5 text-[11px] text-ink-faint"><span className="text-primary-700 font-semibold">*</span> 기본값이 아닌 이 근무일만 개별 조정된 시간/휴게시간</p>
             )}
           </div>
 
@@ -483,7 +483,7 @@ export default function PayrollDetailModal({
                         onClick={() => recalcQuickDeduction(a)}
                         disabled={savingAdj}
                         title="기본급이 바뀌어 공제 금액이 맞지 않습니다"
-                        className="ml-2 px-1.5 py-0.5 rounded border border-amber-300 bg-amber-50 text-amber-700 text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                        className="ml-2 px-1.5 py-0.5 rounded border border-amber-300 bg-amber-50 text-amber-700 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                       >
                         기본급 변경됨 · 다시 계산 ({expected.toLocaleString('ko-KR')}원)
                       </button>
@@ -599,7 +599,7 @@ export default function PayrollDetailModal({
                           onClick={() => addAdjustment(pr.label, pr.amount)}
                           disabled={savingAdj}
                           title="클릭해서 이 항목 추가"
-                          className="pl-2 pr-1 py-0.5 text-[10px] font-semibold text-ink-muted bg-transparent border-none cursor-pointer hover:text-primary-700 transition disabled:opacity-50"
+                          className="pl-2 pr-1 py-0.5 text-[11px] font-semibold text-ink-muted bg-transparent border-none cursor-pointer hover:text-primary-700 transition disabled:opacity-50"
                         >
                           {pr.label} {pr.amount >= 0 ? '+' : ''}{pr.amount.toLocaleString('ko-KR')}
                         </button>

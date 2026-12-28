@@ -73,11 +73,11 @@ export default function PopupSwitcher({ popupName }: { popupName: string }) {
         className="flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary-50 text-primary-700 border border-primary-200 cursor-pointer hover:bg-primary-100 transition-colors"
       >
         {popupName}
-        <span className="text-[9px] opacity-70">▾</span>
+        <span className="text-[10px] opacity-70">▾</span>
       </button>
       {open && pos && createPortal(
         <div ref={menuRef} role="listbox" aria-label="근무지" style={{ position: 'fixed', left: Math.max(8, pos.left), top: pos.top }} className="z-[60] min-w-[180px] rounded-xl border border-hairline bg-canvas shadow-level-2 py-1">
-          <p className="m-0 px-3 py-1.5 text-[10px] font-bold text-ink-faint">근무지 바꾸기</p>
+          <p className="m-0 px-3 py-1.5 text-[11px] font-bold text-ink-faint">근무지 바꾸기</p>
           {options == null ? (
             <p className="m-0 px-3 py-2 text-[12px] text-ink-faint">불러오는 중…</p>
           ) : options.map(opt => {
@@ -98,7 +98,7 @@ export default function PopupSwitcher({ popupName }: { popupName: string }) {
             );
           })}
           {options != null && options.length <= 1 && (
-            <p className="m-0 px-3 pt-1 pb-1.5 text-[10px] leading-snug text-ink-faint">다른 팝업은 인사 탭에서 배정돼야 옮길 수 있어요</p>
+            <p className="m-0 px-3 pt-1 pb-1.5 text-[11px] leading-snug text-ink-faint">다른 팝업은 인사 탭에서 배정돼야 옮길 수 있어요</p>
           )}
         </div>,
         document.body,

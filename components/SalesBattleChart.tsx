@@ -40,7 +40,7 @@ function BattleTooltip({ active, payload, label, nameByKey }: BattleTooltipProps
   const sorted = [...payload].sort((a, b) => Number(b.value ?? 0) - Number(a.value ?? 0));
   return (
     <div className="rounded-lg border border-hairline bg-canvas px-2.5 py-1.5 shadow-level-2">
-      <p className="m-0 mb-1 text-[10px] font-bold text-ink-faint">{label}시 누적</p>
+      <p className="m-0 mb-1 text-[11px] font-bold text-ink-faint">{label}시 누적</p>
       {sorted.map(p => (
         <p key={String(p.dataKey)} className="m-0 flex items-center gap-1.5 text-[11px] leading-snug">
           <span className="h-[3px] w-[10px] rounded-full" style={{ backgroundColor: p.color }} />

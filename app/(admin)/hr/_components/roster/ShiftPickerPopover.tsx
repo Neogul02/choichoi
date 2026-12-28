@@ -34,7 +34,7 @@ export default function ShiftPickerPopover({ dateStr, x, y, shifts, getShiftLabe
         className="fixed z-50 bg-canvas border border-hairline rounded-xl shadow-level-2 p-2 min-w-[160px]"
         style={{ left: x + 8, top: y + 8 }}
       >
-        <p className="m-0 mb-1.5 text-[10px] font-bold text-ink-muted px-1">파트 선택</p>
+        <p className="m-0 mb-1.5 text-[11px] font-bold text-ink-muted px-1">파트 선택</p>
         {shifts
           .filter(s => (!s.active_from || dateStr >= s.active_from) && (!s.active_to || dateStr <= s.active_to))
           .map(s => (
@@ -43,11 +43,11 @@ export default function ShiftPickerPopover({ dateStr, x, y, shifts, getShiftLabe
               onClick={() => onPick(s.id)}
               className="w-full text-left px-3 py-1.5 rounded-lg text-[12px] hover:bg-canvas-soft cursor-pointer bg-transparent border-none transition"
             >
-              {getShiftLabel(s)} <span className="text-ink-faint text-[10px]">{formatTimeRange(s.start_time, s.end_time)}</span>
+              {getShiftLabel(s)} <span className="text-ink-faint text-[11px]">{formatTimeRange(s.start_time, s.end_time)}</span>
             </button>
           ))
         }
-        <button onClick={onClose} className="w-full text-center text-[10px] text-ink-faint mt-1 bg-transparent border-none cursor-pointer hover:text-ink transition">취소</button>
+        <button onClick={onClose} className="w-full text-center text-[11px] text-ink-faint mt-1 bg-transparent border-none cursor-pointer hover:text-ink transition">취소</button>
       </div>
     </>,
     document.body,

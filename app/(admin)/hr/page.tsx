@@ -2,11 +2,13 @@ import HrPageClient from './_components/HrPageClient';
 import type { InitialRoster } from './_components/HrPageClient';
 import { fetchStaffProfiles } from '@/app/actions/staff';
 import { fetchAllUserProfiles, fetchResidentIdsForHr } from '@/app/actions/workers';
-import { fetchPopupEvents } from '@/app/actions/schedule';
+import { fetchPopupEvents, fetchPopupClosedDays } from '@/app/actions/schedule';
 import { fetchAllRosterShifts, fetchRosterRange } from '@/app/actions/roster';
 import type { RosterUnit } from '@/app/actions/roster';
 import { fetchContractedStaffIds } from '@/app/actions/contracts';
 import { fetchStaffPopupAssignments } from '@/app/actions/staffPopups';
+import { cookies } from 'next/headers';
+import { POPUP_ID_KEY } from '@/lib/storage-keys';
 import { kstYearMonth, kstToday, ymdToDateStr, monthEndDateStr } from '@/lib/date';
 import { pickOngoingPopup } from '@/lib/staffing';
 
@@ -21,7 +23,9 @@ async function getHrBootstrap() {
 
   // RosterCalendar의 초기 상태와 동일한 단위·당월(KST)을 프리페치 — 단위·월이 어긋나면 클라이언트가 무시하고 직접 조회
   // 캐셔 기본 팝업은 오늘 날짜가 기간에 포함된(진행 중인) 팝업 — 없으면 목록 첫 번째로 fallback
-  const ongoingPopup = pickOngoingPopup(visiblePopups, kstToday());
+  // 여러 곳이 진행 중이면 지금 로그인한 근무지가 먼저다
+  const currentId = Number((await cookies()).get(POPUP_ID_KEY)?.value) || null;
+  const ongoingPopup = pickOngoingPopup(visiblePopups, kstToday(), currentId);
   const initialUnit: RosterUnit = visiblePopups.length > 0
     ? { staffRole: 'cashier', popupId: (ongoingPopup ?? visiblePopups[0]).id }
     : { staffRole: 'kitchen', popupId: null };
@@ -29,7 +33,7 @@ async function getHrBootstrap() {
   const monthStart = ymdToDateStr(y, m, 1);
   const monthEnd = monthEndDateStr(y, m);
 
-  const [staffRes, profileRes, residentRes, shiftsRes, contractedRes, rosterRes, staffPopupRes] = await Promise.all([
+  const [staffRes, profileRes, residentRes, shiftsRes, contractedRes, rosterRes, staffPopupRes, closedRes] = await Promise.all([
     fetchStaffProfiles(),
     fetchAllUserProfiles(),
     fetchResidentIdsForHr(),
@@ -37,10 +41,11 @@ async function getHrBootstrap() {
     fetchContractedStaffIds(),
     fetchRosterRange(initialUnit, monthStart, monthEnd),
     fetchStaffPopupAssignments(),
+    fetchPopupClosedDays(undefined, monthStart, monthEnd),
   ]);
 
   const initialRoster: InitialRoster | null =
-    rosterRes.success && rosterRes.data ? { unit: initialUnit, y, m, data: rosterRes.data } : null;
+    rosterRes.success && rosterRes.data ? { unit: initialUnit, y, m, data: rosterRes.data, closedDays: closedRes.success ? closedRes.data ?? [] : null } : null;
 
   return {
     initialStaff: staffRes.success ? (staffRes.data ?? []) : [],

@@ -91,7 +91,7 @@ export default function SettlementCalculator({ calendarSales, popupEvents, calen
         </span>
       </div>
       {!settlement.usesFallback && (
-        <p className="m-0 pt-1 text-[10px] text-ink-faint">이 달은 모든 팝업에 수수료가 설정돼 있어 기본 수수료를 쓰지 않아요.</p>
+        <p className="m-0 pt-1 text-[11px] text-ink-faint">이 달은 모든 팝업에 수수료가 설정돼 있어 기본 수수료를 쓰지 않아요.</p>
       )}
 
       {([['재료비', materialCost, setMaterialCost, MATERIAL_COST_KEY], ['기타', otherCost, setOtherCost, OTHER_COST_KEY]] as const).map(([label, value, set, key]) => (

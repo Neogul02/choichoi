@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { ListSkeleton } from '@/components/Skeleton';
@@ -10,6 +10,7 @@ import {
 } from '@/app/actions/menu';
 import { fetchPopupEvents } from '@/app/actions/schedule';
 import { kstToday } from '@/lib/date';
+import { openMenuNotifier } from '@/lib/menuBroadcast';
 import { popupMenuPrice, popupPriceKey } from '@/lib/popupMenuPrice';
 import { getShortcutBadgeColors } from '@/lib/utils';
 import type { MenuItem, PopupEvent } from '@/types/database';
@@ -71,7 +72,21 @@ function ShortcutBadge({ color, index }: { color: string; index: number }) {
   );
 }
 
-export default function MenuManagementSection({ initialMenuItems }: { initialMenuItems: MenuItem[] | null }) {
+/** 서버(settings/page.tsx)가 메뉴와 함께 받아 온 팝업별 판매·가격 */
+export interface InitialSelling {
+  popups: Awaited<ReturnType<typeof fetchPopupEvents>>;
+  hidden: Awaited<ReturnType<typeof fetchPopupMenuHidden>>;
+  prices: Awaited<ReturnType<typeof fetchPopupMenuPrices>>;
+  /** 지금 로그인한 근무지 — 판매 중인 팝업이면 그 팝업부터 보여준다 */
+  currentPopupId: number | null;
+}
+
+const sellablePopups = (all: PopupEvent[]) => {
+  const today = kstToday();
+  return all.filter(p => p.is_active && p.end_date >= today).sort((a, b) => a.start_date.localeCompare(b.start_date));
+};
+
+export default function MenuManagementSection({ initialMenuItems, initialSelling }: { initialMenuItems: MenuItem[] | null; initialSelling: InitialSelling }) {
   const [menuItems, setMenuItems] = useState<MenuItem[]>(initialMenuItems ?? []);
   const [isLoading, setIsLoading] = useState(initialMenuItems == null);
 
@@ -85,24 +100,20 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
   const [dragOverId, setDragOverId] = useState<number | null>(null);
 
   // 팝업별 판매 — 진행 중·예정 팝업 하나를 골라 그 팝업 기준 스위치 한 열만 보여준다(끈 것만 popup_menu_hidden에 기록)
-  const [sellPopups, setSellPopups] = useState<PopupEvent[]>([]);
-  const [hiddenKeys, setHiddenKeys] = useState<Set<string>>(new Set());
+  const [sellPopups] = useState<PopupEvent[]>(() => sellablePopups(initialSelling.popups.data ?? []));
+  const [hiddenKeys, setHiddenKeys] = useState<Set<string>>(() => new Set((initialSelling.hidden.data ?? []).map(h => `${h.popupId}|${h.menuItemId}`)));
   // 팝업별로 따로 정한 가격(popup_menu_prices) — 못 읽었으면 null이고, 있는 값을 모르고 지우지 않게 입력칸을 숨긴다
-  const [popupPrices, setPopupPrices] = useState<Map<string, number> | null>(null);
+  const [popupPrices, setPopupPrices] = useState<Map<string, number> | null>(() => (
+    initialSelling.prices.success ? new Map((initialSelling.prices.data ?? []).map(p => [popupPriceKey(p.popupId, p.menuItemId), p.price])) : null
+  ));
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
-  const [sellPopupId, setSellPopupId] = useState<number | null>(null);
+  const [sellPopupId, setSellPopupId] = useState<number | null>(initialSelling.currentPopupId);
   const sellPopup = sellPopups.find(p => p.id === sellPopupId) ?? sellPopups[0] ?? null;
 
   useEffect(() => {
-    const today = kstToday();
-    Promise.all([fetchPopupEvents(), fetchPopupMenuHidden(), fetchPopupMenuPrices()]).then(([pRes, hRes, prRes]) => {
-      if (pRes.success && pRes.data) {
-        setSellPopups(pRes.data.filter(p => p.is_active && p.end_date >= today).sort((a, b) => a.start_date.localeCompare(b.start_date)));
-      }
-      if (hRes.success && hRes.data) setHiddenKeys(new Set(hRes.data.map(h => `${h.popupId}|${h.menuItemId}`)));
-      if (prRes.success && prRes.data) setPopupPrices(new Map(prRes.data.map(p => [popupPriceKey(p.popupId, p.menuItemId), p.price])));
-      else toast.error(`팝업별 가격을 불러오지 못했습니다: ${prRes.error}`);
-    });
+    const failed = [initialSelling.popups, initialSelling.hidden, initialSelling.prices].find(r => !r.success);
+    if (failed) toast.error(`팝업별 판매·가격을 불러오지 못했습니다. 새로고침해 주세요: ${failed.error}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -112,6 +123,14 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
       setIsLoading(false);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 켜 둔 POS가 바뀐 가격·판매 여부를 바로 읽게 알린다(lib/menuBroadcast)
+  const notifierRef = useRef<ReturnType<typeof openMenuNotifier> | null>(null);
+  useEffect(() => {
+    const notifier = openMenuNotifier();
+    notifierRef.current = notifier;
+    return () => { notifierRef.current = null; notifier.close(); };
   }, []);
 
   const activeMenuItems = useMemo(() => menuItems.filter(m => m.is_active), [menuItems]);
@@ -124,6 +143,7 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
     const res = await setPopupMenuSelling(popupId, menuItemId, selling);
     setTogglingKey(null);
     if (!res.success) { toast.error(`오류: ${res.error}`); return; }
+    notifierRef.current?.notify();
     setHiddenKeys(prev => {
       const next = new Set(prev);
       if (selling) next.delete(key); else next.add(key);
@@ -165,6 +185,7 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
     setIsSaving(false);
     if (!res.success || !res.data) { toast.error(`오류: ${res.error}`); return; }
     const saved = res.data;
+    notifierRef.current?.notify();
     if (sheet.mode === 'create') {
       setMenuItems(p => [...p, saved]);
       toast.success('메뉴를 추가했습니다');
@@ -190,6 +211,7 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
     setDeleteTarget(null);
     const res = await removeMenuItem(target.id);
     if (res.success) {
+      notifierRef.current?.notify();
       setMenuItems(p => p.filter(m => m.id !== target.id));
       setSheet(null);
       toast.success('메뉴를 삭제했습니다');
@@ -209,7 +231,8 @@ export default function MenuManagementSection({ initialMenuItems }: { initialMen
     const prev = [...menuItems];
     setMenuItems([...ids.map(id => menuItems.find(m => m.id === id)!), ...menuItems.filter(m => !m.is_active)]);
     const res = await reorderMenuItems(ids);
-    if (!res.success) { setMenuItems(prev); toast.error(`오류: ${res.error}`); }
+    if (!res.success) { setMenuItems(prev); toast.error(`오류: ${res.error}`); return; }
+    notifierRef.current?.notify();
   };
 
   const handleTouchDragMove = (e: React.TouchEvent) => {

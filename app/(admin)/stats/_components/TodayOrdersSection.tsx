@@ -56,7 +56,7 @@ export default function TodayOrdersSection({ open, onToggle, orders, todayRevenu
         right={
           <div className="flex items-center gap-3">
             <div className="text-right">
-              <div className="text-[10px] text-ink-faint font-medium">오늘 {orders.length}건</div>
+              <div className="text-[11px] text-ink-faint font-medium">오늘 {orders.length}건</div>
               <strong className="text-base text-primary-700 font-extrabold tabular-nums">₩{todayRevenue.toLocaleString('ko-KR')}</strong>
             </div>
             <button type="button" onClick={onToggle} className="text-[11px] font-semibold text-ink-faint bg-transparent border-none cursor-pointer hover:text-ink-muted">접기 ▴</button>
@@ -77,10 +77,10 @@ export default function TodayOrdersSection({ open, onToggle, orders, todayRevenu
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="text-ink-muted text-xs font-medium shrink-0 tabular-nums">{formatKSTTime(order.created_at)}</span>
                     {order.popup_name && (
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-canvas text-ink-muted border border-hairline truncate max-w-[96px]">{order.popup_name}</span>
+                      <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-canvas text-ink-muted border border-hairline truncate max-w-[96px]">{order.popup_name}</span>
                     )}
                     {order.cashier_name && (
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-canvas text-ink-muted border border-hairline truncate max-w-[72px]">{order.cashier_name}</span>
+                      <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-canvas text-ink-muted border border-hairline truncate max-w-[72px]">{order.cashier_name}</span>
                     )}
                   </div>
                   <strong className="text-sm font-bold shrink-0 tabular-nums">₩{Number(order.total_price).toLocaleString('ko-KR')}</strong>

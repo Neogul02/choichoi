@@ -95,14 +95,14 @@ export default function WeekMatrix({
                 {Number(dateStr.slice(8))}
               </span>
               {closedLabel && (
-                <span className="block mt-0.5 text-[9px] font-bold text-ink-faint leading-none truncate" title={`${closedLabel} — 영업하지 않는 날입니다`}>
+                <span className="block mt-0.5 text-[10px] font-bold text-ink-faint leading-none truncate" title={`${closedLabel} — 영업하지 않는 날입니다`}>
                   {closedLabel}
                 </span>
               )}
             </button>
           );
         })}
-        <div className="bg-canvas-soft px-1 py-2 text-center text-[10px] font-bold text-ink-muted flex items-center justify-center">일수</div>
+        <div className="bg-canvas-soft px-1 py-2 text-center text-[11px] font-bold text-ink-muted flex items-center justify-center">일수</div>
 
         {/* ── 근무자 행 (짝수 행 옅은 줄무늬로 시선 추적 보조) ── */}
         {rows.map((row, rowIdx) => {

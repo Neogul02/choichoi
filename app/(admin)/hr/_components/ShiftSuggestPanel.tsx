@@ -34,7 +34,7 @@ function loadHours(): { weekday: Hours; weekend: Hours } {
 }
 
 const inputCls = 'px-2 py-1.5 border border-hairline rounded-lg text-[13px] bg-canvas focus:outline-none focus:border-primary-700';
-const labelCls = 'text-[10px] font-semibold text-ink-muted';
+const labelCls = 'text-[11px] font-semibold text-ink-muted';
 
 /** 파트 관리 안에서 열리는 "파트 제안" 패널 — 평일·주말 영업시간으로 오전·오후·풀타임을 계산해 골라 추가 */
 export default function ShiftSuggestPanel({ unit, existing, popupPeriod, onAdded, onCancel }: Props) {
@@ -115,7 +115,7 @@ export default function ShiftSuggestPanel({ unit, existing, popupPeriod, onAdded
   return (
     <div className="flex flex-col gap-2 bg-primary-50/40 border border-primary-200 rounded-lg p-3">
       <p className="m-0 text-[12px] font-bold text-ink">파트 제안</p>
-      <p className="m-0 text-[10px] text-ink-faint">
+      <p className="m-0 text-[11px] text-ink-faint">
         영업시간을 넣으면 오전·오후·풀타임으로 나눠요. 주말 시간이 다르면 같은 파트에 주말 시간을 함께 넣어, 주말(팝업 설정 요일·공휴일)에 배정하면 주말 시간이 들어가요. 휴게는 법정 기준이에요.
       </p>
 
@@ -124,7 +124,7 @@ export default function ShiftSuggestPanel({ unit, existing, popupPeriod, onAdded
         {hoursRow('주말', weekend, setWeekend)}
         <button
           type="button" onClick={() => setWeekend(weekday)}
-          className="self-start ml-14 px-2 py-0.5 rounded border border-hairline bg-canvas text-[10px] text-ink-muted cursor-pointer hover:bg-canvas-soft transition"
+          className="self-start ml-14 px-2 py-0.5 rounded border border-hairline bg-canvas text-[11px] text-ink-muted cursor-pointer hover:bg-canvas-soft transition"
         >
           주말도 평일과 같게
         </button>
@@ -163,7 +163,7 @@ export default function ShiftSuggestPanel({ unit, existing, popupPeriod, onAdded
                 <span className="flex-1 min-w-0">
                   <span className="flex items-center gap-1.5">
                     <span className="text-[13px] font-bold text-ink truncate">{s.name}</span>
-                    {isDup(s) && <span className="shrink-0 px-1.5 py-px rounded bg-canvas-soft text-[10px] text-ink-faint font-semibold">이미 있음</span>}
+                    {isDup(s) && <span className="shrink-0 px-1.5 py-px rounded bg-canvas-soft text-[11px] text-ink-faint font-semibold">이미 있음</span>}
                   </span>
                   <span className="block text-[11px] text-ink-muted">
                     {s.weekend ? '평일 ' : ''}{formatTimeRange(s.start_time, s.end_time)}
@@ -177,9 +177,9 @@ export default function ShiftSuggestPanel({ unit, existing, popupPeriod, onAdded
                       {' '}· 실근무 {s.weekend.paidHours}h
                     </span>
                   )}
-                  <span className="block text-[10px] text-ink-faint">평일 {s.weekday_required}명 · 주말 {s.weekend_required}명</span>
+                  <span className="block text-[11px] text-ink-faint">평일 {s.weekday_required}명 · 주말 {s.weekend_required}명</span>
                   {[s.note, s.weekend?.note].filter(Boolean).map(n => (
-                    <span key={n} className="block text-[10px] text-amber-700 mt-0.5">{n}</span>
+                    <span key={n} className="block text-[11px] text-amber-700 mt-0.5">{n}</span>
                   ))}
                 </span>
               </label>
@@ -188,7 +188,7 @@ export default function ShiftSuggestPanel({ unit, existing, popupPeriod, onAdded
         </ul>
       )}
 
-      <p className="m-0 text-[10px] text-ink-faint">
+      <p className="m-0 text-[11px] text-ink-faint">
         풀타임은 오전·오후와 같이 고르면 인원이 두 배가 돼서 기본으로 빼 두었어요. 활성 기간은 {popupPeriod ? '이 팝업 기간' : '제한 없음'}으로 들어가요.
       </p>
 

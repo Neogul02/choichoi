@@ -176,8 +176,8 @@ export default function InsuranceExportModal({ kind, rows, year, month, onClose 
                             <span className="flex-1 min-w-0">
                               <span className="block text-[13px] font-semibold text-ink truncate">
                                 {r.name}
-                                {low && <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-canvas-soft text-ink-muted border border-hairline">{LABOR_REPORT_MIN_PAY / 10_000}만 원 이하</span>}
-                                {!r.residentId && <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200">주민번호 없음</span>}
+                                {low && <span className="ml-1.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-canvas-soft text-ink-muted border border-hairline">{LABOR_REPORT_MIN_PAY / 10_000}만 원 이하</span>}
+                                {!r.residentId && <span className="ml-1.5 text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200">주민번호 없음</span>}
                               </span>
                               <span className="block text-[11px] text-ink-muted tabular-nums">{r.days}일 · {r.hours}h · 직종 {r.jobCode}</span>
                             </span>

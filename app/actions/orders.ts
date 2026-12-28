@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { wrap, extractErrorMessage, requireAdmin, requireAuth, isNextInternalControlFlowError } from './_base';
 import { getKSTDateBounds } from '@/lib/date';
 import { getMenuSalesByPeriod } from '@/lib/menuSales';
+import { isAcceptablePaidAt } from '@/lib/orderQueue';
 import { withinCancelWindow } from '@/lib/orderCancel';
 import type { OrderItemInput } from '@/lib/supabase';
 import type { Order } from '@/types/database';
@@ -46,6 +47,7 @@ async function createOrder(
   cashierName?: string,
   popupId?: string | number | null,
   requestId?: string,
+  paidAt?: string,
 ): Promise<{ order: Order; sales: TodaysSales; duplicate?: boolean }> {
   const { data: order, error: orderError } = await supabaseAdmin
     .from('orders')
@@ -57,6 +59,8 @@ async function createOrder(
         cashier_name: cashierName ?? null,
         popup_id: popupId && popupId !== '0' ? Number(popupId) : null,
         client_request_id: requestId ?? null,
+        // 인터넷이 끊긴 동안 받은 결제 — 저장한 때가 아니라 결제한 때로 매출이 잡혀야 한다(lib/orderQueue)
+        ...(paidAt ? { created_at: paidAt } : {}),
       },
     ])
     .select()
@@ -289,9 +293,10 @@ async function getPopupEventName(popupId: number): Promise<string | null> {
   return data?.name ?? null
 }
 
-export async function saveOrder(items: OrderItemInput[], totalPrice: number, cashierName?: string, popupId?: string | null, requestId?: string): Promise<SaveOrderResponse> {
+export async function saveOrder(items: OrderItemInput[], totalPrice: number, cashierName?: string, popupId?: string | null, requestId?: string, paidAt?: string): Promise<SaveOrderResponse> {
   const parsed = SaveOrderSchema.safeParse({ items, totalPrice, requestId });
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
+  if (paidAt != null && !isAcceptablePaidAt(paidAt, Date.now())) return { success: false, error: '결제 시각이 7일보다 오래됐거나 기기 시계가 맞지 않아요' };
   // 로그인 없이 부를 수 있으면 누구나 가짜 주문으로 매출·재고·Discord 알림을 오염시킬 수 있다
   try {
     await requireAuth();
@@ -302,7 +307,7 @@ export async function saveOrder(items: OrderItemInput[], totalPrice: number, cas
 
   try {
     // 메뉴 재고 차감은 2026-11 재고 기능을 없애며 뺐다(팝업별 판매 on/off로 대체) — 결제마다 쓰기 1회 절약
-    const { order, sales, duplicate } = await createOrder(items, totalPrice, cashierName, popupId, requestId);
+    const { order, sales, duplicate } = await createOrder(items, totalPrice, cashierName, popupId, requestId, paidAt);
 
     // 주문 완료 알림 — 응답 반환 후 실행 (서버리스에서도 완료가 보장됨)
     // '다시 시도'로 이미 저장된 주문을 돌려받은 경우는 알림도 이미 갔다 — 두 번 보내지 않는다
@@ -314,7 +319,7 @@ export async function saveOrder(items: OrderItemInput[], totalPrice: number, cas
         const { notifyDiscord } = await import('@/lib/discord');
         const won = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
         const count = items.reduce((s, i) => s + i.count, 0);
-        await notifyDiscord('order', `🧾 오늘 ${sales.totalOrders}번째 주문`, `**${popupName ?? '팝업 미지정'}** · ${won(totalPrice)} (${count}개)`, [
+        await notifyDiscord('order', paidAt ? `🧾 늦게 저장된 주문 · ${new Date(paidAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} 결제` : `🧾 오늘 ${sales.totalOrders}번째 주문`, `**${popupName ?? '팝업 미지정'}** · ${won(totalPrice)} (${count}개)`, [
           { name: '주문 내역', value: items.map((i) => `${i.name} ×${i.count}  ${won(i.price * i.count)}`).join('\n') },
           { name: '캐셔', value: cashierName || '-', inline: true },
           { name: '오늘 누적', value: `${won(sales.totalRevenue)} · ${sales.totalOrders}건`, inline: true },

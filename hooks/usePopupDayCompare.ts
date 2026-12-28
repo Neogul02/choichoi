@@ -1,20 +1,20 @@
 'use client'
 
 import { useQuery } from '@tanstack/react-query'
-import { fetchHourlySalesByPopup } from '@/app/actions/orders'
-import { fetchPopupEvents } from '@/app/actions/schedule'
+import { posRead } from '@/lib/posRead'
 import { kstDayBounds, kstPartialHourBounds } from '@/lib/salesCurve'
 import { queryKeys } from '@/lib/queryKeys'
 import type { PopupEvent } from '@/types/database'
 import type { TodayPopupSales } from '@/types/api'
 
-/** 팝업 전체 목록(종료 포함) — 자주 바뀌지 않아 10분 캐시 */
+/** 팝업 전체 목록(종료 포함) — 자주 바뀌지 않아 10분 캐시. 서버 액션 큐에 결제가 밀리지 않게 GET으로 읽는다(lib/posRead) */
 export function usePopupEventsAll(enabled = true) {
   return useQuery<PopupEvent[]>({
     queryKey: queryKeys.popupEventsAll,
     queryFn: async () => {
-      const res = await fetchPopupEvents()
-      return res.success && res.data ? res.data : []
+      const res = await posRead<PopupEvent[]>('popups')
+      if (!res.success) throw new Error(res.error || '팝업 목록 조회 실패')
+      return res.data ?? []
     },
     enabled,
     staleTime: 10 * 60_000,
@@ -30,7 +30,7 @@ export function usePopupDayCompare(date: string | null, hour: number, minute: nu
     queryKey: queryKeys.popupDayCompare(date ?? ''),
     queryFn: async () => {
       const b = kstDayBounds(date!, 0)
-      const res = await fetchHourlySalesByPopup(b.startISO, b.endISO)
+      const res = await posRead<TodayPopupSales[]>('hourly', { start: b.startISO, end: b.endISO })
       return res.success && res.data ? res.data : []
     },
     enabled: enabled && date != null,
@@ -41,7 +41,7 @@ export function usePopupDayCompare(date: string | null, hour: number, minute: nu
     queryFn: async () => {
       const b = kstPartialHourBounds(date!, 0, hour, minute)
       if (!b) return []
-      const res = await fetchHourlySalesByPopup(b.startISO, b.endISO)
+      const res = await posRead<TodayPopupSales[]>('hourly', { start: b.startISO, end: b.endISO })
       return res.success && res.data ? res.data : []
     },
     enabled: enabled && date != null,

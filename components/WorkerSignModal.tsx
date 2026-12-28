@@ -172,7 +172,7 @@ export default function WorkerSignModal({ contract, workerName, workerPhone, onC
                 placeholder="도로명 주소를 입력하세요"
                 className="w-full border border-hairline rounded-lg px-3 py-2 text-[12px] focus:outline-none focus:border-primary-700 focus:ring-2 focus:ring-primary-700/15 bg-canvas"
               />
-              <p className="text-[10px] text-ink-faint">입력한 주소는 계약서에 기재됩니다.</p>
+              <p className="text-[11px] text-ink-faint">입력한 주소는 계약서에 기재됩니다.</p>
             </div>
 
             {/* 서명 패드 */}
@@ -192,7 +192,7 @@ export default function WorkerSignModal({ contract, workerName, workerPhone, onC
             </div>
 
             {/* 안내문 */}
-            <p className="text-[10px] text-ink-faint leading-relaxed">
+            <p className="text-[11px] text-ink-faint leading-relaxed">
               전자서명은 근로기준법 제17조에 따라 근로계약 내용을 확인하고 동의함을 의미합니다. 서명 완료 후 PDF가 갱신됩니다.
             </p>
 

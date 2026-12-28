@@ -22,6 +22,7 @@ import {
 } from '@/app/actions/workers'
 import { isValidResidentRegistrationNumber } from '@/lib/resident-id'
 import { formatPhoneInput, normalizePhone } from '@/lib/phone'
+import { withIga } from '@/lib/josa'
 import { getMyContracts, getContractsAsAdmin } from '@/app/actions/contracts'
 import { getMyRoster, getMyCumulativeWorkedHours, getRosterAsAdmin, getCumulativeWorkedHoursAsAdmin, getWorkerTierRanking, type MyShift, type WorkerTierRankingByRole } from '@/app/actions/roster'
 import { formatPrice } from '@/lib/utils'
@@ -599,7 +600,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
               header='내 정보'
               headerRight={isOwnView && profile && <button type='button' onClick={startEdit} className='border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer'>편집</button>}
               footer={missingItems.length > 0
-                ? <span className='text-warn'>{missingItems.join(', ')}이(가) 아직 없어요.{missingItems.includes('계좌') ? ' 급여를 받으려면 계좌를 등록해 주세요.' : ''}</span>
+                ? <span className='text-warn'>{withIga(missingItems.join(', '))} 아직 없어요.{missingItems.includes('계좌') ? ' 급여를 받으려면 계좌를 등록해 주세요.' : ''}</span>
                 : undefined}
             >
               <Row label='이름' value={displayName} />
@@ -616,7 +617,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
                       </span>
                     } />
                   )}
-                  <Row label='전화번호' value={profile.phone ?? '없음'} />
+                  <Row label='전화번호' value={profile.phone ? formatPhoneInput(profile.phone) : '없음'} />
                   <Row label='계좌' value={profile.bank_name && profile.bank_account ? `${profile.bank_name} ${profile.bank_account}` : profile.bank_account ?? '없음'} />
                   <Row label='보건증' value={profile.health_cert_url
                     ? <a href={profile.health_cert_url} target='_blank' rel='noopener noreferrer' className='text-tint no-underline'>보기</a>

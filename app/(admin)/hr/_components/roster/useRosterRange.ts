@@ -8,7 +8,9 @@ import {
   fetchRosterRange, addRosterAssignment, removeRosterAssignment,
   updateRosterAssignmentTime, updateRosterAssignmentBreak, setShiftRequirement, clearShiftRequirement,
 } from '@/app/actions/roster';
-import type { RosterUnit, RosterMonthData } from '@/app/actions/roster';
+import type { RosterUnit } from '@/app/actions/roster';
+import type { InitialRoster } from '../HrPageClient';
+import { monthEndDateStr, ymdToDateStr } from '@/lib/date';
 import { fetchPopupClosedDays, addPopupClosedDays, removePopupClosedDay } from '@/app/actions/schedule';
 import { buildClosedDayIndex, isClosedDay, type ClosedDayIndex } from '@/lib/closedDays';
 import type { RosterShift, RosterAssignment, StaffProfile } from '@/types/database';
@@ -24,7 +26,7 @@ interface Options {
   loadFrom: string;
   loadTo: string;
   /** 서버(page.tsx)가 프리페치한 당월 데이터 — 첫 로드 시 단위·월이 일치하면 왕복 없이 사용 */
-  initialData?: { unit: RosterUnit; y: number; m: number; data: RosterMonthData };
+  initialData?: InitialRoster;
   /** 외부 배정(StaffAssignModal) 후 재로드 트리거 */
   refreshSignal?: number;
   /** cursor·unit·뷰 변경으로 재로드될 때 뷰 리셋(선택 날짜·범위 필터) 콜백 */
@@ -77,7 +79,18 @@ export function useRosterRange({
     else if (!r.success) showMsg(`휴무일을 불러오지 못했습니다: ${r.error}`);
   }, [loadFrom, loadTo]);
 
-  useEffect(() => { void loadClosedDays(); }, [loadClosedDays]);
+  const closedDaysPrefetchRef = useRef(initialData?.closedDays ?? null);
+  useEffect(() => {
+    if (!loadFrom) return; // 달이 정해지기 전 — 기간 없이 부르면 전체 휴무일을 받아 온다
+    const prefetched = closedDaysPrefetchRef.current;
+    closedDaysPrefetchRef.current = null;
+    if (prefetched && initialData && loadFrom === ymdToDateStr(initialData.y, initialData.m, 1) && loadTo === monthEndDateStr(initialData.y, initialData.m)) {
+      setClosedDays(buildClosedDayIndex(prefetched));
+      return;
+    }
+    void loadClosedDays();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadClosedDays]);
 
   // 외부 배정(StaffAssignModal) 후 캘린더 데이터 재로드
   useEffect(() => {

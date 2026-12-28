@@ -59,7 +59,7 @@ export default function LaborSummaryCard({ assignments, shifts, staffList, from,
         )}
         {over15 > 0 && <span className="text-[11px] text-ink-muted">주 {WEEKLY_HOLIDAY_MIN_HOURS}시간+ <b className="text-ink">{over15}명</b></span>}
         {summary.missingRate.length > 0 && <span className="text-[11px] font-bold text-amber-700">시급 미입력 {summary.missingRate.length}명</span>}
-        {hasDetails && <span className="ml-auto text-[10px] text-ink-faint">{open ? '접기' : '자세히'}</span>}
+        {hasDetails && <span className="ml-auto text-[11px] text-ink-faint">{open ? '접기' : '자세히'}</span>}
       </button>
       {open && (
         <div className="mt-2 pt-2 border-t border-hairline flex flex-col gap-1.5 text-[11px] text-ink-muted">
@@ -76,7 +76,7 @@ export default function LaborSummaryCard({ assignments, shifts, staffList, from,
           )}
         </div>
       )}
-      <p className="m-0 mt-1 text-[10px] text-ink-faint">
+      <p className="m-0 mt-1 text-[11px] text-ink-faint">
         보이는 기간 기준 · 기본급만(수당·공제 제외){sales == null ? '' : ' · 매출은 POS 주문 합계'}
       </p>
     </div>

@@ -212,7 +212,7 @@ export default function DevToolsSection() {
                     </span>
                   )}
                   <span className="text-[11px] text-ink-faint shrink-0 tabular-nums hidden sm:inline">{log.ts.toLocaleTimeString('ko-KR')}</span>
-                  <span className="text-[10px] text-ink-faint shrink-0">{expanded.has(log.id) ? '▲' : '▼'}</span>
+                  <span className="text-[11px] text-ink-faint shrink-0">{expanded.has(log.id) ? '▲' : '▼'}</span>
                 </button>
                 {expanded.has(log.id) && (
                   <pre className="m-0 p-3 text-[11px] leading-relaxed bg-ink text-[#e8e6e3] overflow-auto max-h-[320px] select-text">
@@ -278,16 +278,16 @@ export default function DevToolsSection() {
                         <span className="text-[11px] text-ink-muted tabular-nums shrink-0">
                           {t.rowCount.toLocaleString('ko-KR')}행
                         </span>
-                        <span className="text-[10px] text-ink-faint tabular-nums shrink-0 hidden sm:inline">{t.columns.length}열</span>
+                        <span className="text-[11px] text-ink-faint tabular-nums shrink-0 hidden sm:inline">{t.columns.length}열</span>
                         <span
                           title={t.rls ? 'Row Level Security 적용됨' : 'RLS가 꺼져 있습니다'}
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
+                          className={`text-[11px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
                             t.rls ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
                           }`}
                         >
                           RLS {t.rls ? 'ON' : 'OFF'}
                         </span>
-                        <span className="text-[10px] text-ink-faint shrink-0">{open ? '▲' : '▼'}</span>
+                        <span className="text-[11px] text-ink-faint shrink-0">{open ? '▲' : '▼'}</span>
                       </button>
 
                       {open && (
@@ -305,16 +305,16 @@ export default function DevToolsSection() {
                                     </td>
                                     <td className="px-2 py-1.5 font-mono text-ink-muted whitespace-nowrap">{shortType(c.type)}</td>
                                     <td className="px-2 py-1.5 text-ink-faint whitespace-nowrap">
-                                      {!c.nullable && <span className="text-[10px]">필수</span>}
+                                      {!c.nullable && <span className="text-[11px]">필수</span>}
                                     </td>
                                     <td className="px-3 py-1.5 text-right whitespace-nowrap">
                                       {isPk && <Tag tone="key">PK</Tag>}
                                       {fk && (
-                                        <span className="ml-1 font-mono text-[10px] text-primary-700">
+                                        <span className="ml-1 font-mono text-[11px] text-primary-700">
                                           → {fk.refTable}.{fk.refColumn}
                                         </span>
                                       )}
-                                      {c.hasDefault && !isPk && !fk && <span className="text-[10px] text-ink-faint">기본값</span>}
+                                      {c.hasDefault && !isPk && !fk && <span className="text-[11px] text-ink-faint">기본값</span>}
                                     </td>
                                   </tr>
                                 );
@@ -374,7 +374,7 @@ function Tag({ tone, children }: { tone: 'ok' | 'warn' | 'info' | 'key'; childre
     info: 'bg-primary-50 text-primary-700',
     key: 'bg-gold-soft text-gold',
   };
-  return <span className={`inline-block font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-md ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-block font-mono text-[11px] font-bold px-1.5 py-0.5 rounded-md ${tones[tone]}`}>{children}</span>;
 }
 
 function TextButton({ onClick, disabled, children }: { onClick: () => void; disabled?: boolean; children: React.ReactNode }) {

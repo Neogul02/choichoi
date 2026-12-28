@@ -221,7 +221,7 @@ export default function DayDetailModal({ date, manualEntry, onSaved, onClose, sa
             <section>
               <div className="flex items-center gap-2 mb-2">
                 <p className="text-[11px] text-ink-faint font-semibold uppercase tracking-wide">{popups.length > 1 ? '날짜 전체 매출 입력' : '커스텀 매출 입력'}</p>
-                {manualEntry && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300">저장됨</span>}
+                {manualEntry && <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300">저장됨</span>}
               </div>
               {popups.length > 1 && (
                 <p className="m-0 mb-2 text-[11px] text-ink-faint leading-snug">
