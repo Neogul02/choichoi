@@ -1,6 +1,6 @@
 'use client';
 
-import { shiftCopyLine, assignmentCopyLine } from '@/lib/roster/copyText';
+import type { RosterNotice } from '@/lib/roster/copyText';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { showMsg } from '@/lib/toast';
 import ConfirmDialog from '@/components/ConfirmDialog';
@@ -23,6 +23,7 @@ import DayPanel from './roster/DayPanel';
 import CalendarToolbar from './roster/CalendarToolbar';
 import MonthGrid from './roster/MonthGrid';
 import LaborSummaryCard from './roster/LaborSummaryCard';
+import RosterCopyModal from './roster/RosterCopyModal';
 import UndoToast from './roster/UndoToast';
 import ShiftPickerPopover from './roster/ShiftPickerPopover';
 import ShiftManageModal from './ShiftManageModal';
@@ -298,34 +299,23 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
     await loadRange();
   };
 
-  // 주간 근무 안내 텍스트 복사 — DayPanel의 일간 복사와 같은 포맷으로 7일치, 배정 없는 날은 생략
-  const handleCopyWeekText = async () => {
+  // 주간 근무 안내 복사 창 — DayPanel의 일간 복사와 같은 포맷으로 7일치, 배정 없는 날은 생략
+  const [weekNotice, setWeekNotice] = useState<RosterNotice | null>(null);
+  const handleCopyWeekText = () => {
     if (!weekStart) return;
-    try {
-      const fmt = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
-      const lines: string[] = [`📋 주간 근무 안내 (${fmt(weekStart)} ~ ${fmt(weekEndStr)})`, ''];
-      let hasAny = false;
-      for (let i = 0; i < 7; i++) {
+    const fmt = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+    setWeekNotice({
+      title: `📋 주간 근무 안내 (${fmt(weekStart)} ~ ${fmt(weekEndStr)})`,
+      days: Array.from({ length: 7 }, (_, i) => {
         const dateStr = addDays(weekStart, i);
-        const dayLines: string[] = [];
-        for (const shift of visibleShifts) {
-          const assigned = getAssigned(dateStr, shift.id);
-          if (assigned.length === 0) continue;
-          const dayShift = getShiftOn(dateStr, shift);
-          dayLines.push(shiftCopyLine(getShiftLabel(shift), dayShift));
-          for (const a of assigned) dayLines.push(assignmentCopyLine(a, dayShift));
-        }
-        if (dayLines.length === 0) continue;
-        hasAny = true;
-        lines.push(`${Number(dateStr.slice(5, 7))}월 ${Number(dateStr.slice(8))}일(${DAY_NAMES[i]})`, ...dayLines, '');
-      }
-      await navigator.clipboard.writeText(
-        hasAny ? lines.join('\n').trimEnd() : `${lines[0]}\n\n배정된 근무자가 없습니다.`,
-      );
-      showMsg('클립보드에 복사됐습니다!');
-    } catch {
-      showMsg('복사 실패 — 브라우저 권한을 확인해주세요.');
-    }
+        return {
+          heading: `${Number(dateStr.slice(5, 7))}월 ${Number(dateStr.slice(8))}일(${DAY_NAMES[i]})`,
+          parts: visibleShifts.map(shift => ({
+            shiftId: shift.id, label: getShiftLabel(shift), shift: getShiftOn(dateStr, shift), assigned: getAssigned(dateStr, shift.id),
+          })),
+        };
+      }),
+    });
   };
 
   const handleClearRoster = () => {
@@ -641,6 +631,7 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
         />
       )}
 
+      {weekNotice && <RosterCopyModal notice={weekNotice} onClose={() => setWeekNotice(null)} />}
       {showBulkEdit && (
         <BulkEditModal
           context={{ unit, unitLabel, shifts: visibleShifts, staffList: unitStaff, assignments, todayStr }}

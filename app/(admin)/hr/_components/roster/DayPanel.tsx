@@ -1,15 +1,15 @@
 'use client';
 
-import { shiftCopyLine, assignmentCopyLine } from '@/lib/roster/copyText';
+import type { RosterNotice } from '@/lib/roster/copyText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import TimeOfDayField from '@/components/TimeOfDayField';
 import { formatTimeRange, crossesMidnight, shiftRawMinutes, minutesToHours, resolveBreakMinutes } from '@/lib/workhours';
 import { formatBreakMinutes } from '@/lib/utils';
-import { showMsg } from '@/lib/toast';
 import type { StaffProfile, RosterShift, RosterAssignment } from '@/types/database';
 import { DAY_NAMES, checkStaffAvailability, shiftTextColor } from '../constants';
 import { toMinutes, MIN_REST_MINUTES } from '@/lib/staffing';
 import { prevDate, dayOfWeek } from '@/lib/date';
+import RosterCopyModal from './RosterCopyModal';
 import StaffAddPicker from './StaffAddPicker';
 
 interface Props {
@@ -60,7 +60,7 @@ export default function DayPanel({
   const [editingTimeId, setEditingTimeId] = useState<number | null>(null);
   const [editStart, setEditStart] = useState('');
   const [editEnd, setEditEnd] = useState('');
-  const [copying, setCopying] = useState(false);
+  const [notice, setNotice] = useState<RosterNotice | null>(null);
   // 날짜 선택/변경 시 패널로 포커스 이동 — 키보드·스크린리더 사용자에게 열림을 알림
   // lg 미만에서는 패널이 달력 아래에 렌더되어 열린 걸 모를 수 있으므로 화면 안으로 스크롤
   const panelRef = useRef<HTMLDivElement>(null);
@@ -74,54 +74,39 @@ export default function DayPanel({
   // Escape — 시간 편집 중이면 편집 취소, 아니면 패널 닫기
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || notice) return; // 복사 창이 떠 있으면 그 창만 닫는다
       if (editingTimeId !== null) setEditingTimeId(null);
       else onClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose, editingTimeId]);
+  }, [onClose, editingTimeId, notice]);
 
   // 배정 후보: 불합격/퇴사 제외
   const selectableStaff = staffList.filter(s => s.status === 'confirmed' || s.status === 'candidate');
 
-  const handleCopy = async () => {
-    setCopying(true);
-    try {
-      const m = Number(dateStr.slice(5, 7));
-      const dd = Number(dateStr.slice(8));
-      const dateLabel = `${m}월 ${dd}일(${DAY_NAMES[day]})`;
-
-      const lines: string[] = [`📋 ${dateLabel} 근무 안내`, ''];
-      // 휴무는 배정과 별개로 먼저 적는다 — 받는 사람이 "배정을 빠뜨린 날"로 오해하지 않게
-      if (isClosed) lines.push(`휴무${closedReason ? ` · ${closedReason}` : ''}`, '');
-      let hasAny = false;
-
-      for (const shift of shifts) {
-        const assigned = getAssigned(dateStr, shift.id);
-        if (assigned.length === 0) continue;
-        hasAny = true;
-        // 파트 줄에 기본 휴게, 이름 옆에는 파트와 다른 시간·휴게만 — 받는 사람이 쉬는 시간까지 한 번에 알도록
-        lines.push(shiftCopyLine(getShiftLabel(shift), shift));
-        for (const a of assigned) lines.push(assignmentCopyLine(a, shift));
-        lines.push('');
-      }
-
-      if (!hasAny) {
-        await navigator.clipboard.writeText(
-          isClosed
-            ? lines.join('\n').trimEnd()
-            : `📋 ${dateLabel} 근무 안내\n\n배정된 근무자가 없습니다.`,
-        );
-      } else {
-        await navigator.clipboard.writeText(lines.join('\n').trimEnd());
-      }
-      showMsg('클립보드에 복사됐습니다!');
-    } catch {
-      showMsg('복사 실패 — 브라우저 권한을 확인해주세요.');
-    } finally {
-      setCopying(false);
+  const handleCopy = () => {
+    // 시간을 고치고 저장을 누르지 않은 채 복사해도 고친 시간이 나가야 한다 — 근무표에도 함께 저장한다
+    let unsavedId: number | null = null;
+    const parts = shifts.map(shift => ({
+      shiftId: shift.id,
+      label: getShiftLabel(shift),
+      shift,
+      assigned: getAssigned(dateStr, shift.id).map(a => {
+        if (a.id !== editingTimeId) return a;
+        unsavedId = a.id;
+        return { ...a, start_time: editStart || null, end_time: editEnd || null };
+      }),
+    }));
+    if (unsavedId !== null) {
+      void onTimeChange(unsavedId, editStart || null, editEnd || null);
+      setEditingTimeId(null);
     }
+    setNotice({
+      title: `📋 ${Number(dateStr.slice(5, 7))}월 ${Number(dateStr.slice(8))}일(${DAY_NAMES[day]}) 근무 안내`,
+      // 휴무는 배정과 별개로 적는다 — 받는 사람이 "배정을 빠뜨린 날"로 오해하지 않게
+      days: [{ closed: isClosed ? `휴무${closedReason ? ` · ${closedReason}` : ''}` : undefined, parts }],
+    });
   };
 
   const prevDay = prevDate(dateStr);
@@ -134,6 +119,7 @@ export default function DayPanel({
 
   return (
     <div ref={panelRef} tabIndex={-1} className="w-full lg:w-[340px] shrink-0 bg-canvas rounded-2xl p-4 shadow-level-1 border border-hairline focus:outline-none">
+      {notice && <RosterCopyModal notice={notice} onClose={() => setNotice(null)} />}
       <div className="flex items-center justify-between mb-3">
         <h3 className="m-0 text-[15px] font-extrabold">
           {Number(dateStr.slice(5, 7))}월 {Number(dateStr.slice(8))}일
@@ -155,10 +141,9 @@ export default function DayPanel({
           )}
           <button
             onClick={handleCopy}
-            disabled={copying}
-            className="px-2.5 py-1 rounded-lg bg-canvas-soft border border-hairline text-[11px] font-semibold text-ink-muted cursor-pointer hover:bg-primary-50 hover:border-primary-300 hover:text-primary-700 transition disabled:opacity-50"
+            className="px-2.5 py-1 rounded-lg bg-canvas-soft border border-hairline text-[11px] font-semibold text-ink-muted cursor-pointer hover:bg-primary-50 hover:border-primary-300 hover:text-primary-700 transition"
           >
-            {copying ? '복사 중…' : '복사'}
+            복사
           </button>
           <button onClick={onClose} aria-label="날짜 상세 닫기" className="bg-transparent border-none text-ink-faint text-lg cursor-pointer leading-none hover:text-ink transition">×</button>
         </div>
