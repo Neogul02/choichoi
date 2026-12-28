@@ -177,7 +177,7 @@ export default function DayDetailModal({ date, manualEntry, onSaved, onClose, sa
               type="button"
               onClick={() => setTab('all')}
               className={`shrink-0 rounded-full border px-3 py-1.5 text-[12px] font-bold cursor-pointer transition ${
-                tab === 'all' ? 'border-ink bg-ink text-white' : 'border-hairline bg-canvas text-ink-muted hover:bg-canvas-soft'
+                tab === 'all' ? 'border-primary-700 bg-primary-700 text-white' : 'border-hairline bg-canvas text-ink-muted hover:bg-canvas-soft'
               }`}
             >
               날짜 전체

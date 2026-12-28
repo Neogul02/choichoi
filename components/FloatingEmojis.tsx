@@ -25,7 +25,7 @@ export default function FloatingEmojis({ burstKey }: { burstKey: number }) {
   }, [burstKey])
 
   return (
-    <div className="fixed inset-0 pointer-events-none z-50 overflow-hidden">
+    <div className="fixed inset-0 pointer-events-none z-20 overflow-hidden">
       <AnimatePresence>
         {particles.map((p) => (
           <motion.div
