@@ -20,6 +20,7 @@ import { bucketOrderStats, type MyOrderStats } from '@/lib/orderStats'
 import { encryptResidentId, decryptResidentId } from '@/lib/pii-crypto'
 import { isValidResidentRegistrationNumber, maskResidentId } from '@/lib/resident-id'
 import { isValidKoreanPhone, normalizePhone } from '@/lib/phone'
+import { SIGNUP_PHONE_TAKEN } from '@/lib/signup'
 import { isValidBankAccount, normalizeBankAccount, BANK_ACCOUNT_RULE_MESSAGE } from '@/lib/bank'
 import type { ApiResponse } from '@/types/api'
 import { ACCOUNT_ROLE_LABEL, type AccountRole } from '@/types/database'
@@ -533,6 +534,12 @@ export async function createWorkerAccount(
     if (!isValidKoreanPhone(phone)) {
       return { success: false, error: '전화번호 형식이 올바르지 않습니다. 0으로 시작하는 국내 번호를 입력해주세요. (예: 010-1234-5678)' }
     }
+    // 같은 번호 계정이 있으면 새로 만들지 않는다 — 기존 직원이 다른 이메일의 카카오로 가입해 계정·인사 프로필이 둘 생기는 걸 막는다.
+    // 초대 코드를 통과한 뒤에만 알려주므로 외부인이 직원 번호를 알아내는 데 쓸 수 없다.
+    const { data: samePhone, error: phoneError } = await supabaseAdmin.from('user_profiles').select('id').eq('phone', phone).limit(1)
+    if (phoneError) return { success: false, error: '가입 정보를 확인하지 못했어요. 다시 해 주세요.' }
+    if (samePhone.length > 0) return { success: false, error: SIGNUP_PHONE_TAKEN }
+
     // 비밀번호는 클라이언트가 보낸 값이 아니라 정규화된 전화번호로 고정한다.
     // 카카오 가입은 카카오로만 들어오므로 아무도 모르는 랜덤 비밀번호(전화번호로 남이 로그인하는 길을 막음)
     const kakaoPending = input.kakao ? await readPending() : null
@@ -782,6 +789,9 @@ export async function resetWorkerPassword(userId: string): Promise<ApiResponse<{
 
     const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, { password: phone })
     if (error) throw new Error(error.message)
+    // 카카오로 가입한 계정도 이제 비밀번호로 들어온다 — 표시를 풀어야 MY에서 비밀번호를 바꾸고 카카오를 다시 연결할 수 있다
+    const { error: flagError } = await supabaseAdmin.from('user_profiles').update({ kakao_only: false }).eq('id', userId).eq('kakao_only', true)
+    if (flagError) throw new Error(flagError.message)
 
     after(async () => {
       const { notifyDiscord } = await import('@/lib/discord')
