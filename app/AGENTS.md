@@ -23,7 +23,7 @@ Next.js 16 App Router. 모든 데이터 접근은 **Server Actions**(`app/action
 판정은 **`lib/auth-role.ts` 한 곳**에서 한다 — `proxy.ts`와 서버 액션(`getAuthUser`)이 같은 함수를 쓴다.
 `user_metadata`는 본인이 브라우저에서 바꿀 수 있으므로 **역할을 절대 거기서 읽지 않는다**(RLS의
 `auth.jwt()->'user_metadata'`도 마찬가지, `lib/roleSource.test.ts`가 막는다). admin은 이 세션에서 관리자 코드를
-통과해야 admin으로 판정된다. `app_metadata.role`은 DB 트리거가 `user_profiles.worker_role`과 맞춘다.
+통과해야 admin으로 판정된다. 관리자가 내비의 '직원 화면'을 켜면(`lib/staff-view.ts` 쿠키) 서버도 일반 user로 본다. `app_metadata.role`은 DB 트리거가 `user_profiles.worker_role`과 맞춘다.
 세션 쿠키 갱신은 `proxy.ts`(미들웨어)가 담당한다.
 `PasswordGate`는 이름이 옛날 그대로지만 실제로는 Supabase 로그인·회원가입 화면이다
 (SHA256 비밀번호 토큰 방식은 폐기됐다). 레이아웃에 상주해 **라우트 전환 시 리마운트되지 않으므로**
@@ -76,7 +76,7 @@ export async function myAction(arg: string): Promise<ApiResponse<MyType>> {
 ## (admin)/hr — 가장 복잡한 화면
 
 `HrPageClient.tsx`가 좌측 근무자 목록 + 우측 탭(근무표 / 구인 / 급여 / 계약서 / 고용신고)을 들고 있다.
-근무표는 `RosterCalendar.tsx` → `roster/` 하위(`MonthGrid`·`DayCell`·`DayPanel`·`WeekMatrix`·
+근무표는 `RosterCalendar.tsx` → `roster/` 하위(`MonthGrid`·`DayCell`·`DayPanel`·`WeekMatrix`·`RosterCopyModal`·
 `useRosterView`·`useRosterRange`)로 쪼개져 있다.
 
 구인 탭(`HiringPanel.tsx`)은 활성 팝업의 오늘 이후 캐셔 부족 인원을 달력·목록으로 보여주고 당근알바 공고를 복사한다.

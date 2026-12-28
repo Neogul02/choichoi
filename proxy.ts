@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { ADMIN_CODE_COOKIE, effectiveRole } from '@/lib/auth-role'
+import { STAFF_VIEW_COOKIE, roleInView } from '@/lib/staff-view'
 
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request })
@@ -39,7 +40,11 @@ export async function proxy(request: NextRequest) {
   }
 
   // 서버 액션(_base.ts getAuthUser)과 같은 판정 — app_metadata.role만, admin은 2차 코드 통과 필요(lib/auth-role.ts)
-  const role = await effectiveRole(claims, request.cookies.get(ADMIN_CODE_COOKIE)?.value)
+  // 관리자가 '직원 화면 보기'를 켜 두었으면 일반 user로 본다(lib/staff-view.ts)
+  const role = roleInView(
+    await effectiveRole(claims, request.cookies.get(ADMIN_CODE_COOKIE)?.value),
+    request.cookies.get(STAFF_VIEW_COOKIE)?.value,
+  )
 
   // 주방 아이패드에 상시 로그인해 두는 출근부 계정 — 출근부 밖의 화면은 열어주지 않는다
   if (role === 'kiosk') {
