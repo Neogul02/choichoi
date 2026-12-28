@@ -10,6 +10,7 @@ import { addDays, kstNow, kstToday, kstYearMonth, ymdToDateStr, monthEndDateStr 
 import { AuthError, wrap, requireAuth, requireAdmin, requireManagerOrAdmin } from './_base'
 import { isWeekendDay, type WeekendConfig } from '@/lib/staffing'
 import { selectAllRows } from '@/lib/selectAllRows'
+import { joinStaffToPopup } from '@/lib/staff-popup-join'
 import type { HiringPopup, HiringSource } from '@/lib/roster/hiring'
 import { buildMyRecords, type MyRecords, type WorkDay } from '@/lib/myRecords'
 import { pickNextShift, type NextShift } from '@/lib/nextShift'
@@ -35,6 +36,13 @@ export interface RosterShiftInput {
   weekend_start_time?: string | null
   weekend_end_time?: string | null
   weekend_break_minutes?: number | null
+}
+
+/** 다른 팝업에 이미 잡힌 캐셔 근무 한 건 */
+export interface OtherPopupWork {
+  staff_id: number
+  work_date: string
+  popup_id: number
 }
 
 export interface RosterMonthData {
@@ -368,6 +376,24 @@ export async function fetchHiringSource(): Promise<ApiResponse<HiringSource>> {
   })
 }
 
+// 근무표에 넣은 캐셔는 그 팝업 직원으로 기록한다 — 다른 팝업 직원도 바로 넣을 수 있고, 따로 '추가'나 '동기화'를 누르지 않아도 된다.
+// 근무는 이미 저장됐으므로 기록이 실패해도 배정 자체를 실패로 돌리지 않는다.
+async function rememberPopup(unit: RosterUnit, staffId: number, popupId: number | null) {
+  if (unit.staffRole !== 'cashier' || popupId == null) return
+  try { await joinStaffToPopup([staffId], popupId) }
+  catch (e) { console.error('팝업 소속 기록 실패', e) }
+}
+
+/** 이 팝업이 아닌 다른 팝업에 이미 잡힌 캐셔 근무 — 같은 날 두 팝업에 넣는 것을 막는 데 쓴다 */
+export async function fetchOtherPopupWork(popupId: number, fromDate: string, toDate: string): Promise<ApiResponse<OtherPopupWork[]>> {
+  return wrap(async () => {
+    await requireAdmin()
+    return selectAllRows<OtherPopupWork>((from, to) => supabaseAdmin.from('roster_assignments')
+      .select('staff_id, work_date, popup_id').eq('staff_role', 'cashier').not('popup_id', 'is', null).neq('popup_id', popupId)
+      .gte('work_date', fromDate).lte('work_date', toDate).order('id').range(from, to))
+  })
+}
+
 export async function addRosterAssignment(
   unit: RosterUnit,
   workDate: string,
@@ -401,6 +427,7 @@ export async function addRosterAssignment(
       if (error.code === '23505') throw new Error('이미 해당 파트에 배정되어 있습니다.')
       throw new Error(error.message)
     }
+    await rememberPopup(unit, staffId, shift.popup_id)
     return castAssignment(data)
   })
 }
@@ -727,6 +754,7 @@ export async function bulkAddRosterAssignments(
       .select('id')
     if (error) throw new Error(error.message)
     const added = (data ?? []).length
+    await rememberPopup(unit, staffId, shift.popup_id)
     return { added, skipped: openDates.length - added, closedSkipped }
   })
 }

@@ -18,7 +18,10 @@ import JobPostModal from './JobPostModal';
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
 
 /** 구인 현황 — 어느 팝업의 어느 날 캐셔가 모자라는지 달력·목록으로 보고, 알바 공고를 바로 복사한다 */
-export default function HiringPanel() {
+export default function HiringPanel({ onOpenRoster }: {
+  /** 빈자리를 채우러 그 팝업·그 날짜의 근무표를 연다 */
+  onOpenRoster: (popupId: number, date: string) => void;
+}) {
   const today = kstToday();
   const query = useQuery({
     queryKey: ['hiring-source', today],
@@ -126,9 +129,19 @@ export default function HiringPanel() {
           <div className="mt-2 rounded-lg bg-canvas-soft px-3 py-2.5">
             <p className="m-0 mb-1 text-[12px] font-bold text-ink-secondary">{md(selectedDate)}({DAY_NAMES[new Date(`${selectedDate}T00:00:00`).getDay()]}) 구해야 할 자리</p>
             {openingsOn(selectedDate).map(o => (
-              <p key={o.shiftId} className="m-0 text-[12px] text-ink-muted tabular-nums">
-                {o.popup.name} · {o.shift.name} <span className="font-bold text-amber-700">{o.short}명 부족</span> (필요 {o.required}명, 배정 {o.assigned}명)
-              </p>
+              <div key={o.shiftId} className="flex items-center gap-2 py-0.5">
+                <p className="m-0 flex-1 min-w-0 text-[12px] text-ink-muted tabular-nums">
+                  {o.popup.name} · {o.shift.name} <span className="font-bold text-amber-700">{o.short}명 부족</span> (필요 {o.required}명, 배정 {o.assigned}명)
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onOpenRoster(o.popup.id, selectedDate)}
+                  aria-label={`${o.popup.name} ${o.shift.name} 근무표에서 배정하기`}
+                  className="shrink-0 px-3 py-2 md:py-1.5 rounded-lg border border-primary-200 bg-primary-50 text-primary-700 text-[12px] font-bold cursor-pointer hover:bg-primary-100 transition"
+                >
+                  배정하기
+                </button>
+              </div>
             ))}
           </div>
         )}

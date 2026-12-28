@@ -256,10 +256,10 @@ export default function BulkEditModal({ context, range, onApplied, onUndoable, o
         className="bg-canvas w-full max-w-[420px] max-h-[85vh] overflow-y-auto rounded-xl shadow-level-2 border border-hairline p-5 [scrollbar-width:thin]"
       >
         <div className="flex items-center justify-between mb-1">
-          <h3 className="m-0 text-[16px] font-bold text-ink">일괄 편집</h3>
+          <h3 className="m-0 text-[16px] font-bold text-ink">근무 옮기기·빼기</h3>
           <button type="button" onClick={onClose} aria-label="닫기" className="bg-transparent border-none text-ink-faint text-lg cursor-pointer leading-none hover:text-ink transition">×</button>
         </div>
-        <p className="m-0 mb-4 text-[12px] text-ink-muted">{unitLabel} · 특정 근무자의 배정을 한 번에 옮기거나 해제합니다</p>
+        <p className="m-0 mb-4 text-[12px] text-ink-muted">{unitLabel} · 한 사람의 근무를 다른 파트나 다른 사람에게 옮기거나 뺍니다</p>
 
         <form onSubmit={e => { e.preventDefault(); handleApply(); }} className="flex flex-col gap-3">
           {/* 기간 */}

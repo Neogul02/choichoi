@@ -27,3 +27,6 @@ export function pickDayHourly(
 export function hourlyDiffersFromTotal(hourly: DayHourRow[], totalRevenue: number): boolean {
   return hourly.length > 0 && hourly.reduce((s, h) => s + h.revenue, 0) !== totalRevenue
 }
+
+/** 하루 상세에서 저장하지 않은 입력을 두고 다른 날·탭으로 넘기려 할 때 */
+export const UNSAVED_DAY_MESSAGE = '저장하지 않은 숫자가 있어요. 먼저 저장하거나 지워 주세요';

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getWeekStart } from '@/lib/staffing';
 import { parseDate, addDays, ymdToDateStr } from '@/lib/date';
 import { buildPeriodGrid } from '@/lib/roster/periodGrid';
@@ -42,8 +42,18 @@ export function useRosterView(period: { from: string; to: string } | null = null
 
 
   /** 월/단위 변경 시 뷰 리셋 */
+  const pendingDate = useRef<string | null>(null);
   const resetOnCursorChange = () => {
-    setSelectedDate(null);
+    setSelectedDate(pendingDate.current);
+    pendingDate.current = null;
+  };
+
+  /** 달력을 그 날짜가 보이는 달·주로 옮긴다. select면 다시 읽은 뒤 그 날의 상세를 연다 */
+  const goToDate = (ds: string, select = false) => {
+    const d = parseDate(ds);
+    setCursor({ y: d.getFullYear(), m: d.getMonth() });
+    setWeekStart(getWeekStart(ds));
+    if (select) pendingDate.current = ds;
   };
 
   const monthStart = cursor ? ymdToDateStr(cursor.y, cursor.m, 1) : '';
@@ -112,7 +122,7 @@ export function useRosterView(period: { from: string; to: string } | null = null
     cursor, setCursor, todayStr,
     viewMode, isPeriod, weekStart, setWeekStart,
     selectedDate, setSelectedDate,
-    resetOnCursorChange,
+    resetOnCursorChange, goToDate,
     monthStart, monthEnd, weekEndStr, loadFrom, loadTo,
     gridDates, visibleDates,
     targetFrom, targetTo, targetLabel,

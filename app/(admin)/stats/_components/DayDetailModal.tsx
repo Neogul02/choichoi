@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 import { fetchOrdersByDate } from '@/app/actions/stats';
+import { showMsg } from '@/lib/toast';
+import { UNSAVED_DAY_MESSAGE } from '@/lib/dayDetail';
 import { formatPrice } from '@/lib/utils';
 import { useBodyScrollLock } from '@/lib/useBodyScrollLock';
 import { useModalKeyboard } from '@/lib/useModalKeyboard';
@@ -30,6 +32,14 @@ interface Props {
   popupSales: DayPopupSales[];
   /** 팝업 탭에서 저장하면 달력·팝업 통계를 다시 읽는다(창은 그대로) */
   onPopupChanged: () => void;
+  /** 앞뒤 날로 넘기기 — 전산 매출을 하루씩 이어서 넣을 때 창을 닫지 않아도 된다. 넘길 날이 없으면 null */
+  onMove: (offset: -1 | 1, popupId: number | null) => void;
+  canMoveNext: boolean;
+  canMovePrev: boolean;
+  /** 앞뒤로 넘기기 전에 보던 팝업 — 그날도 운영하면 같은 탭으로 연다 */
+  initialPopupId?: number | null;
+  /** 앞뒤 날로 넘겨 다시 그릴 때는 여는 움직임을 생략한다 */
+  skipIntro?: boolean;
 }
 
 /** 'all' = 날짜 전체(모든 팝업 합산 정정·POS 주문) 탭 */
@@ -46,13 +56,17 @@ function formatDateLabel(dateStr: string) {
  * '날짜 전체' 탭에서 모든 팝업을 합친 하루 정정과 POS 주문 내역을 본다.
  * (예전엔 날짜 창 → 팝업 입력창 → 통계탭 '날짜별 상세'를 오가야 했다)
  */
-export default function DayDetailModal({ date, manualEntry, onSaved, onClose, saveDay, removeDay, popups, popupSales, onPopupChanged }: Props) {
+export default function DayDetailModal({ date, manualEntry, onSaved, onClose, saveDay, removeDay, popups, popupSales, onPopupChanged, onMove, canMovePrev, canMoveNext, initialPopupId, skipIntro = false }: Props) {
   useBodyScrollLock();
   // 기본 탭: 그날 매출이 가장 큰 팝업 → 기간에 걸친 첫 팝업 → 날짜 전체
   const [tab, setTab] = useState<DayTab>(() => {
+    if (initialPopupId != null && popups.some(p => p.id === initialPopupId)) return initialPopupId;
     const top = [...popupSales].filter(x => x.popupId != null && popups.some(p => p.id === x.popupId)).sort((a, b) => b.revenue - a.revenue)[0];
     return (top?.popupId as number | undefined) ?? popups[0]?.id ?? 'all';
   });
+  // 팝업이 하나뿐인 날은 팝업 탭과 '날짜 전체'가 같은 하루라 입력칸이 둘로 보였다 — 전체로 정정했거나 팝업 밖 매출이 있을 때만 보인다
+  const showAllTab = popups.length !== 1 || !!manualEntry || popupSales.some(x => x.popupId !== popups[0].id);
+  const [popupDirty, setPopupDirty] = useState(false);
   const dayTotal = manualEntry?.total_revenue ?? popupSales.reduce((s, x) => s + x.revenue, 0);
   const dayOrders = manualEntry?.total_orders ?? popupSales.reduce((s, x) => s + x.orders, 0);
   const [orders, setOrders] = useState<OrderRecordWithItems[]>([]);
@@ -117,6 +131,13 @@ export default function DayDetailModal({ date, manualEntry, onSaved, onClose, sa
     onSaved();
   };
 
+  const allDirty = tab === 'all'
+    && (revenue !== (manualEntry?.total_revenue ?? 0) || orderCount !== (manualEntry?.total_orders ?? 0) || note !== (manualEntry?.note ?? ''));
+  /** 저장하지 않은 입력이 있으면 넘기지 않고 알린다 */
+  const leave = (then: () => void) => { if (popupDirty || allDirty) showMsg(UNSAVED_DAY_MESSAGE); else then(); };
+  const move = (offset: -1 | 1) => leave(() => onMove(offset, tab === 'all' ? null : tab));
+  const navBtn = 'w-10 h-10 shrink-0 flex items-center justify-center rounded-lg border border-hairline bg-canvas text-ink-muted text-lg font-bold cursor-pointer hover:bg-canvas-soft disabled:opacity-30 disabled:cursor-default';
+
   const formatCostInput = (v: number) => (v === 0 ? '' : v.toLocaleString('ko-KR'));
   const parseCostInput = (s: string) => { const n = parseInt(s.replace(/[^0-9]/g, ''), 10); return isNaN(n) ? 0 : n; };
 
@@ -124,7 +145,7 @@ export default function DayDetailModal({ date, manualEntry, onSaved, onClose, sa
     <AnimatePresence>
       <motion.div
         key="day-modal-backdrop"
-        initial={{ opacity: 0 }}
+        initial={skipIntro ? false : { opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.15 }}
@@ -134,7 +155,7 @@ export default function DayDetailModal({ date, manualEntry, onSaved, onClose, sa
         {/* 바깥 클릭으로 닫지 않는다 — 입력 중인 정정값이 날아가지 않게(닫기 버튼·Esc) */}
         <motion.div
           key="day-modal-panel"
-          initial={{ y: 40, opacity: 0 }}
+          initial={skipIntro ? false : { y: 40, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 40, opacity: 0 }}
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
@@ -142,15 +163,17 @@ export default function DayDetailModal({ date, manualEntry, onSaved, onClose, sa
           ref={panelRef}
         >
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-hairline shrink-0">
-            <div>
+          <div className="flex items-center gap-2 px-4 py-3 border-b border-hairline shrink-0">
+            <button type="button" onClick={() => move(-1)} disabled={!canMovePrev} aria-label="이전 날" className={navBtn}>‹</button>
+            <div className="min-w-0 flex-1 text-center">
               <p className="text-[11px] text-ink-faint font-medium mb-0.5">하루 상세</p>
               <h3 className="m-0 text-[17px] font-bold text-ink">
                 {formatDateLabel(date)}
-                {dayTotal > 0 && <span className="ml-2 text-[13px] font-semibold text-ink-muted tabular-nums">₩{formatPrice(dayTotal)} · {dayOrders.toLocaleString('ko-KR')}건</span>}
+                {dayTotal > 0 && <span className="ml-2 inline-block text-[13px] font-semibold text-ink-muted tabular-nums">₩{formatPrice(dayTotal)} · {dayOrders.toLocaleString('ko-KR')}건</span>}
               </h3>
             </div>
-            <button type="button" onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-canvas-soft text-ink-faint transition-colors">
+            <button type="button" onClick={() => move(1)} disabled={!canMoveNext} aria-label="다음 날" className={navBtn}>›</button>
+            <button type="button" onClick={onClose} aria-label="닫기" className="w-8 h-8 shrink-0 flex items-center justify-center rounded-lg hover:bg-canvas-soft text-ink-faint transition-colors">
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1 1l12 12M13 1L1 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
             </button>
           </div>
@@ -163,7 +186,7 @@ export default function DayDetailModal({ date, manualEntry, onSaved, onClose, sa
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() => setTab(p.id)}
+                  onClick={() => { if (tab !== p.id) leave(() => setTab(p.id)); }}
                   className={`shrink-0 rounded-full border px-3 py-1.5 text-[12px] font-bold cursor-pointer transition ${
                     tab === p.id ? 'border-primary-700 bg-primary-700 text-white' : 'border-hairline bg-canvas-soft text-ink-muted hover:bg-canvas-strong'
                   }`}
@@ -173,20 +196,20 @@ export default function DayDetailModal({ date, manualEntry, onSaved, onClose, sa
                 </button>
               );
             })}
-            <button
+            {showAllTab && <button
               type="button"
-              onClick={() => setTab('all')}
+              onClick={() => { if (tab !== 'all') leave(() => setTab('all')); }}
               className={`shrink-0 rounded-full border px-3 py-1.5 text-[12px] font-bold cursor-pointer transition ${
                 tab === 'all' ? 'border-primary-700 bg-primary-700 text-white' : 'border-hairline bg-canvas text-ink-muted hover:bg-canvas-soft'
               }`}
             >
               날짜 전체
-            </button>
+            </button>}
           </div>
 
           {tab !== 'all' ? (
             <div className="overflow-y-auto flex-1 px-4 py-4">
-              <PopupDayPanel key={tab} popupId={tab} date={date} onChanged={onPopupChanged} />
+              <PopupDayPanel key={tab} popupId={tab} date={date} onChanged={onPopupChanged} onDirtyChange={setPopupDirty} />
             </div>
           ) : (
           <form onSubmit={e => { e.preventDefault(); handleSave(); }} className="contents">

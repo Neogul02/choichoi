@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '@/lib/useBodyScrollLock';
 import { useModalKeyboard } from '@/lib/useModalKeyboard';
+import { showMsg } from '@/lib/toast';
+import { UNSAVED_DAY_MESSAGE } from '@/lib/dayDetail';
 import { DAY_NAMES } from '@/lib/staffing';
 
 const PopupDayPanel = dynamic(() => import('./PopupDayPanel'), {
@@ -32,20 +34,27 @@ export default function PopupDaySheet({ popupId, popupName, dates, date, onDateC
   useBodyScrollLock();
   const panelRef = useRef<HTMLDivElement>(null);
   useModalKeyboard({ active: true, onClose, containerRef: panelRef });
+  const [dirty, setDirty] = useState(false);
   const idx = dates.indexOf(date);
   const prev = idx > 0 ? dates[idx - 1] : null;
   const next = idx >= 0 && idx < dates.length - 1 ? dates[idx + 1] : null;
+
+  const go = useCallback((d: string | null) => {
+    if (!d) return;
+    if (dirty) { showMsg(UNSAVED_DAY_MESSAGE); return; }
+    onDateChange(d);
+  }, [dirty, onDateChange]);
 
   // ←/→ 키로도 넘긴다(입력칸에 포커스가 있으면 커서 이동이 우선)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return;
-      if (e.key === 'ArrowLeft' && prev) onDateChange(prev);
-      if (e.key === 'ArrowRight' && next) onDateChange(next);
+      if (e.key === 'ArrowLeft') go(prev);
+      if (e.key === 'ArrowRight') go(next);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [prev, next, onDateChange]);
+  }, [prev, next, go]);
 
   const navBtn = 'w-9 h-9 flex items-center justify-center rounded-lg border border-hairline bg-canvas text-ink-muted text-lg font-bold cursor-pointer hover:bg-canvas-soft disabled:opacity-30 disabled:cursor-default';
 
@@ -59,18 +68,18 @@ export default function PopupDaySheet({ popupId, popupName, dates, date, onDateC
         className="bg-canvas w-full sm:max-w-[520px] rounded-t-2xl sm:rounded-xl shadow-level-2 border border-hairline overflow-hidden max-h-[90dvh] flex flex-col pb-[env(safe-area-inset-bottom)] sm:pb-0"
       >
         <div className="flex items-center gap-2 px-4 py-3 border-b border-hairline shrink-0">
-          <button type="button" onClick={() => prev && onDateChange(prev)} disabled={!prev} aria-label="이전 날" className={navBtn}>‹</button>
+          <button type="button" onClick={() => go(prev)} disabled={!prev} aria-label="이전 날" className={navBtn}>‹</button>
           <div className="min-w-0 flex-1 text-center">
             <p className="m-0 text-[11px] text-ink-faint font-medium truncate">{popupName} · 하루 상세</p>
             <h3 className="m-0 text-[16px] font-bold text-ink">{label(date)}</h3>
           </div>
-          <button type="button" onClick={() => next && onDateChange(next)} disabled={!next} aria-label="다음 날" className={navBtn}>›</button>
+          <button type="button" onClick={() => go(next)} disabled={!next} aria-label="다음 날" className={navBtn}>›</button>
           <button type="button" onClick={onClose} aria-label="닫기" className="ml-1 w-8 h-8 flex items-center justify-center rounded-lg border-none bg-transparent text-ink-faint cursor-pointer hover:bg-canvas-soft">
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1 1l12 12M13 1L1 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
           </button>
         </div>
         <div className="overflow-y-auto flex-1 px-4 py-4">
-          <PopupDayPanel key={date} popupId={popupId} date={date} onChanged={onChanged} />
+          <PopupDayPanel key={date} popupId={popupId} date={date} onChanged={onChanged} onDirtyChange={setDirty} />
         </div>
       </div>
     </div>,

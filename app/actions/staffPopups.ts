@@ -2,9 +2,9 @@
 
 import { supabaseAdmin } from '@/lib/supabase-admin-client'
 import { wrap, requireAdmin } from './_base'
-import { STAFF_COLUMNS } from '@/lib/staff-columns'
+import { joinStaffToPopup } from '@/lib/staff-popup-join'
 import type { ApiResponse } from '@/types/api'
-import type { StaffPopupAssignment, StaffProfile } from '@/types/database'
+import type { StaffPopupAssignment } from '@/types/database'
 
 /** 전체 직원↔팝업 배정 매핑 — HR 부트스트랩에서 한 번에 프리페치, 클라이언트에서 Map으로 가공 */
 export async function fetchStaffPopupAssignments(): Promise<ApiResponse<StaffPopupAssignment[]>> {
@@ -18,31 +18,25 @@ export async function fetchStaffPopupAssignments(): Promise<ApiResponse<StaffPop
   })
 }
 
-/** 단일 배정 — 팝업이 선택된 상태에서 신규 직원 등록 시 자동 호출. 이미 배정돼 있으면(ignoreDuplicates) 조용히 무시 */
+/** 단일 배정 — 팝업이 선택된 상태에서 신규 직원 등록 시 자동 호출. 이미 배정돼 있으면 조용히 무시 */
 export async function assignStaffToPopup(staffId: number, popupId: number): Promise<ApiResponse<{ added: number }>> {
   return wrap(async () => {
     await requireAdmin()
-    const { data, error } = await supabaseAdmin
-      .from('staff_popup_assignments')
-      .upsert([{ staff_id: staffId, popup_id: popupId }], { onConflict: 'staff_id,popup_id', ignoreDuplicates: true })
-      .select('id')
-    if (error) throw new Error(error.message)
-    return { added: (data ?? []).length }
+    return joinStaffToPopup([staffId], popupId)
   })
 }
 
-/** 일괄 배정 — "기존 근무자 추가" 확인 시 호출 */
-export async function bulkAssignStaffToPopup(staffIds: number[], popupId: number): Promise<ApiResponse<{ added: number; skipped: number }>> {
-  if (staffIds.length === 0) return { success: true, data: { added: 0, skipped: 0 } }
+/** 일괄 배정 — "기존 근무자 추가" 확인 시 호출. 퇴사 처리된 사람을 다시 부르면 확정으로 되돌린다(퇴사 상태는 근무표에 넣을 수 없다) */
+export async function bulkAssignStaffToPopup(staffIds: number[], popupId: number): Promise<ApiResponse<{ added: number }>> {
   return wrap(async () => {
     await requireAdmin()
-    const { data, error } = await supabaseAdmin
-      .from('staff_popup_assignments')
-      .upsert(staffIds.map(staffId => ({ staff_id: staffId, popup_id: popupId })), { onConflict: 'staff_id,popup_id', ignoreDuplicates: true })
-      .select('id')
+    if (staffIds.length === 0) return { added: 0 }
+    const result = await joinStaffToPopup(staffIds, popupId)
+    const { error } = await supabaseAdmin.from('staff_profiles')
+      .update({ status: 'confirmed', updated_at: new Date().toISOString() })
+      .in('id', staffIds).eq('status', 'inactive')
     if (error) throw new Error(error.message)
-    const added = (data ?? []).length
-    return { added, skipped: staffIds.length - added }
+    return result
   })
 }
 
@@ -82,21 +76,5 @@ export async function classifyStaffByPopupSchedule(popupId: number): Promise<Api
       .select('id')
     if (error) throw new Error(error.message)
     return { added: (data ?? []).length }
-  })
-}
-
-/** "기존 근무자 추가" 후보 — 전체 직원 중 targetPopupId에 아직 배정되지 않은 사람 (다른 팝업 이력 여부는 무관) */
-export async function fetchImportCandidates(targetPopupId: number): Promise<ApiResponse<StaffProfile[]>> {
-  return wrap(async () => {
-    await requireAdmin()
-    const [targetRes, staffRes] = await Promise.all([
-      supabaseAdmin.from('staff_popup_assignments').select('staff_id').eq('popup_id', targetPopupId),
-      supabaseAdmin.from('staff_profiles').select(STAFF_COLUMNS).order('sort_order'),
-    ])
-    if (targetRes.error) throw new Error(targetRes.error.message)
-    if (staffRes.error) throw new Error(staffRes.error.message)
-
-    const alreadyOnTarget = new Set((targetRes.data ?? []).map(r => r.staff_id))
-    return ((staffRes.data ?? []) as StaffProfile[]).filter(s => !alreadyOnTarget.has(s.id))
   })
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { copyPopupSetup, fetchPopupPrep } from '@/app/actions/popupSetup';
 import { Button, FieldRow, Group, Row, Switch } from '@/components/ios';
@@ -25,6 +26,7 @@ export default function PopupPrepPanel({ popup, others, onTurnOn, onCopied }: {
   onTurnOn: () => void;
   onCopied: (popup: PopupEvent) => void;
 }) {
+  const router = useRouter();
   const [items, setItems] = useState<PrepItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -70,6 +72,9 @@ export default function PopupPrepPanel({ popup, others, onTurnOn, onCopied }: {
                 : <span className={item.state === 'todo' ? 'font-semibold text-danger' : item.state === 'done' ? 'text-tint' : ''}>{STATE_LABEL[item.state]}</span>}
             />
           ))}
+        {items && popup.is_active !== false && !picking && (
+          <Row label="직원 넣고 근무표 짜기" tone="tint" onClick={() => router.push(`/hr?tab=roster&popup=${popup.id}`)} />
+        )}
         {others.length > 0 && !picking && <Row label="지난 팝업에서 가져오기" tone="tint" onClick={() => setPicking(true)} chevron={false} />}
       </Group>
 
