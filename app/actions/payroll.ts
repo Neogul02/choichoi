@@ -12,6 +12,7 @@ import { FEATURES } from '@/lib/features'
 import { averageDailyHours, continuousStartDate, JOB_CODE } from '@/lib/insuranceReport'
 import { selectAllRows } from '@/lib/selectAllRows'
 import { basePayByDate, type PaySegment } from '@/lib/wagePolicy'
+import { customFlags, type ShiftTimeSource } from '@/lib/roster/query-helpers'
 import { getAuthUser, isNextInternalControlFlowError, requireAdmin, requireManagerOrAdmin, wrap } from './_base'
 
 export interface PayrollRow {
@@ -51,7 +52,7 @@ export async function fetchStaffAssignmentsInRange(
 
     let query = supabaseAdmin
       .from('roster_assignments')
-      .select('work_date, start_time, end_time, break_minutes, roster_shifts!roster_assignments_shift_id_fkey(name, start_time, end_time, break_minutes)')
+      .select('work_date, start_time, end_time, break_minutes, roster_shifts!roster_assignments_shift_id_fkey(name, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes)')
       .eq('staff_id', staffId)
       .gte('work_date', fromDate)
       .lte('work_date', toDate)
@@ -130,7 +131,7 @@ export async function fetchStaffMonthlyDetail(
 
     const { data, error } = await supabaseAdmin
       .from('roster_assignments')
-      .select('work_date, shift_id, start_time, end_time, break_minutes, roster_shifts!roster_assignments_shift_id_fkey(name, start_time, end_time, break_minutes), popup_events(start_date, end_date)')
+      .select('work_date, shift_id, start_time, end_time, break_minutes, roster_shifts!roster_assignments_shift_id_fkey(name, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes), popup_events(start_date, end_date)')
       .eq('staff_id', staffId)
       .gte('work_date', from)
       .lte('work_date', to)
@@ -176,7 +177,7 @@ export async function fetchStaffPopupDetail(
 
     const { data, error } = await supabaseAdmin
       .from('roster_assignments')
-      .select('work_date, shift_id, start_time, end_time, break_minutes, roster_shifts!roster_assignments_shift_id_fkey(name, start_time, end_time, break_minutes)')
+      .select('work_date, shift_id, start_time, end_time, break_minutes, roster_shifts!roster_assignments_shift_id_fkey(name, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes)')
       .eq('staff_id', staffId)
       .eq('popup_id', popupId)
       .order('work_date', { ascending: true })
@@ -198,7 +199,7 @@ type AssignmentDetailRow = {
   roster_shifts: ShiftDetailRow[] | ShiftDetailRow | null
 }
 
-type ShiftDetailRow = { name: string; start_time: string; end_time: string; break_minutes: number }
+type ShiftDetailRow = ShiftTimeSource & { name: string }
 
 function mapAssignmentsToDetails(rows: AssignmentDetailRow[]): StaffDayDetail[] {
   return rows.map(a => {
@@ -216,8 +217,7 @@ function mapAssignmentsToDetails(rows: AssignmentDetailRow[]): StaffDayDetail[] 
       endTime: endTime.slice(0, 5),
       hours: minutesToHours(paid),
       rawMinutes, breakMinutes, paidMinutes: paid,
-      isCustomTime: a.start_time != null || a.end_time != null,
-      isCustomBreak: a.break_minutes != null,
+      ...customFlags(startTime, endTime, breakMinutes, shift),
     }
   })
 }

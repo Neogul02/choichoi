@@ -105,7 +105,7 @@ export default function TodaySection({ initialPopups }: Props) {
         <div className="mb-1 flex items-baseline justify-between gap-2">
           <p className="m-0 text-[11px] font-bold text-ink-muted">시간대별 누적</p>
           {yesterdayCurve && (
-            <span className="flex items-center gap-1 text-[10px] text-ink-faint whitespace-nowrap">
+            <span className="flex items-center gap-1 text-[11px] text-ink-faint whitespace-nowrap">
               {yesterdayCurve.hasData ? (
                 <>
                   <span className="inline-block h-0 w-3 border-t-2 border-dashed border-hairline-strong" />

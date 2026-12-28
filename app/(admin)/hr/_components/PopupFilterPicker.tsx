@@ -52,7 +52,7 @@ export default function PopupFilterPicker({ popups, value, onChange, unassignedC
         {selected ? (
           <>
             <span className="max-w-[140px] truncate">{selected.name}</span>
-            <span className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${POPUP_STATUS_BADGE_CLASS[getPopupPeriod(selected, todayStr).status]}`}>
+            <span className={`shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded-full border ${POPUP_STATUS_BADGE_CLASS[getPopupPeriod(selected, todayStr).status]}`}>
               {getPopupPeriod(selected, todayStr).status}
             </span>
           </>
@@ -86,7 +86,7 @@ export default function PopupFilterPicker({ popups, value, onChange, unassignedC
                   }`}
                 >
                   <span className="truncate font-semibold">{popup.name}</span>
-                  <span className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${popup.id === value ? 'bg-white/15 text-white border-white/30' : POPUP_STATUS_BADGE_CLASS[period.status]}`}>
+                  <span className={`shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded-full border ${popup.id === value ? 'bg-white/15 text-white border-white/30' : POPUP_STATUS_BADGE_CLASS[period.status]}`}>
                     {period.status}
                   </span>
                 </button>

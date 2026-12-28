@@ -2,6 +2,7 @@
 
 import { usePopupEventsAll } from '@/hooks/usePopupDayCompare';
 import { kstToday } from '@/lib/date';
+import { withRo } from '@/lib/josa';
 import { POPUP_ID_KEY, POPUP_NAME_KEY, setPopupIdCookie } from '@/lib/storage-keys';
 
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
@@ -46,7 +47,7 @@ export default function PopupPeriodWarning({ popupId }: { popupId: string }) {
               onClick={() => switchTo(p.id, p.name)}
               className="px-3 py-1.5 rounded-lg border-none bg-rose-600 text-white text-[12px] font-bold cursor-pointer hover:bg-rose-700 transition"
             >
-              {p.name}(으)로 바꾸기
+              {withRo(p.name)} 바꾸기
             </button>
           ))}
         </div>

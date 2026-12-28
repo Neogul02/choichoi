@@ -67,7 +67,7 @@ function StatTile({ label, value, sub, accent }: { label: string; value: string;
       <div className="text-[11px] text-ink-muted font-medium mb-0.5 break-keep">{label}</div>
       {/* 금액은 절대 쪼개지지 않게 — 좁은 칸에서는 글자 크기를 줄여 한 줄로 유지 */}
       <div className={`text-[12px] md:text-[13px] font-extrabold tabular-nums whitespace-nowrap overflow-hidden text-ellipsis ${accent ? 'text-primary-700' : 'text-ink-secondary'}`}>{value}</div>
-      {sub && <div className="text-[10px] text-ink-faint mt-0.5 break-keep">{sub}</div>}
+      {sub && <div className="text-[11px] text-ink-faint mt-0.5 break-keep">{sub}</div>}
     </div>
   );
 }
@@ -281,7 +281,7 @@ export default function PopupStatsSection({
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <h4 className="m-0 text-sm font-bold text-ink-secondary whitespace-nowrap">운영 진행률</h4>
-                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 whitespace-nowrap ${
+                      <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 whitespace-nowrap ${
                         period.status === '진행중'
                           ? 'bg-primary-700/10 text-primary-700 border-primary-700/30'
                           : period.status === '종료'
@@ -391,7 +391,7 @@ export default function PopupStatsSection({
                           </Bar>
                         </BarChart>
                       </ResponsiveContainer>
-                      <p className="text-[10px] text-ink-faint mt-1 m-0">
+                      <p className="text-[11px] text-ink-faint mt-1 m-0">
                         ※ 막대를 누르면 그날 시간대·메뉴 상세 · 파란 막대는 토요일, 빨간 막대는 일요일
                         {derived.avgDailyRevenue > 0 && ` · 주황 점선은 평균 ${formatRevenueTick(derived.avgDailyRevenue)}`}
                       </p>
@@ -429,7 +429,7 @@ export default function PopupStatsSection({
                           <Area type="monotone" dataKey="cumulative" stroke={CHART_ACCENT_PRIMARY_SOFT} strokeWidth={2} fill={CHART_ACCENT_PRIMARY_SOFT} fillOpacity={0.08} dot={{ r: 3, strokeWidth: 0, fill: CHART_ACCENT_PRIMARY_SOFT }} activeDot={{ r: 5, strokeWidth: 0 }} />
                         </ComposedChart>
                       </ResponsiveContainer>
-                      <p className="text-[10px] text-ink-faint mt-1 m-0">※ 옅은 막대는 일별 매출, 주황 점선은 평균 페이스 — 초록 선이 점선 위면 평균보다 앞선 페이스</p>
+                      <p className="text-[11px] text-ink-faint mt-1 m-0">※ 옅은 막대는 일별 매출, 주황 점선은 평균 페이스 — 초록 선이 점선 위면 평균보다 앞선 페이스</p>
                     </ChartCard>
 
                     {aovTrendData.length > 0 && (
@@ -467,7 +467,7 @@ export default function PopupStatsSection({
                             />
                           </LineChart>
                         </ResponsiveContainer>
-                        <p className="text-[10px] text-ink-faint mt-1 m-0">※ 주황 점선은 전체 기간 평균 객단가</p>
+                        <p className="text-[11px] text-ink-faint mt-1 m-0">※ 주황 점선은 전체 기간 평균 객단가</p>
                       </ChartCard>
                     )}
 
@@ -532,7 +532,7 @@ export default function PopupStatsSection({
                         </Bar>
                       </BarChart>
                     </ResponsiveContainer>
-                    <p className="text-[10px] text-ink-faint mt-1 m-0">
+                    <p className="text-[11px] text-ink-faint mt-1 m-0">
                       ※ POS 주문 + 시간대별 수기 입력 합산 기준 · 판매가 있는 시간대만 표시
                       {!showHourlyLabels && ' · 막대가 많아 값은 막대를 눌러 확인'}
                     </p>
@@ -606,7 +606,7 @@ export default function PopupStatsSection({
                         ))}
                       </LineChart>
                     </ResponsiveContainer>
-                    <p className="text-[10px] text-ink-faint mt-1">
+                    <p className="text-[11px] text-ink-faint mt-1">
                       {DAYS.filter((d) => !activeDays.includes(d as DayLabel)).length > 0
                         ? `※ 판매 없는 요일(${DAYS.filter((d) => !activeDays.includes(d as DayLabel)).join('·')})은 표시 생략`
                         : null}

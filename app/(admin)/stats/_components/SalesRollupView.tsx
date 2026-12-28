@@ -79,14 +79,14 @@ export default function SalesRollupView({ unit, todayStr, onOpenMonth }: Props) 
             >
               <div className="flex items-baseline justify-between gap-2">
                 <span className={`text-[13px] font-bold ${isCurrent ? 'text-primary-700' : 'text-ink'}`}>
-                  {labelOf(r.key, unit)}{isCurrent && <span className="ml-1 text-[10px] font-semibold">진행 중</span>}
+                  {labelOf(r.key, unit)}{isCurrent && <span className="ml-1 text-[11px] font-semibold">진행 중</span>}
                 </span>
                 <span className="text-[14px] font-extrabold text-primary-700 tabular-nums whitespace-nowrap">₩{formatPrice(r.revenue)}</span>
               </div>
               <div className="mt-1.5 h-[6px] rounded-full bg-canvas-soft overflow-hidden">
                 <div className="h-full rounded-full bg-primary-700" style={{ width: `${max > 0 ? Math.max(2, (r.revenue / max) * 100) : 0}%`, opacity: isCurrent ? 0.55 : 1 }} />
               </div>
-              <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-[10px] text-ink-faint tabular-nums">
+              <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-[11px] text-ink-faint tabular-nums">
                 <span>{r.orders.toLocaleString('ko-KR')}건 · 영업 {r.days}일 · 팝업 {r.popups}곳</span>
                 <span>정산 <b className="font-bold text-ink-secondary">₩{formatPrice(r.settlement)}</b>{r.noFeeRevenue > 0 && ` (수수료 미설정 ₩${formatPrice(r.noFeeRevenue)} 제외)`}</span>
               </div>
@@ -94,7 +94,7 @@ export default function SalesRollupView({ unit, todayStr, onOpenMonth }: Props) 
           );
         })}
       </div>
-      <p className="m-0 text-[10px] leading-relaxed text-ink-faint">
+      <p className="m-0 text-[11px] leading-relaxed text-ink-faint">
         매출·건수는 달력과 같은 기준(수동 정정 반영)입니다. 정산 예상은 팝업별 매출에서 각 팝업 수수료를 뺀 금액이며, 수수료를 정하지 않은 팝업·팝업 미지정 매출은 빠집니다.
       </p>
     </div>

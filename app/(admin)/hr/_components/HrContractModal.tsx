@@ -193,7 +193,7 @@ export default function HrContractModal({ staff, onClose, onComplete }: Props) {
   }
 
   const inputCls = 'w-full px-2.5 py-1.5 border border-hairline rounded-lg text-[12px] bg-canvas focus:outline-none focus:border-primary-700'
-  const labelCls = 'text-[10px] font-semibold text-ink-muted mb-0.5 block'
+  const labelCls = 'text-[11px] font-semibold text-ink-muted mb-0.5 block'
   const chipCls = (active: boolean) =>
     `px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition ${active ? 'bg-primary-700 text-white border-primary-700' : 'bg-canvas text-ink-muted border-hairline hover:border-primary-400'}`
 
@@ -228,7 +228,7 @@ export default function HrContractModal({ staff, onClose, onComplete }: Props) {
                 <button type="button" onClick={() => setContractType('part_time')} className={chipCls(contractType === 'part_time')}>단시간근로자</button>
                 <button type="button" onClick={() => setContractType('standard')} className={chipCls(contractType === 'standard')}>표준(일반) · 3.3%</button>
               </div>
-              <p className="m-0 mt-1 text-[10px] text-ink-faint">
+              <p className="m-0 mt-1 text-[11px] text-ink-faint">
                 {contractType === 'part_time' ? '기존 양식 — 근로일별 근로시간·가산임금률·연차 비례' : '2025 고용노동부 표준근로계약서(기간의 정함이 있는 경우)'} · 서명 방식은 동일
               </p>
             </div>
@@ -263,7 +263,7 @@ export default function HrContractModal({ staff, onClose, onComplete }: Props) {
                 <input type="date" value={endDate} onChange={e => { const v = e.target.value; setEndDate(v); setStartDate(f => syncRangeStart(f, v)); }} className={inputCls} />
               </div>
               {startDate && endDate && (
-                <p className="m-0 mt-1 text-[10px] text-ink-muted">
+                <p className="m-0 mt-1 text-[11px] text-ink-muted">
                   {specificWorkDates.length > 0
                     ? `스케줄 ${specificWorkDates.length}일 반영됨`
                     : '등록된 스케줄 없음'}
@@ -281,7 +281,7 @@ export default function HrContractModal({ staff, onClose, onComplete }: Props) {
             <div>
               <p className="m-0 mb-1.5 text-[11px] font-bold text-ink-muted uppercase tracking-wide">휴게시간</p>
               {specificWorkDates.length > 0 && (
-                <p className="m-0 mb-1 text-[10px] text-ink-faint">시작 시각만 공통 — 휴게 길이는 날짜별 스케줄 값(없는 날은 비움)을 따릅니다</p>
+                <p className="m-0 mb-1 text-[11px] text-ink-faint">시작 시각만 공통 — 휴게 길이는 날짜별 스케줄 값(없는 날은 비움)을 따릅니다</p>
               )}
               <div className="flex items-center gap-1.5">
                 <input type="time" value={breakStart} onChange={e => setBreakStart(e.target.value)} className={inputCls} />
@@ -302,15 +302,15 @@ export default function HrContractModal({ staff, onClose, onComplete }: Props) {
                 <input type="checkbox" checked={includesHolidayPay} onChange={e => setIncludesHolidayPay(e.target.checked)} className="w-3.5 h-3.5 cursor-pointer" />
                 주휴수당 포함 시급 (계약서에 기본시급·주휴수당 내역 표기)
               </label>
-              {rateError && <p className="m-0 mt-1 text-[10px] font-semibold text-rose-600">{rateError}</p>}
+              {rateError && <p className="m-0 mt-1 text-[11px] font-semibold text-rose-600">{rateError}</p>}
               {floorAtStart > rateNum && rateNum > 0 && (
-                <p className="m-0 mt-1 text-[10px] text-amber-700">
+                <p className="m-0 mt-1 text-[11px] text-amber-700">
                   {startDate.slice(0, 4)}년 근무는 회사 기준 {floorAtStart.toLocaleString('ko-KR')}원으로 지급됩니다.{' '}
-                  <button type="button" onClick={() => setHourlyRate(String(floorAtStart))} className="underline bg-transparent border-none p-0 text-amber-700 cursor-pointer text-[10px] font-bold">{floorAtStart.toLocaleString('ko-KR')}원으로 맞추기</button>
+                  <button type="button" onClick={() => setHourlyRate(String(floorAtStart))} className="underline bg-transparent border-none p-0 text-amber-700 cursor-pointer text-[11px] font-bold">{floorAtStart.toLocaleString('ko-KR')}원으로 맞추기</button>
                 </p>
               )}
               {rateChange && (
-                <p className="m-0 mt-1 text-[10px] text-emerald-700">
+                <p className="m-0 mt-1 text-[11px] text-emerald-700">
                   계약기간 중 {rateChange.from}부터 {rateChange.rate.toLocaleString('ko-KR')}원 적용 — 계약서 임금란에 자동 표기됩니다
                 </p>
               )}
@@ -350,7 +350,7 @@ export default function HrContractModal({ staff, onClose, onComplete }: Props) {
                 onSave={b64 => setSignatureBase64(b64)}
                 onClear={() => setSignatureBase64(undefined)}
               />
-              {signatureBase64 && <p className="m-0 mt-1 text-[10px] text-emerald-600">✓ 서명 완료 — 미리보기에 반영됩니다</p>}
+              {signatureBase64 && <p className="m-0 mt-1 text-[11px] text-emerald-600">✓ 서명 완료 — 미리보기에 반영됩니다</p>}
             </div>
           </div>
 

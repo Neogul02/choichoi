@@ -5,7 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { showMsg } from '@/lib/toast';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { clearRosterRange, copyPreviousWeek } from '@/app/actions/roster';
-import type { RosterUnit, RosterMonthData } from '@/app/actions/roster';
+import type { RosterUnit } from '@/app/actions/roster';
+import type { InitialRoster } from './HrPageClient';
 import { ALL_POPUPS, isAllPopups, keptSuffix, hasWeekendTimes, shiftTimesOn } from '@/lib/roster/query-helpers';
 import type { StaffProfile, PopupEvent, StaffRole, RosterShift } from '@/types/database';
 import { DAY_NAMES, ROLE_LABELS, popupTint, popupTintSoft } from './constants';
@@ -37,7 +38,7 @@ interface Props {
   roleFilter: StaffRole;
   refreshSignal?: number;
   /** 서버(page.tsx)가 프리페치한 당월 데이터 — 첫 로드 시 단위·월이 일치하면 왕복 없이 사용 */
-  initialData?: { unit: RosterUnit; y: number; m: number; data: RosterMonthData };
+  initialData?: InitialRoster;
 }
 
 /** 2026-10-02 → 10/2 — 범례처럼 좁은 자리에 기간을 넣을 때 쓴다 */
@@ -60,9 +61,12 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
       // 이미 올바른 팝업이 선택된 경우 유지
       if (prev.staffRole === 'cashier' && prev.popupId !== null) return prev;
       // 기본값 = 오늘 날짜가 기간에 포함된(진행 중인) 팝업 — 없으면 목록 첫 번째로 fallback
-      const ongoing = pickOngoingPopup(popups, kstToday());
+      // 서버가 이미 고른 팝업(로그인한 근무지 우선)이 있으면 그대로 — 다르면 미리 받은 근무표를 버리고 다시 받는다
+      const prefetched = popups.find(p => p.id === initialData?.unit.popupId);
+      const ongoing = prefetched ?? pickOngoingPopup(popups, kstToday());
       return { staffRole: 'cashier', popupId: (ongoing ?? popups[0]).id };
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roleFilter, popups]);
   // 팝업 기간 뷰 — 캐셔 개별 보기는 그 팝업으로 고정, 주방·캐셔 전체는 목록에서 고른다(기본: 진행 중 → 다음 예정)
   const periodOptions = useMemo(
@@ -137,6 +141,12 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
   // 주방은 팝업에 귀속되지 않지만 팝업이 열리는 날 주방 일이 늘어나므로 운영 기간이 보여야 한다.
   // allPopups(비활성 포함)를 쓴다 — 보관 처리한 지난 팝업도 과거 달에서 기간 배경이 계속 보여야 한다.
   // 색상 인덱스는 필터 전에 매겨 개별 보기로 좁혀도 팝업 색이 바뀌지 않는다.
+  // 끝난 팝업은 접어 둔다 — 정산 때 다시 봐야 해서 지우지 않고 한 번 눌러 펼친다. 지금 보고 있는 팝업은 늘 남긴다
+  const [showEnded, setShowEnded] = useState(false);
+  const isEnded = (p: PopupEvent) => p.end_date < kstToday() && p.id !== unit.popupId;
+  const endedCount = popups.filter(isEnded).length;
+  const chipPopups = showEnded ? popups : popups.filter(p => !isEnded(p));
+
   const calendarPopups = useMemo<CalendarPopup[]>(() => {
     const colored = [...allPopups]
       .sort((a, b) => a.start_date.localeCompare(b.start_date) || a.id - b.id)
@@ -436,7 +446,7 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
                 >
                   전체
                 </button>
-                {popups.map(popup => (
+                {chipPopups.map(popup => (
                   <button
                     key={popup.id}
                     onClick={() => setUnit({ staffRole: 'cashier', popupId: popup.id })}
@@ -449,6 +459,15 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
                     {popup.name}
                   </button>
                 ))}
+                {endedCount > 0 && (
+                  <button
+                    onClick={() => setShowEnded(v => !v)}
+                    aria-expanded={showEnded}
+                    className="px-2 py-1.5 border-none bg-transparent text-[12px] font-semibold text-ink-muted cursor-pointer whitespace-nowrap hover:text-ink"
+                  >
+                    {showEnded ? '끝난 팝업 숨기기' : `끝난 팝업 ${endedCount}`}
+                  </button>
+                )}
               </>
             )}
             <span className="ml-auto text-[11px] text-ink-faint">소속 인원 {unitStaff.length}명</span>

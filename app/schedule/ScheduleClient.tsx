@@ -419,7 +419,7 @@ function WorkDetailList({ details }: { details: StaffDayDetail[] }) {
           {open ? '접기' : '모두 보기'}
         </button>
       )}
-      footer={hasCustom ? '파란 글자는 파트 기본값과 다른 시간·휴게예요 (출퇴근 기록 또는 관리자 조정).' : undefined}
+      footer={hasCustom ? '초록 글자는 파트 기본값과 다른 시간·휴게예요 (출퇴근 기록 또는 관리자 조정).' : undefined}
     >
       {shown.map((d, i) => {
         const day = new Date(d.date + 'T00:00:00').getDay()

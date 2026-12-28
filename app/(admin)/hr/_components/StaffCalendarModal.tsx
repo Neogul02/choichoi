@@ -56,12 +56,12 @@ function CalendarGrid({ year, month, details }: { year: number; month: number; d
                 dow === 0 ? 'text-red-500' : dow === 6 ? 'text-blue-500' : isWork ? 'text-primary-700' : 'text-ink-muted'
               }`}>{day}</span>
               {dayShifts.map((s, si) => (
-                <span key={si} className="text-[9px] font-bold text-primary-700 bg-primary-100 rounded px-1 py-0.5 leading-tight truncate">
+                <span key={si} className="text-[10px] font-bold text-primary-700 bg-primary-100 rounded px-1 py-0.5 leading-tight truncate">
                   {s.shiftName}
                 </span>
               ))}
               {isWork && (
-                <span className="text-[9px] text-primary-400 mt-auto leading-tight">
+                <span className="text-[10px] text-primary-400 mt-auto leading-tight">
                   {dayShifts[0].startTime.slice(0, 5)}
                 </span>
               )}

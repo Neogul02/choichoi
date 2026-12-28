@@ -45,7 +45,7 @@ export default function PopupPicker({ popupEvents, selectedPopupId, onSelectPopu
         {selectedPopup ? (
           <span className="flex items-center gap-2 min-w-0">
             <span className="truncate">{selectedPopup.name}</span>
-            <span className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${POPUP_STATUS_BADGE_CLASS[getPopupPeriod(selectedPopup, todayStr).status]}`}>
+            <span className={`shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded-full border ${POPUP_STATUS_BADGE_CLASS[getPopupPeriod(selectedPopup, todayStr).status]}`}>
               {getPopupPeriod(selectedPopup, todayStr).status}
             </span>
           </span>
@@ -69,7 +69,7 @@ export default function PopupPicker({ popupEvents, selectedPopupId, onSelectPopu
                 >
                   <span className="flex items-center gap-2 min-w-0">
                     <span className="truncate font-semibold">{popup.name}</span>
-                    <span className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${popup.id === selectedPopupId ? 'bg-white/15 text-white border-white/30' : POPUP_STATUS_BADGE_CLASS[period.status]}`}>
+                    <span className={`shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded-full border ${popup.id === selectedPopupId ? 'bg-white/15 text-white border-white/30' : POPUP_STATUS_BADGE_CLASS[period.status]}`}>
                       {period.status}
                     </span>
                   </span>

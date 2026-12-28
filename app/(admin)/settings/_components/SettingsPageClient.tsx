@@ -4,7 +4,7 @@ import { useState } from 'react';
 import NavBar from '@/components/NavBar';
 import { LargeTitle, Segmented } from '@/components/ios';
 import type { MenuItem } from '@/types/database';
-import MenuManagementSection from './MenuManagementSection';
+import MenuManagementSection, { type InitialSelling } from './MenuManagementSection';
 import PopupManagementSection from './PopupManagementSection';
 import UserManagementSection from './UserManagementSection';
 import DevToolsSection from './DevToolsSection';
@@ -23,7 +23,7 @@ const TABS: readonly (readonly [ActiveTab, string])[] = [
  * 설정 — 사장님이 주로 폰으로 보는 화면이라 직원 화면(MY)과 같은 iOS 그룹 목록으로 짠다.
  * 줄에는 이름·상태 스위치만 두고, 고치기·지우기는 줄을 눌러 여는 시트에서 한다.
  */
-export default function SettingsPageClient({ initialMenuItems }: { initialMenuItems: MenuItem[] | null }) {
+export default function SettingsPageClient({ initialMenuItems, initialSelling }: { initialMenuItems: MenuItem[] | null; initialSelling: InitialSelling }) {
   const [activeTab, setActiveTab] = useState<ActiveTab>('menu');
 
   return (
@@ -43,7 +43,7 @@ export default function SettingsPageClient({ initialMenuItems }: { initialMenuIt
           <div className="mt-4 flex flex-col gap-7">
             {/* 메뉴는 탭을 옮겨도 살려 둔다 — 다시 마운트하면 서버가 처음 내려준 목록으로 되돌아가 방금 고친 내용이 사라져 보인다 */}
             <div className={activeTab === 'menu' ? 'contents' : 'hidden'}>
-              <MenuManagementSection initialMenuItems={initialMenuItems} />
+              <MenuManagementSection initialMenuItems={initialMenuItems} initialSelling={initialSelling} />
             </div>
             {activeTab === 'popups' && <PopupManagementSection />}
             {activeTab === 'users' && <UserManagementSection />}

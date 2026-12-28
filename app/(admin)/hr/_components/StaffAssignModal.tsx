@@ -172,7 +172,7 @@ export default function StaffAssignModal({ staff, popups, onClose, onAssigned }:
                     }`}
                   >
                     {s.name}
-                    <span className="ml-1 text-[10px] opacity-70">{formatTimeRange(s.start_time, s.end_time)}</span>
+                    <span className="ml-1 text-[11px] opacity-70">{formatTimeRange(s.start_time, s.end_time)}</span>
                   </button>
                 ))}
               </div>
@@ -203,7 +203,7 @@ export default function StaffAssignModal({ staff, popups, onClose, onAssigned }:
                         {mdLabel(popup.start_date)}~{mdLabel(popup.end_date)}
                       </span>
                       {status !== '종료' && (
-                        <span className={`text-[9px] ${picked ? 'opacity-80' : 'text-primary-600'}`}>{status}</span>
+                        <span className={`text-[10px] ${picked ? 'opacity-80' : 'text-primary-600'}`}>{status}</span>
                       )}
                     </button>
                   )

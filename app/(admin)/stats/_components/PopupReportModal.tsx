@@ -17,7 +17,7 @@ interface Props {
   onClose: () => void
 }
 
-const labelCls = 'text-[10px] font-semibold text-ink-muted mb-0.5 block'
+const labelCls = 'text-[11px] font-semibold text-ink-muted mb-0.5 block'
 const inputCls = 'w-full px-2.5 py-1.5 border border-hairline rounded-lg text-[12px] bg-canvas focus:outline-none focus:border-primary-700'
 
 function moveItem<T>(arr: T[], index: number, direction: -1 | 1): T[] {
@@ -149,7 +149,7 @@ export default function PopupReportModal({ data, onClose }: Props) {
                   </button>
                 ))}
               </div>
-              <p className="m-0 mt-1 text-[10px] text-ink-faint leading-relaxed">
+              <p className="m-0 mt-1 text-[11px] text-ink-faint leading-relaxed">
                 {layout === 'compact' && '반 폭(½) 블록 두 개를 한 줄에 놓고 페이지를 이어서 채웁니다.'}
                 {layout === 'standard' && '모든 블록을 전체 폭으로 이어서 배치합니다.'}
                 {layout === 'onePerPage' && '블록마다 한 페이지를 씁니다 — 발표 자료용.'}
@@ -163,11 +163,11 @@ export default function PopupReportModal({ data, onClose }: Props) {
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <p className="m-0 text-[11px] font-bold text-ink-muted uppercase tracking-wide">보고서 구성</p>
-                <button type="button" onClick={resetToRecommended} className="bg-transparent border-none p-0 text-[10px] font-semibold text-primary-700 cursor-pointer hover:underline">
+                <button type="button" onClick={resetToRecommended} className="bg-transparent border-none p-0 text-[11px] font-semibold text-primary-700 cursor-pointer hover:underline">
                   추천 구성으로
                 </button>
               </div>
-              <p className="m-0 mb-1.5 text-[10px] text-ink-faint">텍스트는 바로 위 차트 카드 안에 이어 붙습니다</p>
+              <p className="m-0 mb-1.5 text-[11px] text-ink-faint">텍스트는 바로 위 차트 카드 안에 이어 붙습니다</p>
               <div className="flex flex-col gap-1.5">
                 {sections.length === 0 && (
                   <p className="m-0 text-[11px] text-ink-faint py-3 text-center border border-dashed border-hairline rounded-lg">
@@ -188,7 +188,7 @@ export default function PopupReportModal({ data, onClose }: Props) {
                             onClick={() => setSectionWidth(section.id, width === 'half' ? 'full' : 'half')}
                             aria-label={width === 'half' ? '전체 폭으로' : '반 폭으로'}
                             title={width === 'half' ? '반 폭 — 눌러서 전체 폭으로' : '전체 폭 — 눌러서 반 폭으로'}
-                            className="h-5 px-1.5 flex items-center justify-center rounded border border-hairline bg-canvas text-ink-muted text-[10px] font-semibold cursor-pointer hover:bg-canvas-soft"
+                            className="h-5 px-1.5 flex items-center justify-center rounded border border-hairline bg-canvas text-ink-muted text-[11px] font-semibold cursor-pointer hover:bg-canvas-soft"
                           >
                             {width === 'half' ? '½' : '전체'}
                           </button>
@@ -199,7 +199,7 @@ export default function PopupReportModal({ data, onClose }: Props) {
                         onClick={() => moveSection(i, -1)}
                         disabled={i === 0}
                         aria-label="위로 이동"
-                        className="w-5 h-5 flex items-center justify-center rounded border border-hairline bg-canvas text-ink-muted text-[10px] cursor-pointer hover:bg-canvas-soft disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="w-5 h-5 flex items-center justify-center rounded border border-hairline bg-canvas text-ink-muted text-[11px] cursor-pointer hover:bg-canvas-soft disabled:opacity-30 disabled:cursor-not-allowed"
                       >
                         ↑
                       </button>
@@ -208,7 +208,7 @@ export default function PopupReportModal({ data, onClose }: Props) {
                         onClick={() => moveSection(i, 1)}
                         disabled={i === sections.length - 1}
                         aria-label="아래로 이동"
-                        className="w-5 h-5 flex items-center justify-center rounded border border-hairline bg-canvas text-ink-muted text-[10px] cursor-pointer hover:bg-canvas-soft disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="w-5 h-5 flex items-center justify-center rounded border border-hairline bg-canvas text-ink-muted text-[11px] cursor-pointer hover:bg-canvas-soft disabled:opacity-30 disabled:cursor-not-allowed"
                       >
                         ↓
                       </button>
@@ -245,10 +245,10 @@ export default function PopupReportModal({ data, onClose }: Props) {
 
               {addableGroups.length > 0 && (
                 <div className="mt-2 flex flex-col gap-2">
-                  <p className="m-0 text-[10px] text-ink-faint">차트·정보 추가</p>
+                  <p className="m-0 text-[11px] text-ink-faint">차트·정보 추가</p>
                   {addableGroups.map((group) => (
                     <div key={group.label}>
-                      <p className="m-0 mb-1 text-[10px] font-semibold text-ink-muted">{group.label}</p>
+                      <p className="m-0 mb-1 text-[11px] font-semibold text-ink-muted">{group.label}</p>
                       <div className="flex flex-wrap gap-1.5">
                         {group.types.map((type) => (
                           <button
@@ -267,7 +267,7 @@ export default function PopupReportModal({ data, onClose }: Props) {
               )}
             </div>
 
-            <p className="m-0 text-[10px] text-ink-faint leading-relaxed">수치·그래프는 실제 매출 데이터 기준으로 자동 생성되며 값 자체는 수정할 수 없습니다. 제목, 레이아웃, 구성 순서·폭, 텍스트 블록만 편집 가능합니다.</p>
+            <p className="m-0 text-[11px] text-ink-faint leading-relaxed">수치·그래프는 실제 매출 데이터 기준으로 자동 생성되며 값 자체는 수정할 수 없습니다. 제목, 레이아웃, 구성 순서·폭, 텍스트 블록만 편집 가능합니다.</p>
           </div>
 
           <div className="flex-1 min-w-0 min-h-[480px] md:min-h-0 bg-canvas-soft flex flex-col">
@@ -290,7 +290,7 @@ export default function PopupReportModal({ data, onClose }: Props) {
                 <iframe src={displayUrl} className="w-full h-full border-none" title="매출 분석 보고서 미리보기" />
               )}
               {instance.loading && displayUrl && (
-                <div className="absolute top-2 right-2 flex items-center gap-1.5 bg-canvas/90 border border-hairline rounded-full px-2.5 py-1 shadow text-[10px] text-ink-muted">
+                <div className="absolute top-2 right-2 flex items-center gap-1.5 bg-canvas/90 border border-hairline rounded-full px-2.5 py-1 shadow text-[11px] text-ink-muted">
                   <div className="w-3 h-3 border border-primary-700 border-t-transparent rounded-full animate-spin" />
                   갱신 중…
                 </div>

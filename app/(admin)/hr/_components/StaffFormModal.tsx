@@ -404,7 +404,7 @@ export default function StaffFormModal({
               <label className={labelCls}>시급 (원)</label>
               <input type="number" inputMode="numeric" value={hourlyRate} onChange={e => setHourlyRate(e.target.value)} placeholder={companyStandardRate(kstToday()).toLocaleString('ko-KR')} className={inputCls} />
               {hourlyRate && Number(hourlyRate) < 13_000 && (
-                <span className="text-[10px] text-ink-faint">2027-01-01 근무분부터는 13,000원으로 자동 계산됩니다</span>
+                <span className="text-[11px] text-ink-faint">2027-01-01 근무분부터는 13,000원으로 자동 계산됩니다</span>
               )}
             </div>
             <div className="flex flex-col gap-1">
@@ -417,7 +417,7 @@ export default function StaffFormModal({
                       type="button"
                       onClick={() => changeLinkSort(o.value)}
                       aria-pressed={linkSort === o.value}
-                      className={`px-1.5 py-0.5 text-[10px] font-semibold border-none cursor-pointer transition-colors whitespace-nowrap ${
+                      className={`px-1.5 py-0.5 text-[11px] font-semibold border-none cursor-pointer transition-colors whitespace-nowrap ${
                         linkSort === o.value ? 'bg-ink text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
                       }`}
                     >

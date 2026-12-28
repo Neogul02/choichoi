@@ -54,6 +54,21 @@ export function shiftTimesOn(shift: ShiftTimeSource, isWeekend: boolean): { star
   return { start_time: shift.start_time, end_time: shift.end_time, break_minutes: shift.break_minutes }
 }
 
+/**
+ * 그 근무일의 시간·휴게가 파트 기본값과 다른지 — 화면 강조용(급여 계산에는 쓰지 않는다).
+ * 배정할 때 파트 시간을 확정값으로 복사하므로(materializeFromShift) 값이 있다는 것만으로는 수정한 날인지 알 수 없다.
+ * 평일·주말 기본값 중 하나와 같으면 기본으로 본다.
+ */
+export function customFlags(startTime: string, endTime: string, breakMinutes: number, shift: ShiftTimeSource | null) {
+  if (!shift) return { isCustomTime: false, isCustomBreak: false }
+  const hm = (t: string) => t.slice(0, 5)
+  const defaults = [shiftTimesOn(shift, false), shiftTimesOn(shift, true)]
+  return {
+    isCustomTime: !defaults.some(d => hm(d.start_time) === hm(startTime) && hm(d.end_time) === hm(endTime)),
+    isCustomBreak: !defaults.some(d => resolveBreakMinutes(null, d.break_minutes) === breakMinutes),
+  }
+}
+
 // 캐셔 달력의 "전체" 보기 — 실제 popup_id로 쓰이지 않는 센티널이라 음수로 고정.
 // 조회에만 쓰인다: applyUnitFilter가 popup_id 조건 자체를 생략해 staff_role만으로 걸러 모든 팝업을 합쳐 보여준다.
 // 새 파트 생성처럼 popup_id를 실제로 써서 insert하는 동작은 이 값을 만나면 반드시 막아야 한다(isAllPopups로 방어).

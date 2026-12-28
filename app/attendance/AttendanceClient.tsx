@@ -157,7 +157,7 @@ function ReloadButton() {
 function Clock() {
   const now = useNow()
   return (
-    <div className="text-center pt-2">
+    <div className="text-center pt-12 sm:pt-2">
       <p className="m-0 text-[16px] font-semibold text-ink-muted tabular-nums">{now == null ? '\u00a0' : kstSlashDateOf(now)}</p>
       <p className="m-0 text-[48px] font-extrabold text-ink tabular-nums leading-tight">
         {now == null ? '--:--:--' : kstHHMMSSOf(now)}

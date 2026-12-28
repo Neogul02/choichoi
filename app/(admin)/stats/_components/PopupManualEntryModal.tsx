@@ -326,7 +326,7 @@ export default function PopupManualEntryModal({ popupId, popupName, startDate, e
             <section>
               <p className="text-[11px] text-ink-faint font-semibold uppercase tracking-wide mb-2">시간대별 매출 <span className="normal-case text-ink-faint">— 팝업 전체 기간 기준</span></p>
               <div className="rounded-lg border border-hairline overflow-hidden">
-                <div className="flex items-center px-3 py-1.5 bg-canvas-soft text-[10px] text-ink-faint font-semibold">
+                <div className="flex items-center px-3 py-1.5 bg-canvas-soft text-[11px] text-ink-faint font-semibold">
                   <span className="w-10">시간</span>
                   <span className="flex-1 text-right pr-2">매출</span>
                   <span className="w-16 text-right">주문 수</span>
@@ -419,7 +419,7 @@ export default function PopupManualEntryModal({ popupId, popupName, startDate, e
                   </div>
                 </div>
               )}
-              <p className="m-0 mt-1.5 text-[10px] text-ink-faint leading-relaxed">날짜별로 따로 입력하지 않고 기간 전체 수량을 한 번에 입력합니다. 날짜별 입력이 있는 메뉴는 날짜별 값이 우선 반영됩니다.</p>
+              <p className="m-0 mt-1.5 text-[11px] text-ink-faint leading-relaxed">날짜별로 따로 입력하지 않고 기간 전체 수량을 한 번에 입력합니다. 날짜별 입력이 있는 메뉴는 날짜별 값이 우선 반영됩니다.</p>
             </section>
           </div>
 

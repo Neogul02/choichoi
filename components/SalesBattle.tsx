@@ -54,10 +54,10 @@ export default function SalesBattle({ rows, currentPopupId, hidden, onToggle }: 
         aria-pressed={hidden}
         className="mb-2 flex w-full items-center justify-between bg-transparent border-none p-0 cursor-pointer"
       >
-        <span className="text-[10px] font-bold tracking-[0.12em] uppercase text-ink-faint">
+        <span className="text-[11px] font-bold tracking-[0.12em] uppercase text-ink-faint">
           팝업별 매출
         </span>
-        <span className="text-[10px] font-semibold text-ink-faint">
+        <span className="text-[11px] font-semibold text-ink-faint">
           {hidden ? '탭해서 보기' : '시간대별 누적 · 탭해서 가리기'}
         </span>
       </button>
@@ -115,7 +115,7 @@ export default function SalesBattle({ rows, currentPopupId, hidden, onToggle }: 
                 />
                 {isMine && !hidden && (
                   // 막대가 진한 브랜드 초록이라 흰 알약 + 초록 글자가 대비가 가장 높다
-                  <span className="absolute right-1 top-1/2 -translate-y-1/2 rounded-full bg-white px-1.5 py-[1px] text-[8px] font-black leading-[11px] tracking-wide text-primary-700 shadow-sm ring-1 ring-primary-700/25">
+                  <span className="absolute right-1 top-1/2 -translate-y-1/2 rounded-full bg-white px-1.5 py-[1px] text-[10px] font-black leading-[11px] tracking-wide text-primary-700 shadow-sm ring-1 ring-primary-700/25">
                     MY
                   </span>
                 )}
@@ -134,7 +134,7 @@ export default function SalesBattle({ rows, currentPopupId, hidden, onToggle }: 
       </div>
 
       {!hidden && (
-        <p className="m-0 mt-2 text-[10px] font-semibold text-ink-faint">
+        <p className="m-0 mt-2 text-[11px] font-semibold text-ink-faint">
           {rows[1] && leader.totalRevenue > rows[1].totalRevenue
             ? `${leader.popupName} 선두 · 2위와 ${shortWon(leader.totalRevenue - rows[1].totalRevenue)} 차이가 나요! 파이팅 🍊`
             : '선두 동점!'}

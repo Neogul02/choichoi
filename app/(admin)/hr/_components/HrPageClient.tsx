@@ -14,7 +14,7 @@ import type { UserProfile } from '@/app/actions/workers';
 import type { RosterUnit, RosterMonthData } from '@/app/actions/roster';
 import { fetchContractedStaffIds, type ContractedPair } from '@/app/actions/contracts';
 import { assignStaffToPopup, classifyStaffByPopupSchedule, fetchStaffPopupAssignments } from '@/app/actions/staffPopups';
-import type { StaffProfile, StaffStatus, StaffRole, RosterShift, PopupEvent, StaffPopupAssignment } from '@/types/database';
+import type { StaffProfile, StaffStatus, StaffRole, RosterShift, PopupEvent, PopupClosedDay, StaffPopupAssignment } from '@/types/database';
 import StaffFormModal from './StaffFormModal';
 import RosterCalendar from './RosterCalendar';
 import PayrollPanel from './PayrollPanel';
@@ -42,6 +42,8 @@ export interface InitialRoster {
   y: number;
   m: number;
   data: RosterMonthData;
+  /** 같은 달의 휴무일 — 못 읽었으면 null(화면에서 다시 읽는다) */
+  closedDays: PopupClosedDay[] | null;
 }
 
 interface Props {
@@ -434,7 +436,7 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
                             className="text-left px-2 py-2 font-semibold text-ink-muted cursor-pointer select-none hover:text-ink transition whitespace-nowrap"
                           >
                             {label}
-                            <span className={`ml-1 text-[10px] ${sortKey === key ? 'text-primary-700' : 'text-ink-faint'}`}>
+                            <span className={`ml-1 text-[11px] ${sortKey === key ? 'text-primary-700' : 'text-ink-faint'}`}>
                               {sortKey === key ? (sortDir === 'asc' ? '↑' : '↓') : '⇅'}
                             </span>
                           </th>

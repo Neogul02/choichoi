@@ -132,7 +132,7 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
 
   const weekendOn = Boolean(form.weekend_start_time && form.weekend_end_time);
   const inputCls = 'px-2 py-1.5 border border-hairline rounded-lg text-[13px] bg-canvas focus:outline-none focus:border-primary-700';
-  const labelCls = 'text-[10px] font-semibold text-ink-muted';
+  const labelCls = 'text-[11px] font-semibold text-ink-muted';
 
   const editForm = (
     <form onSubmit={e => { e.preventDefault(); handleSave(); }} className="flex flex-col gap-2 bg-primary-50/40 border border-primary-200 rounded-lg p-3">
@@ -153,12 +153,12 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
           <button
             type="button"
             onClick={() => setForm(f => ({ ...f, start_time: '00:00', end_time: '24:00' }))}
-            className="px-2 py-1 rounded-lg border border-hairline bg-canvas text-[10px] font-semibold text-ink-muted cursor-pointer hover:bg-canvas-soft transition"
+            className="px-2 py-1 rounded-lg border border-hairline bg-canvas text-[11px] font-semibold text-ink-muted cursor-pointer hover:bg-canvas-soft transition"
           >
             종일
           </button>
         </div>
-        <p className="m-0 ml-12 text-[10px] text-ink-faint">
+        <p className="m-0 ml-12 text-[11px] text-ink-faint">
           {formatTimeRange(form.start_time, form.end_time)}
           {' · 근무 '}{minutesToHours(shiftRawMinutes(form.start_time, form.end_time))}h
           {' · 실근무 '}{shiftPaidHours(form)}h
@@ -192,7 +192,7 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
                 onChange={e => setForm(f => ({ ...f, weekend_break_minutes: Math.max(0, Number(e.target.value)) }))}
                 className={`${inputCls} w-16 text-center`}
               />
-              <span className="text-[10px] text-ink-faint">
+              <span className="text-[11px] text-ink-faint">
                 실근무 {shiftPaidHours({ start_time: form.weekend_start_time!, end_time: form.weekend_end_time!, break_minutes: form.weekend_break_minutes ?? 0 })}h
               </span>
             </div>
@@ -308,7 +308,7 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <p className="m-0 text-[13px] font-bold text-ink truncate">{shift.name}</p>
-                    <span className="shrink-0 px-1.5 py-px rounded bg-primary-50 text-[10px] font-bold text-primary-700" title="휴게시간을 뺀 유급 근무시간">실근무 {shiftPaidHours(shift)}h</span>
+                    <span className="shrink-0 px-1.5 py-px rounded bg-primary-50 text-[11px] font-bold text-primary-700" title="휴게시간을 뺀 유급 근무시간">실근무 {shiftPaidHours(shift)}h</span>
                   </div>
                   <p className="m-0 text-[11px] text-ink-muted">
                     {formatTimeRange(shift.start_time, shift.end_time)}
@@ -322,7 +322,7 @@ export default function ShiftManageModal({ unit, unitLabel, shifts, onShiftsChan
                     </p>
                   )}
                   {(shift.active_from || shift.active_to) && (
-                    <p className="m-0 text-[10px] text-primary-600 mt-0.5">
+                    <p className="m-0 text-[11px] text-primary-600 mt-0.5">
                       {shift.active_from ? shift.active_from.slice(5).replace('-', '/') : '∞'} ~ {shift.active_to ? shift.active_to.slice(5).replace('-', '/') : '∞'}
                     </p>
                   )}
