@@ -9,6 +9,7 @@ import { getWorkerTier, TIER_DOT_COLORS, TIER_TEXT_COLORS, WORKER_TIERS } from '
 import { DAY_NAMES } from '@/lib/staffing'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import NavBar from '@/components/NavBar'
+import { isStaffView } from '@/lib/staff-view'
 import TierAvatar from '@/components/TierAvatar'
 import { resizeAvatar } from '@/lib/resizeAvatar'
 import { HEALTH_CERT_ISSUE_URL } from '@/lib/links'
@@ -189,7 +190,7 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
         setAuthEmail(user.email ?? null)
         setOwnUserId(user.id)
         setViewingUserId(user.id)
-        setIsAdmin(user.app_metadata?.role === 'admin')
+        setIsAdmin(user.app_metadata?.role === 'admin' && !isStaffView())
       }
       if (initial != null) return // 서버 프리페치 성공 시 마운트 조회 생략
       const [profileRes, statsRes, contractsRes, rosterRes, hoursRes] = await Promise.all([
