@@ -19,6 +19,7 @@ const PUBLIC_ACTIONS: Record<string, string> = {
   'kakao.ts:getKakaoPending': '카카오 연결 대기 — 서명된 kakao_pending 쿠키로만 동작',
   'kakao.ts:cancelKakaoPending': '카카오 연결 취소 — pending 쿠키만 지운다',
   'kakao.ts:linkKakaoWithPassword': '카카오 연결 — pending 쿠키 + 기존 비번 확인 + 잠금',
+  'kakao.ts:requestKakaoLink': '카카오 연동 요청 — pending 쿠키 + 전화번호·생년월일 + 잠금, 연결은 관리자 승인 후',
 }
 
 // 함수 본문 맨 앞쪽에서 세션을 확인하는 호출. 본문이 다른 액션에 위임만 하는 경우는 여기 걸리지 않으니 목록에 올린다.

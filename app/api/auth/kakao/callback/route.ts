@@ -3,7 +3,7 @@ import { cookies } from 'next/headers'
 import {
   KAKAO_STATE_COOKIE, exchangeKakaoCode, fetchKakaoUser, kakaoConfig, kakaoRedirectUri, verifyPayload, type KakaoState,
 } from '@/lib/kakao'
-import { findSuggestion, findUserIdByKakaoId, issueSessionForUser, linkKakaoId, writePending, clearPending } from '@/lib/kakao-server'
+import { findSuggestion, findUserIdByKakaoId, hasPendingLinkRequest, issueSessionForUser, linkKakaoId, writePending, clearPending } from '@/lib/kakao-server'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 
 // 카카오에서 돌아오는 곳.
@@ -47,6 +47,9 @@ export async function GET(request: NextRequest) {
       await issueSessionForUser(linked)
       return to(`/pos?auth=kakao${popupQ}`)
     }
+
+    // 연동 요청을 이미 보냈다 — 관리자 승인 전이면 다시 고르게 하지 않고 대기 안내만
+    if (await hasPendingLinkRequest(kakao.kakaoId)) return to(`/pos?kakao=waiting${popupQ}`)
 
     await writePending({ ...kakao, suggestUserId: await findSuggestion(kakao) })
     return to(`/pos?kakao=link${popupQ}`)
