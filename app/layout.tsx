@@ -8,6 +8,7 @@ import { cookies } from 'next/headers';
 import PasswordGate, { type GateInitial } from './password-gate';
 import { kakaoEnabled } from '@/lib/kakao';
 import { getAuthUser } from '@/app/actions/_base';
+import { fetchActivePopupEvents } from '@/app/actions/schedule';
 import { POPUP_ID_KEY } from '@/lib/storage-keys';
 
 export const metadata: Metadata = {
@@ -39,7 +40,11 @@ export const viewport: Viewport = {
 // getClaims()는 JWT를 로컬 검증해 네트워크 왕복이 없다. 판정은 화면 표시용일 뿐이고 권한은 proxy.ts가 건다.
 async function getGateInitial(): Promise<GateInitial> {
   const [user, cookieStore] = await Promise.all([getAuthUser(), cookies()]);
-  if (!user) return { checked: true, authed: false };
+  if (!user) {
+    // 로그인 폼에 근무지 목록을 실어 보낸다 — 화면이 뜬 뒤 따로 받으면 그동안 '주방'만 보인다
+    const popups = await fetchActivePopupEvents();
+    return { checked: true, authed: false, popups: popups.success ? popups.data ?? [] : undefined };
+  }
   // 세션은 있지만 이 세션에서 관리자 코드를 통과하지 않았다 — 서버는 일반 user로 보므로 코드부터 다시 묻는다
   if (user.adminCodePending) return { checked: true, authed: false, adminCodePending: true };
   if (!cookieStore.get(POPUP_ID_KEY)?.value) return { checked: false, authed: false };

@@ -5,7 +5,7 @@ import { FEATURES } from '@/lib/features';
 import { hardNavigate } from '@/lib/hardNavigate';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePresence, type PresenceUser } from '@/hooks/usePresence';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
@@ -142,6 +142,17 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
     [role, isKitchen, isKiosk]
   );
 
+  // 폰에서 탭이 넘치면 지금 화면의 탭이 보이게 민다 — '설정'에 있어도 탭이 잘려 어디인지 알 수 없었다
+  const tabListRef = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    const list = tabListRef.current;
+    const active = list?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!list || !active) return;
+    const l = list.getBoundingClientRect();
+    const a = active.getBoundingClientRect();
+    if (a.left < l.left || a.right > l.right) list.scrollLeft += a.left - l.left - (l.width - a.width) / 2;
+  }, [pathname, visibleLinks, collapsed]);
+
   const currentIndex = visibleLinks.findIndex(l => pathname?.startsWith(l.href));
   const navDirection = (href: string): string[] | undefined => {
     const target = visibleLinks.findIndex(l => l.href === href);
@@ -245,7 +256,7 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
                 {/* 2단: 네비게이션 + 데스크탑 전용 액션 */}
                 <div className="flex h-9 items-center justify-between lg:justify-end gap-2 min-w-0">
                   <nav className="min-w-0 flex-1 lg:flex-initial">
-                    <ul className="flex gap-1.5 lg:gap-2 m-0 p-0 list-none flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    <ul ref={tabListRef} className="flex gap-0.5 sm:gap-1.5 lg:gap-2 m-0 p-0 list-none flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                       {visibleLinks.map(({ href, label }) => (
                         <li key={href}>
                           <Link
@@ -253,7 +264,7 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
                             // 탭 순서대로 오른쪽이면 앞으로, 왼쪽이면 뒤로 — 슬라이드 방향이 메뉴 위치와 맞는다
                             transitionTypes={navDirection(href)}
                             aria-current={pathname === href ? 'page' : undefined}
-                            className={`block px-3 py-1.5 lg:px-3.5 text-[14px] lg:text-[15px] rounded-full no-underline font-medium transition-colors duration-150 whitespace-nowrap ${
+                            className={`block px-2.5 sm:px-3 py-1.5 lg:px-3.5 text-[14px] lg:text-[15px] rounded-full no-underline font-medium transition-colors duration-150 whitespace-nowrap ${
                               pathname === href
                                 ? 'bg-tint text-white'
                                 : 'bg-transparent text-label-2 hover:bg-fill hover:text-label'

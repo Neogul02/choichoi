@@ -178,7 +178,7 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
               <div
                 key={dateKey}
                 onClick={() => setSelectedDate(dateKey)}
-                className="min-h-[64px] rounded-lg p-1.5 cursor-pointer active:scale-[0.97] transition-transform"
+                className="min-w-0 min-h-[64px] rounded-lg px-1 py-1.5 sm:px-1.5 cursor-pointer active:scale-[0.97] transition-transform"
                 style={{
                   backgroundColor: swatch ? swatch.bg : '#f8faf9',
                   border: isToday
@@ -195,7 +195,7 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
                   {isManual && <span className="w-1.5 h-1.5 rounded-full bg-gold shrink-0 mt-0.5" title="수동 정정" />}
                 </div>
                 <div
-                  className="mt-1.5 text-[11px] font-semibold leading-tight tabular-nums whitespace-nowrap overflow-hidden text-ellipsis"
+                  className="mt-1.5 text-[11px] font-semibold leading-tight tracking-tight sm:tracking-normal tabular-nums whitespace-nowrap overflow-hidden text-ellipsis"
                   style={{ color: swatch ? swatch.text : 'var(--color-ink-faint)' }}
                   title={effectiveRevenue > 0 ? `₩${effectiveRevenue.toLocaleString('ko-KR')}` : undefined}
                 >

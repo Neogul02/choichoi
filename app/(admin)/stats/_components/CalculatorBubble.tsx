@@ -85,7 +85,7 @@ export default function CalculatorBubble(props: {
         onClick={() => setOpen(v => !v)}
         aria-expanded={open}
         aria-label={open ? '계산기 닫기' : '계산기 열기'}
-        className={`fixed right-4 bottom-4 z-40 h-14 w-14 rounded-full border-none shadow-level-2 cursor-pointer flex items-center justify-center text-[24px] transition-transform active:scale-95 ${
+        className={`fixed right-3 bottom-4 md:right-4 z-40 h-11 w-11 md:h-14 md:w-14 rounded-full border-none shadow-level-2 cursor-pointer flex items-center justify-center text-[20px] md:text-[24px] transition-transform active:scale-95 ${
           open ? 'bg-ink text-white' : 'bg-primary-700 text-white hover:bg-primary-800'
         }`}
       >

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { fetchMenuItems } from '@/app/actions/menu'
+import { fetchPopupEvents } from '@/app/actions/schedule'
 import {
   fetchHourlySalesByPopup,
   fetchTodaysMenuSales,
@@ -22,6 +23,7 @@ export async function GET(request: NextRequest) {
     case 'recentOrders': res = await fetchTodaysOrdersWithItems(Number(sp.get('limit') ?? 10), popupId); break
     case 'menuSales': res = await fetchTodaysMenuSales(popupId); break
     case 'hourly': res = await fetchHourlySalesByPopup(sp.get('start') ?? '', sp.get('end') ?? ''); break
+    case 'popups': res = await fetchPopupEvents(); break
     default: return NextResponse.json({ success: false, error: '알 수 없는 조회' }, { status: 400 })
   }
   return NextResponse.json(res, { headers: { 'Cache-Control': 'no-store' } })

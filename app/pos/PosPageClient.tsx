@@ -11,13 +11,15 @@ import { kstToday } from '@/lib/date'
 import { memo, useCallback, useEffect, useRef, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { motion, AnimatePresence, type Variants } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { fireConfetti, fireTierConfetti } from '@/lib/confetti'
 import FloatingEmojis from '@/components/FloatingEmojis'
 import PosNoteWidget from '@/components/PosNoteWidget'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import { saveOrder, cancelRecentOrder } from '@/app/actions/orders'
 import { ORDER_CANCEL_WINDOW_MS } from '@/lib/orderCancel'
+import { POS_CART_KEY, isCartEmpty, isSameCart, mergeCarts, parseCart, serializeCart, type CartCounts } from '@/lib/posCart'
+import { withRo } from '@/lib/josa'
 import { posRead } from '@/lib/posRead'
 import type { MenuItem } from '@/types/database'
 import { supabase, type OrderItemInput } from '@/lib/supabase'
@@ -32,6 +34,7 @@ import {
   formatKSTTime,
   getShortcutBadgeColors,
   hexWithAlpha,
+  withTimeout,
 } from '@/lib/utils'
 import { getTier } from '@/lib/tiers'
 import { CASHIER_NAME_KEY, POPUP_ID_KEY, setPopupIdCookie } from '@/lib/storage-keys'
@@ -41,16 +44,13 @@ import { ListSkeleton, Skeleton } from '@/components/Skeleton'
 const POS_NOTE_VISIBLE_KEY = 'choichoi_pos_note_visible'
 /** 매출 가림 상태 — 기기마다 기억한다(손님 앞 아이패드는 가린 채, 뒤쪽 기기는 연 채로) */
 const POS_SALES_HIDDEN_KEY = 'choichoi_pos_sales_hidden'
+/** 결제 응답을 기다리는 한도 — 넘기면 실패로 보고 다시 시도하게 한다(같은 requestId라 두 번 저장되지 않는다) */
+const CHECKOUT_TIMEOUT_MS = 12_000
+/** 켜 둔 POS가 팝업별 가격·판매 여부 변경을 따라가는 주기 — 두 테이블은 실시간 구독 대상이 아니다 */
+const MENU_REFRESH_MS = 3 * 60_000
 
-const cartItemVariants: Variants = {
-  hidden: { opacity: 0, height: 0, marginBottom: 0 },
-  visible: {
-    opacity: 1,
-    height: 'auto',
-    transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
-  },
-  exit: { opacity: 0, height: 0, transition: { duration: 0.15 } },
-}
+/** 확인창·근무지 목록이 떠 있는지 — 떠 있는 동안 POS 단축키가 뒤의 주문을 건드리면 안 된다 */
+const isOverlayOpen = () => document.querySelector('[role="alertdialog"], [aria-modal="true"], [role="listbox"]') != null
 
 // 클릭 한 번마다 counts가 바뀌어 부모(PosPageClient) 전체가 리렌더된다 — memo화 없이는
 // 메뉴 20~40개 카드(framer-motion 포함) 전부가 매 클릭마다 다시 그려진다.
@@ -95,12 +95,12 @@ const MenuCard = memo(function MenuCard({
         </strong>
       )}
       <div className="w-full text-left mb-3">
-        <div className="flex items-center gap-2.5 mb-2">
+        <div className={`flex items-center gap-2.5 mb-2 ${hasShortcut ? 'pr-7' : ''}`}>
           <span
             className="w-2.5 h-2.5 md:w-3 md:h-3 rounded-full shrink-0 border-2 border-black/10"
             style={{ backgroundColor: item.color }}
           />
-          <h2 className="m-0 text-sm md:text-base font-bold leading-snug">
+          <h2 className="m-0 min-w-0 text-sm md:text-base font-bold leading-snug [overflow-wrap:anywhere]">
             {item.name}
           </h2>
         </div>
@@ -147,6 +147,8 @@ const MenuCard = memo(function MenuCard({
   )
 })
 
+type CheckoutVars = { items: OrderItemInput[]; totalPrice: number; cashierName?: string; requestId: string; retry?: boolean }
+
 // 서버 컴포넌트(page.tsx)가 쿠키의 popupId로 프리페치한 초기 데이터 — 없으면 기존 클라이언트 조회로 폴백
 interface Props {
   initialPopupId: string | null
@@ -156,7 +158,12 @@ interface Props {
 }
 
 export default function PosPageClient({ initialPopupId, initialMenu, initialSales, initialOrders }: Props) {
-  const [counts, setCounts] = useState<Record<number, number>>({})
+  const [counts, setCounts] = useState<CartCounts>({})
+  // 보관해 둔 장바구니를 읽은 뒤에만 저장한다 — 먼저 저장하면 첫 렌더의 빈 값이 덮어쓴다
+  const [cartReady, setCartReady] = useState(false)
+  const [cartOpen, setCartOpen] = useState(false)
+  // 저장됐는지 모르는 채 실패해 화면에 되돌려 둔 주문 — 그대로 다시 결제하면 같은 requestId를 쓴다
+  const failedOrderRef = useRef<{ items: OrderItemInput[]; requestId: string } | null>(null)
   const [todaySales, setTodaySales] = useState<TodaysSales>({
     totalRevenue: 0,
     totalOrders: 0,
@@ -190,6 +197,11 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     // localStorage가 원본 — 쿠키(initialPopupId)와 다르면 localStorage 값으로 교정
     const storedPopupId = localStorage.getItem(POPUP_ID_KEY) ?? '0'
     setPopupId(storedPopupId)
+    try {
+      const saved = parseCart(sessionStorage.getItem(POS_CART_KEY), storedPopupId, Date.now())
+      if (saved) setCounts(saved)
+    } catch { /* ignore */ }
+    setCartReady(true)
     // 쿠키가 어긋나 있으면 맞춰 둔다 — 다음 접속부터 서버 프리페치가 같은 팝업으로 나가 두 번 받지 않게
     if (storedPopupId !== initialPopupId) setPopupIdCookie(storedPopupId)
     const savedVisible = localStorage.getItem(POS_NOTE_VISIBLE_KEY)
@@ -271,7 +283,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     null,
   )
   const displaySubscribedRef = useRef(false)
-  const countsRef = useRef<Record<number, number>>({})
+  const countsRef = useRef<CartCounts>({})
   const menuItemsRef = useRef<MenuItem[]>([])
 
   useEffect(() => {
@@ -348,9 +360,13 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
       return result.data ?? []
     },
     staleTime: 60_000,
-    refetchInterval: 90_000,
+    // 매출을 가려 둔 동안은 볼 사람이 없으니 주기 조회를 쉰다 — 열면 아래 effect가 바로 새로 받는다
+    refetchInterval: salesHidden ? false : 90_000,
     refetchOnWindowFocus: true,
   })
+  useEffect(() => {
+    if (!salesHidden) void queryClient.refetchQueries({ queryKey: queryKeys.todaySalesByPopup, stale: true })
+  }, [salesHidden, queryClient])
 
   const menuQuery = useQuery<MenuItem[]>({
     // 이 팝업에서 파는 메뉴만(설정 > 메뉴의 팝업별 판매) — 팝업이 바뀌면 키도 바뀐다
@@ -360,7 +376,9 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
       if (!result.success) throw new Error(result.error || '메뉴 로딩 실패')
       return result.data ?? []
     },
-    staleTime: 5 * 60 * 1000,
+    staleTime: MENU_REFRESH_MS,
+    refetchInterval: MENU_REFRESH_MS,
+    refetchOnWindowFocus: true,
     placeholderData: (previousData) => previousData,
     ...(initialMenu != null && popupId === initialPopupId ? { initialData: initialMenu } : {}),
   })
@@ -371,7 +389,15 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
 
   useEffect(() => {
     countsRef.current = counts
+    if (isCartEmpty(counts)) { failedOrderRef.current = null; setCartOpen(false) }
   }, [counts])
+  useEffect(() => {
+    if (!cartReady) return
+    try {
+      if (isCartEmpty(counts)) sessionStorage.removeItem(POS_CART_KEY)
+      else sessionStorage.setItem(POS_CART_KEY, serializeCart(popupId, counts, Date.now()))
+    } catch { /* ignore */ }
+  }, [cartReady, counts, popupId])
   useEffect(() => {
     menuItemsRef.current = menuItems
   }, [menuItems])
@@ -393,11 +419,6 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     [recentOrdersQuery.data],
   )
 
-  const totalCount = useMemo(
-    () => Object.values(counts).reduce((sum, count) => sum + count, 0),
-    [counts],
-  )
-
   const totalPrice = useMemo(
     () =>
       menuItems.reduce(
@@ -411,6 +432,14 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     () => menuItems.filter((item) => (counts[item.id] ?? 0) > 0),
     [counts, menuItems],
   )
+
+  // 금액·결제 품목과 같은 목록에서 센다 — 담은 뒤 판매를 끈 메뉴가 개수에만 남지 않게
+  const totalCount = useMemo(
+    () => orderedItems.reduce((sum, item) => sum + (counts[item.id] ?? 0), 0),
+    [counts, orderedItems],
+  )
+
+  const cartSummary = orderedItems.map((item) => `${item.name} ${counts[item.id]}`).join(', ')
 
   // 장바구니가 바뀔 때만 고객 화면에 보낸다 — 메뉴 재조회로는 다시 보내지 않고, 구독 전엔(REST 폴백) 보내지 않는다.
   // 구독 뒤 첫 상태는 고객 화면의 request_sync가 받아 간다.
@@ -451,6 +480,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
   )
 
   const resetOrder = useCallback(() => {
+    countsRef.current = {} // 결제가 곧바로 실패해도(오프라인) '비어 있음'으로 보고 주문을 되돌릴 수 있게
     setCounts({})
     displayChannelRef.current?.send({
       type: 'broadcast',
@@ -459,16 +489,46 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     })
   }, [])
 
+  // Esc 한 번에 비우되 되돌릴 수 있게 — 실수로 눌러도 다시 담지 않는다
+  const clearWithUndo = useCallback(() => {
+    const cleared = countsRef.current
+    if (isCartEmpty(cleared)) return
+    resetOrder()
+    toast('주문을 비웠어요', {
+      id: 'cart-cleared',
+      duration: 6000,
+      action: { label: '되돌리기', onClick: () => setCounts((cur) => mergeCarts(cur, cleared)) },
+    })
+  }, [resetOrder])
+
+  // 결제 실패 — 장바구니를 되돌리고, 직접 닫거나 다시 시도할 때까지 안내를 남긴다.
+  // 그 사이 다음 손님 메뉴를 담았으면 덮어쓰지 않는다(실패한 주문은 '다시 시도'로만 살린다).
+  const handleCheckoutFailure = (message: string, vars: CheckoutVars, previousCounts?: CartCounts | null) => {
+    if (previousCounts && isCartEmpty(countsRef.current)) {
+      failedOrderRef.current = { items: vars.items, requestId: vars.requestId }
+      setCounts(previousCounts)
+    }
+    toast.error(message, {
+      id: 'checkout-error',
+      description: `${formatPrice(vars.totalPrice)}원 주문이에요. 다시 시도해도 두 번 저장되지 않아요.`,
+      duration: Infinity,
+      closeButton: true,
+      action: { label: '다시 시도', onClick: () => checkoutMutation.mutate({ ...vars, retry: true }) },
+    })
+  }
+
   const checkoutMutation = useMutation<
     SaveOrderResponse,
     Error,
     // requestId: 처음 결제할 때 만든 값을 '다시 시도'에서도 그대로 보낸다 — 응답만 잃은 주문이 두 번 저장되지 않게
     // retry: 토스트의 '다시 시도' — 그 사이 담아 둔 다음 손님 장바구니를 지우거나 덮어쓰지 않는다
-    { items: OrderItemInput[]; totalPrice: number; cashierName?: string; requestId: string; retry?: boolean },
-    { previousCounts: Record<number, number> | null }
+    CheckoutVars,
+    { previousCounts: CartCounts | null }
   >({
+    // 기본값(online)이면 인터넷이 끊긴 동안 요청을 보류한 채 '처리 중…'에서 멈춘다 — 바로 실패시켜 알린다
+    networkMode: 'always',
     mutationFn: ({ items, totalPrice, cashierName: name, requestId }) =>
-      saveOrder(items, totalPrice, name ?? undefined, popupId, requestId),
+      withTimeout(saveOrder(items, totalPrice, name ?? undefined, popupId, requestId), CHECKOUT_TIMEOUT_MS, '결제 저장'),
     onMutate: (vars) => {
       if (vars.retry) return { previousCounts: null }
       const previousCounts = { ...counts }
@@ -477,6 +537,12 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     },
     onSuccess: (result, vars, context) => {
       if (result.success) {
+        // 실패했던 주문이 저장됐다 — 안내를 닫고, 그 주문이 화면에 그대로 남아 있으면 비운다(한 번 더 결제하지 않게)
+        if (vars.retry) {
+          toast.dismiss('checkout-error')
+          // 다음 손님이 똑같은 메뉴를 고른 경우와 헷갈리지 않게, 되돌려 둔 그 주문일 때만 비운다
+          if (failedOrderRef.current?.requestId === vars.requestId && isSameCart(countsRef.current, vars.items)) resetOrder()
+        }
         displayChannelRef.current?.send({
           type: 'broadcast',
           event: 'checkout_complete',
@@ -492,7 +558,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
         const label = result.dailyOrderNumber
           ? `오늘 ${result.dailyOrderNumber}번째 주문`
           : `주문번호: ${result.orderId}`
-        toast.success(`결제 완료! ${label}`, { id: 'checkout-success' })
+        toast.success(`결제 완료! ${label}`, { id: 'checkout-success', duration: 2000 })
         if (result.orderId != null) {
           ownOrderIdsRef.current.add(result.orderId)
           setRecentOrder({ id: result.orderId, amount: vars.totalPrice })
@@ -530,22 +596,15 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
         queryClient.invalidateQueries({ queryKey: queryKeys.todaySalesByPopup }, opt)
         queryClient.invalidateQueries({ queryKey: queryKeys.todayMenuSalesAll }, opt)
       } else {
-        if (context?.previousCounts) setCounts(context.previousCounts)
-        toast.error(result.error || '결제 오류가 발생했습니다', {
-          id: 'checkout-error',
-          duration: 10000,
-          action: { label: '다시 시도', onClick: () => checkoutMutation.mutate({ ...vars, retry: true }) },
-        })
+        handleCheckoutFailure(result.error || '결제 오류가 발생했습니다', vars, context?.previousCounts)
       }
     },
     onError: (_error, vars, context) => {
-      if (context?.previousCounts) setCounts(context.previousCounts)
-      const offline = !navigator.onLine
-      toast.error(offline ? '네트워크 연결이 끊겼습니다. 연결 확인 후 다시 시도해주세요.' : '네트워크 오류로 결제가 저장되지 않았습니다', {
-        id: 'checkout-error',
-        duration: 10000,
-        action: { label: '다시 시도', onClick: () => checkoutMutation.mutate({ ...vars, retry: true }) },
-      })
+      handleCheckoutFailure(
+        navigator.onLine ? '결제가 저장됐는지 확인하지 못했어요' : '인터넷이 끊겨 결제를 저장하지 못했어요',
+        vars,
+        context?.previousCounts,
+      )
     },
   })
 
@@ -602,27 +661,33 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
         price: item.price,
         count: counts[item.id],
       }))
+    // 실패해서 되돌려 둔 주문을 결제 버튼으로 다시 보내는 경우도 '다시 시도'와 같다
+    const failed = failedOrderRef.current && isSameCart(counts, failedOrderRef.current.items) ? failedOrderRef.current : null
+    if (failed) toast.dismiss('checkout-error')
     checkoutMutation.mutate({
       items,
       totalPrice,
       cashierName: cashierName ?? undefined,
-      requestId: crypto.randomUUID(),
+      requestId: failed?.requestId ?? crypto.randomUUID(),
     })
   }
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      // 확인창의 엔터가 결제로, Cmd+1(브라우저 탭 이동)이 메뉴 담기로 이어지지 않게
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isOverlayOpen()) return
       const active = document.activeElement
       const isTyping =
         active &&
         (active.tagName === 'INPUT' ||
           active.tagName === 'TEXTAREA' ||
+          active.tagName === 'SELECT' ||
           (active as HTMLElement).isContentEditable)
       if (isTyping) return
 
       if (event.key === 'Escape') {
         event.preventDefault()
-        resetOrder()
+        clearWithUndo()
         return
       }
 
@@ -648,7 +713,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [menuItems, resetOrder, increase])
+  }, [menuItems, clearWithUndo, increase])
 
   useEffect(() => {
     checkoutFnRef.current = handleCheckout
@@ -695,7 +760,8 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
               </span>
             </div>
             <button
-              className="text-[12px] font-bold text-rose-400 border border-rose-200 rounded-lg px-2.5 py-1 bg-canvas cursor-pointer transition-all duration-200 hover:bg-rose-50 active:scale-95"
+              className="text-[12px] font-bold text-rose-400 border border-rose-200 rounded-lg px-2.5 py-1 bg-canvas cursor-pointer transition-all duration-200 hover:bg-rose-50 active:scale-95 disabled:opacity-40 disabled:cursor-default"
+              disabled={totalCount === 0}
               onClick={() => setResetConfirmOpen(true)}
             >
               초기화
@@ -749,49 +815,6 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
                 onDecrease={decrease}
               />
             ))}
-          </section>
-
-          {/* 주문 상세 */}
-          <section
-            className="bg-canvas rounded-2xl p-3.5 md:p-4 shadow-level-1 border border-hairline mb-3"
-            aria-label="주문 상세"
-          >
-            <h2 className="m-0 mb-2 text-[16px] font-bold text-ink">
-              주문 상세
-            </h2>
-            {orderedItems.length === 0 ? (
-              <p className="m-0 text-ink-faint text-sm">
-                {checkoutMutation.isPending
-                  ? '결제 처리 중…'
-                  : '선택한 메뉴가 없습니다.'}
-              </p>
-            ) : (
-              <ul className="m-0 p-0 list-none overflow-hidden">
-                <AnimatePresence initial={false}>
-                  {orderedItems.map((item, index) => {
-                    const count = counts[item.id]
-                    return (
-                      <motion.li
-                        key={item.id}
-                        variants={cartItemVariants}
-                        initial="hidden"
-                        animate="visible"
-                        exit="exit"
-                        className={`flex justify-between items-center py-2.5 text-sm ${index !== orderedItems.length - 1 ? 'border-b border-hairline' : ''}`}
-                      >
-                        <span>
-                          {item.name} × {count}
-                        </span>
-                        <strong className="font-bold text-primary-700">
-                          {formatPrice(item.price * count)}원
-                        </strong>
-                      </motion.li>
-                    )
-                  })}
-                </AnimatePresence>
-              </ul>
-            )}
-
           </section>
 
           {/* 최근 주문 */}
@@ -879,6 +902,36 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
                 </button>
               </div>
             )}
+            {/* 담은 메뉴 — 예전엔 메뉴 카드 아래 '주문 상세'에 있어 폰에서는 스크롤해야 보였다. 결제 직전에 눈이 가는 자리에 둔다 */}
+            {orderedItems.length > 0 && (
+              <div className="px-3 md:px-8 pt-2 bg-canvas-soft">
+                <section aria-label="담은 메뉴" className="rounded-2xl border border-hairline bg-canvas overflow-hidden">
+                  {cartOpen && (
+                    <ul className="m-0 p-0 list-none max-h-[36dvh] overflow-y-auto overscroll-contain">
+                      {orderedItems.map((item) => (
+                        <li key={item.id} className="flex items-center gap-2 pl-4 pr-2 py-1.5 border-b border-hairline text-sm">
+                          <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                          <button type="button" onClick={() => decrease(item.id)} aria-label={`${item.name} 하나 빼기`} className="w-10 h-10 shrink-0 rounded-lg border-none bg-canvas-soft text-lg font-semibold cursor-pointer active:bg-canvas-strong">−</button>
+                          <strong key={counts[item.id]} className="w-7 text-center tabular-nums">{counts[item.id]}</strong>
+                          <button type="button" onClick={() => increase(item.id)} aria-label={`${item.name} 하나 더`} className="w-10 h-10 shrink-0 rounded-lg border-none bg-canvas-soft text-lg font-semibold cursor-pointer active:bg-canvas-strong">+</button>
+                          <strong className="w-[76px] shrink-0 pr-2 text-right font-bold text-primary-700 tabular-nums">{formatPrice(item.price * counts[item.id])}원</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setCartOpen((v) => !v)}
+                    aria-expanded={cartOpen}
+                    className="w-full min-h-[40px] px-4 flex items-center gap-3 border-none bg-transparent text-left text-[13px] text-ink-secondary cursor-pointer"
+                  >
+                    {/* key — 위 결제 버튼 숫자와 같은 이유(iOS Safari 리페인트 지연) */}
+                    <span key={cartSummary} className="min-w-0 flex-1 truncate">{cartOpen ? '담은 메뉴' : cartSummary}</span>
+                    <span className="shrink-0 font-semibold text-ink-muted">{cartOpen ? '접기' : '펼치기'}</span>
+                  </button>
+                </section>
+              </div>
+            )}
             {/* pb: 아이폰 홈바(safe-area)와 결제 버튼 겹침 방지 */}
             <div className="px-3 md:px-8 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-canvas-soft flex items-stretch gap-2">
               <button
@@ -958,7 +1011,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
       />
       <ConfirmDialog
         open={periodConfirmOpen}
-        title={`'${outOfPeriodPopup?.name ?? ''}'(으)로 결제할까요?`}
+        title={`${withRo(outOfPeriodPopup?.name ?? '')} 결제할까요?`}
         description="운영 기간이 아닌 팝업이에요. 이대로 결제하면 이 팝업 매출로 저장됩니다. 위 빨간 안내에서 오늘 팝업으로 바꿀 수 있어요."
         confirmLabel="그래도 결제"
         danger
