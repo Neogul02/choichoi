@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import NavBar from '@/components/NavBar'
+import { useWakeLock } from '@/hooks/useWakeLock'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import { showMsg } from '@/lib/toast'
 import { addDays, kstToday } from '@/lib/date'
@@ -49,6 +50,7 @@ export default function AttendanceClient({ initialBoard, initialLog, initialMiss
   // 자동 닫힘 타이머가 1분마다 오는 reload 렌더에 리셋되지 않도록 고정
   const closeResult = useCallback(() => setFinished(null), [])
   const nowHHMM = useNowHHMM()
+  useWakeLock()
 
   const reload = useCallback(async (withLog = true) => {
     const r = await fetchAttendanceBoard()
