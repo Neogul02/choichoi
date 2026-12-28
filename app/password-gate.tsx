@@ -13,6 +13,7 @@ import { createWorkerAccount, resolveLoginEmail, checkAdminLoginCode, checkPopup
 import { isPhonePassword, newPasswordProblem, MIN_PASSWORD_LENGTH } from '@/lib/passwordPolicy'
 import { getKakaoPending, linkKakaoWithPassword, cancelKakaoPending, type KakaoPendingInfo } from '@/app/actions/kakao'
 import { isValidResidentRegistrationNumber } from '@/lib/resident-id'
+import { SIGNUP_PHONE_TAKEN } from '@/lib/signup'
 import { formatPhoneInput, isValidKoreanPhone, normalizePhone } from '@/lib/phone'
 import { notifyLoginEvent } from '@/app/actions/discord'
 import { withTimeout } from '@/lib/utils'
@@ -27,7 +28,7 @@ import {
   setPopupIdCookie, clearChoichoiStorage,
 } from '@/lib/storage-keys'
 
-type View = 'login' | 'signup' | 'admin-code' | 'set-password' | 'kakao-link' | 'kakao-popup'
+type View = 'login' | 'signup' | 'admin-code' | 'set-password' | 'signup-choice' | 'kakao-choice' | 'kakao-link' | 'kakao-popup'
 type PopupChoice = { id: number | 'kitchen'; name: string }
 
 /**
@@ -178,8 +179,8 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
   // "/" → "/pos?view=signup" 같은 클라이언트 사이드 이동 후에도 쿼리를 다시 읽도록 한다.
   useEffect(() => {
     if (typeof window === 'undefined') return
-    if (new URLSearchParams(window.location.search).get('view') === 'signup') setView('signup')
-  }, [pathname])
+    if (new URLSearchParams(window.location.search).get('view') === 'signup') setView(kakao ? 'signup-choice' : 'signup')
+  }, [pathname, kakao])
 
 
   useEffect(() => {
@@ -331,6 +332,16 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
     void startKakao('login', String(selectedPopupId))
   }
 
+  // 계정 만들기에서 카카오로 — 근무지는 가입 폼에서 고르므로 없어도 떠난다
+  const onKakaoSignupStart = () => {
+    setError('')
+    try {
+      if (selectedPopupId) sessionStorage.setItem(KAKAO_POPUP_KEY, String(selectedPopupId))
+      else sessionStorage.removeItem(KAKAO_POPUP_KEY)
+    } catch { /* ignore */ }
+    void startKakao('signup', selectedPopupId ? String(selectedPopupId) : undefined)
+  }
+
   // 서버가 카카오 계정으로 세션을 만든 뒤 — 비밀번호 로그인과 같은 순서(근무지 확인 → 관리자 코드 → 마무리)
   const finishKakaoLogin = async (popupRaw: string | null) => {
     const popupId = parsePopupId(popupRaw)
@@ -404,7 +415,14 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
     return () => window.removeEventListener('pageshow', onShow)
   }, [])
 
-  // 카카오에서 돌아옴 — ?auth=kakao(연결된 계정, 세션 발급됨) / ?kakao=link(연결·가입 고르기) / ?kakao_error=…
+  const openKakaoSignup = (info: KakaoPendingInfo | null) => {
+    setKakaoSignup(true)
+    if (info?.email) setSignupEmail(info.email)
+    setError(''); setInfo('')
+    setView('signup')
+  }
+
+  // 카카오에서 돌아옴 — ?auth=kakao(연결된 계정, 세션 발급됨) / ?kakao=signup(가입 폼)·link(기존 계정 후보 연결)·choice(신규·기존 고르기) / ?kakao_error=…
   useEffect(() => {
     if (typeof window === 'undefined') return
     const params = new URLSearchParams(window.location.search)
@@ -420,18 +438,20 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
     let popup: string | null = params.get('popup')
     if (!popup) { try { popup = sessionStorage.getItem(KAKAO_POPUP_KEY) } catch { /* ignore */ } }
     if (popup) { setSelectedPopupId(parsePopupId(popup)); try { sessionStorage.setItem(KAKAO_POPUP_KEY, popup) } catch { /* ignore */ } }
-    if (kErr) { setError(KAKAO_ERRORS[kErr] ?? KAKAO_ERRORS.failed); setView('login'); return }
+    if (kErr) { setError(KAKAO_ERRORS[kErr] ?? KAKAO_ERRORS.failed); setView(params.get('from') === 'signup' ? 'signup-choice' : 'login'); return }
     if (auth === 'kakao') {
       resumingAdminCode.current = false
       void finishKakaoLogin(popup)
       return
     }
-    if (k === 'link') {
+    if (k === 'link' || k === 'choice' || k === 'signup') {
       setKakaoStep('카카오 계정을 확인하고 있어요')
       getKakaoPending().then(r => {
         setKakaoStep(null)
         if (r.success && r.data) {
-          setKakaoInfo(r.data); setLinkId(''); setLinkPw(''); setError(''); setView('kakao-link')
+          setKakaoInfo(r.data); setLinkId(''); setLinkPw(''); setError('')
+          if (k === 'signup') openKakaoSignup(r.data)
+          else setView(k === 'choice' ? 'kakao-choice' : 'kakao-link')
         } else {
           setError('카카오 확인 시간이 지났어요. 카카오로 다시 시작해 주세요.'); setView('login')
         }
@@ -470,11 +490,10 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
     await cancelKakaoPending()
   }
 
-  const onKakaoToSignup = () => {
-    setKakaoSignup(true)
-    if (kakaoInfo?.email) setSignupEmail(kakaoInfo.email)
-    setError(''); setInfo('')
-    setView('signup')
+  // 카카오 확인은 끝났고 이미 계정이 있는 사람 — 가입 폼·고르기 화면에서 연결 화면으로
+  const onKakaoToLink = () => {
+    setKakaoSignup(false); setLinkPw(''); setError('')
+    setView('kakao-link')
   }
 
   const onLogin = (e: React.FormEvent) => {
@@ -755,8 +774,16 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
       {pwWrong && <span className='block text-label-2'>비밀번호를 잊었다면 관리자에게 초기화를 요청해 주세요.</span>}
     </span>
   )
-  const switchView = (v: View) => { setError(''); if (v === 'signup') setInfo(''); setView(v) }
+  const switchView = (v: View) => { setError(''); if (v !== 'login') setInfo(''); setKakaoSignup(false); setView(v) }
   const errorText = error && <p role='alert' className='m-0 px-4 text-[14px] text-danger'>{error}</p>
+  // 카카오 디자인 가이드 — 노란 바탕(#FEE500), 검은 85% 글자, 말풍선 심볼
+  const kakaoButton = (label: string, onClick: () => void) => (
+    <button type='button' onClick={onClick} disabled={isSubmitting}
+      className='flex h-[50px] w-full items-center justify-center gap-2 rounded-[12px] border-0 bg-[#FEE500] text-[17px] font-semibold text-black/85 cursor-pointer active:opacity-80 disabled:opacity-50'>
+      <svg width='18' height='18' viewBox='0 0 24 24' aria-hidden><path fill='currentColor' d='M12 3C6.48 3 2 6.48 2 10.78c0 2.77 1.86 5.2 4.66 6.58l-.95 3.48c-.08.3.26.54.52.37l4.15-2.74c.53.06 1.06.09 1.62.09 5.52 0 10-3.48 10-7.78S17.52 3 12 3z' /></svg>
+      {label}
+    </button>
+  )
   // 들어갈 수 있는 근무지 바로가기 — 근무지를 잘못 골랐을 때 한 번에 옮긴다
   const popupChoiceButtons = (onPick: (id: number | 'kitchen') => void) => popupChoices.length > 0 && (
     <div className='flex flex-col gap-2'>
@@ -799,11 +826,11 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {view !== 'signup' && <img src='/brand/hiyori-sando-sm.png' alt='' width={56} height={56} className='mb-2' />}
               <h1 className='m-0 text-[28px] font-bold leading-tight tracking-[-0.02em] text-label'>
-                {view === 'signup' ? (kakaoSignup ? '카카오로 가입하기' : '직원 계정 만들기') : view === 'admin-code' ? '관리자 확인' : view === 'set-password' ? '새 비밀번호 만들기' : view === 'kakao-popup' ? '근무지 고르기' : '카카오 연결'}
+                {view === 'signup' ? (kakaoSignup ? '카카오로 가입하기' : '직원 계정 만들기') : view === 'signup-choice' ? '직원 계정 만들기' : view === 'kakao-choice' ? '처음 오셨나요?' : view === 'admin-code' ? '관리자 확인' : view === 'set-password' ? '새 비밀번호 만들기' : view === 'kakao-popup' ? '근무지 고르기' : '카카오 연결'}
               </h1>
               {view !== 'kakao-link' && (
                 <p className='m-0 mt-1 text-[15px] text-label-2'>
-                  {view === 'signup' ? '초대 코드가 있어야 가입할 수 있어요.' : view === 'admin-code' ? '관리자 코드를 넣으면 로그인이 끝나요.' : view === 'kakao-popup' ? '카카오 로그인은 됐어요. 오늘 일할 곳만 고르면 돼요.' : '처음 비밀번호(전화번호)는 남도 알기 쉬워요.'}
+                  {view === 'kakao-choice' ? '이 카카오와 연결된 계정이 아직 없어요.' : view === 'signup' || view === 'signup-choice' ? '초대 코드가 있어야 가입할 수 있어요.' : view === 'admin-code' ? '관리자 코드를 넣으면 로그인이 끝나요.' : view === 'kakao-popup' ? '카카오 로그인은 됐어요. 오늘 일할 곳만 고르면 돼요.' : '처음 비밀번호(전화번호)는 남도 알기 쉬워요.'}
                 </p>
               )}
             </div>
@@ -862,6 +889,28 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
             </form>
           )}
 
+          {view === 'signup-choice' && (
+            <div className='flex flex-col gap-3'>
+              {info && <p role='status' className='m-0 rounded-[12px] bg-tint-soft px-4 py-3 text-[14px] leading-snug text-tint'>{info}</p>}
+              {errorText}
+              {kakao && kakaoButton('카카오로 가입하기', onKakaoSignupStart)}
+              <Button variant='gray' onClick={() => switchView('signup')} disabled={isSubmitting}>이메일로 가입하기</Button>
+              <p className='m-0 px-4 text-center text-[13px] text-label-2'>카카오로 가입하면 비밀번호 없이 카카오로 로그인해요.</p>
+              <p className='m-0 mt-3 text-center text-[15px] text-label-2'>
+                이미 계정이 있나요?{' '}
+                <button type='button' onClick={() => switchView('login')} className='border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer'>로그인</button>
+              </p>
+            </div>
+          )}
+
+          {view === 'kakao-choice' && (
+            <div className='flex flex-col gap-3'>
+              <Button onClick={() => openKakaoSignup(kakaoInfo)}>처음이에요 · 가입하기</Button>
+              <Button variant='gray' onClick={onKakaoToLink}>기존 계정이 있어요 · 연결하기</Button>
+              <Button variant='plain' onClick={onKakaoCancel} className='self-center'>취소</Button>
+            </div>
+          )}
+
           {view === 'kakao-link' && (
             <form className='flex flex-col gap-6' onSubmit={onKakaoLink}>
               <Group
@@ -888,7 +937,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
                 )}
                 <p className='m-0 text-center text-[15px] text-label-2'>
                   처음이세요?{' '}
-                  <button type='button' onClick={onKakaoToSignup} className='border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer'>카카오로 가입하기</button>
+                  <button type='button' onClick={() => openKakaoSignup(kakaoInfo)} className='border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer'>카카오로 가입하기</button>
                 </p>
                 <Button variant='plain' onClick={onKakaoCancel} disabled={isSubmitting} className='self-center'>취소</Button>
               </div>
@@ -918,21 +967,14 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
               {error && popupChoiceButtons(loginTo)}
               <div className='flex flex-col items-center gap-4'>
                 <Button type='submit' disabled={isSubmitting} className='w-full'>{isSubmitting ? '로그인하는 중…' : '로그인'}</Button>
-                {kakao && (
-                  // 카카오 디자인 가이드 — 노란 바탕(#FEE500), 검은 85% 글자, 말풍선 심볼
-                  <button type='button' onClick={onKakaoStart} disabled={isSubmitting}
-                    className='flex h-[50px] w-full items-center justify-center gap-2 rounded-[12px] border-0 bg-[#FEE500] text-[17px] font-semibold text-black/85 cursor-pointer active:opacity-80 disabled:opacity-50'>
-                    <svg width='18' height='18' viewBox='0 0 24 24' aria-hidden><path fill='currentColor' d='M12 3C6.48 3 2 6.48 2 10.78c0 2.77 1.86 5.2 4.66 6.58l-.95 3.48c-.08.3.26.54.52.37l4.15-2.74c.53.06 1.06.09 1.62.09 5.52 0 10-3.48 10-7.78S17.52 3 12 3z' /></svg>
-                    카카오로 로그인
-                  </button>
-                )}
+                {kakao && kakaoButton('카카오로 로그인', onKakaoStart)}
               </div>
               </div>
               )}
               <div className='flex flex-col items-center'>
                 <p className='m-0 text-[15px] text-label-2'>
                   처음이세요?{' '}
-                  <button type='button' onClick={() => switchView('signup')} className='border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer'>계정 만들기</button>
+                  <button type='button' onClick={() => switchView(kakao ? 'signup-choice' : 'signup')} className='border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer'>계정 만들기</button>
                 </p>
               </div>
             </form>
@@ -1031,11 +1073,16 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
               </Group>
 
               {errorText}
+              {error === SIGNUP_PHONE_TAKEN && (
+                <Button variant='gray' onClick={() => (kakaoSignup ? onKakaoToLink() : switchView('login'))}>
+                  {kakaoSignup ? '기존 계정에 카카오 연결하기' : '기존 계정으로 로그인하기'}
+                </Button>
+              )}
               <div className='flex flex-col items-center gap-4'>
                 <Button type='submit' disabled={isSubmitting} className='w-full'>{isSubmitting ? '계정 만드는 중…' : '계정 만들기'}</Button>
                 <p className='m-0 text-[15px] text-label-2'>
                   이미 계정이 있나요?{' '}
-                  <button type='button' onClick={() => switchView('login')} className='border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer'>로그인</button>
+                  <button type='button' onClick={() => (kakaoSignup ? onKakaoToLink() : switchView('login'))} className='border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer'>{kakaoSignup ? '기존 계정에 연결' : '로그인'}</button>
                 </p>
               </div>
             </form>

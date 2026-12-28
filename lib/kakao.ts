@@ -8,7 +8,8 @@ import { normalizePhone } from '@/lib/phone'
 export const KAKAO_STATE_COOKIE = 'kakao_state'
 export const KAKAO_PENDING_COOKIE = 'kakao_pending'
 export const KAKAO_STATE_TTL_MS = 10 * 60 * 1000
-export const KAKAO_PENDING_TTL_MS = 15 * 60 * 1000
+// 가입 폼(주민번호·보건증)을 채우는 동안 만료되지 않게 넉넉히 둔다
+export const KAKAO_PENDING_TTL_MS = 30 * 60 * 1000
 
 export interface KakaoConfig {
   restKey: string
@@ -62,12 +63,26 @@ export function verifyPayload<T extends object>(token: string | undefined | null
 
 export const newNonce = () => randomBytes(16).toString('base64url')
 
+/** login: 로그인 화면 / signup: 계정 만들기 화면 / link: 로그인한 사람이 MY에서 연결 */
+export type KakaoMode = 'login' | 'signup' | 'link'
+
+export const parseKakaoMode = (v: string | null | undefined): KakaoMode => (v === 'link' || v === 'signup' ? v : 'login')
+
+/**
+ * 연결된 계정이 없는 카카오 사용자를 어느 화면으로 보낼지(/pos?kakao=…).
+ * 가입하러 왔어도 기존 계정 후보가 있으면 연결을 먼저 권한다 — 같은 사람 계정이 둘 생기지 않게.
+ */
+export function kakaoUnlinkedView(mode: KakaoMode, hasSuggestion: boolean): 'signup' | 'link' | 'choice' {
+  if (hasSuggestion) return 'link'
+  return mode === 'signup' ? 'signup' : 'choice'
+}
+
 export interface KakaoState {
   nonce: string
-  mode: 'login' | 'link'
+  mode: KakaoMode
   /** link 모드 — 버튼을 누른 로그인 사용자. 돌아왔을 때 같은 사람인지 본다 */
   userId?: string
-  /** login 모드 — 고른 근무지('kitchen' 또는 팝업 id). 카톡 앱에서 돌아오면 새 탭이라 sessionStorage가 비어 있어 서버가 들고 간다 */
+  /** login·signup 모드 — 고른 근무지('kitchen' 또는 팝업 id). 카톡 앱에서 돌아오면 새 탭이라 sessionStorage가 비어 있어 서버가 들고 간다 */
   popup?: string
 }
 
@@ -76,7 +91,7 @@ export function cleanPopupParam(v: string | null | undefined): string | undefine
   return v && /^(kitchen|\d{1,9})$/.test(v) ? v : undefined
 }
 
-/** 카카오가 인증한 정보만 담는다. 15분 뒤 만료. 비밀번호 확인 연결·카카오 가입에서 서버가 다시 읽는다 */
+/** 카카오가 인증한 정보만 담는다. 30분 뒤 만료. 비밀번호 확인 연결·카카오 가입에서 서버가 다시 읽는다 */
 export interface KakaoPending {
   kakaoId: string
   nickname: string | null
