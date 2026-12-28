@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { salesSourceLabel } from '@/lib/salesSource';
+import { addDays } from '@/lib/date';
 import { formatPrice } from '@/lib/utils';
 import { afterFee, feePercentOf } from '@/lib/popupSettlement';
 import { monthPopupsOf, popupTotalsOf } from '../_lib/monthPopups';
@@ -44,10 +45,14 @@ interface Props {
   removeDay: (id: number) => Promise<void>;
   /** 팝업별 정정을 저장한 뒤 달력·팝업 통계를 다시 읽는다 */
   onPopupSaved: () => void;
+  /** 이 달의 팝업 줄을 누르면 아래 팝업 분석을 그 팝업으로 연다 */
+  onOpenPopup: (popupId: number) => void;
 }
 
-export default function CalendarSection({ calendarSales, popupEvents, calendarMonth, isLoading, todayStr, onMonthChange, saveDay, removeDay, onPopupSaved }: Props) {
+export default function CalendarSection({ calendarSales, popupEvents, calendarMonth, isLoading, todayStr, onMonthChange, saveDay, removeDay, onPopupSaved, onOpenPopup }: Props) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  // 하루 상세에서 앞뒤 날로 넘길 때 보던 팝업 탭을 이어 준다
+  const [moved, setMoved] = useState<{ popupId: number | null } | null>(null);
   // 보기 단위 — 기본은 월별(전체 매출을 한눈에). 일별이 기존 달력이다
   const [view, setView] = useState<'day' | RollupUnit>('day');
   const openMonth = (ym: string) => {
@@ -81,6 +86,9 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
   const daysInMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate();
   const buildDateKey = (year: number, monthIndex: number, day: number) =>
     `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+
+  const monthFirst = buildDateKey(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
+  const monthLast = buildDateKey(calendarMonth.getFullYear(), calendarMonth.getMonth(), daysInMonth);
 
   // 이 달에 걸치는 팝업 — 일정 띠·범례·색 배정이 모두 이 목록 하나를 기준으로 돈다
   const monthPopups = useMemo(() => monthPopupsOf(popupEvents, calendarMonth), [popupEvents, calendarMonth]);
@@ -178,7 +186,7 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
             return (
               <div
                 key={dateKey}
-                onClick={() => setSelectedDate(dateKey)}
+                onClick={() => { setMoved(null); setSelectedDate(dateKey); }}
                 className="min-w-0 min-h-[64px] rounded-lg px-1 py-1.5 sm:px-1.5 cursor-pointer active:scale-[0.97] transition-transform"
                 style={{
                   backgroundColor: swatch ? swatch.bg : '#f8faf9',
@@ -233,13 +241,19 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
         <div className="mt-3 rounded-xl border border-hairline bg-canvas overflow-hidden">
           <div className="flex items-center justify-between px-3 py-2 border-b border-hairline bg-canvas-soft">
             <span className="text-[12px] font-bold text-ink-secondary">이 달의 팝업 일정</span>
-            <span className="text-[11px] text-ink-faint">정확한 금액은 날짜를 눌러 입력</span>
+            <span className="text-[11px] text-ink-faint">날짜: 정확한 금액 입력 · 팝업: 분석</span>
           </div>
           {monthPopups.map((p) => {
             const t = popupTotals.get(p.id);
             const fee = feePercentOf(p);
             return (
-              <div key={p.id} className="flex items-center gap-2 px-3 py-2 border-b border-hairline last:border-b-0">
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => onOpenPopup(p.id)}
+                aria-label={`${p.name} 매출 분석 열기`}
+                className="w-full flex items-center gap-2 px-3 py-2 border-0 border-b border-solid border-hairline last:border-b-0 bg-transparent text-left cursor-pointer hover:bg-canvas-soft transition"
+              >
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colorOf(p.id) }} />
                 {/* 이름·기간·수수료는 왼쪽에 쌓고, 금액은 오른쪽에 한 줄로 — 금액이 길어도 줄바꿈되지 않게 */}
                 <span className="min-w-0 flex-1">
@@ -263,7 +277,8 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
                     </span>
                   )}
                 </span>
-              </div>
+                <span aria-hidden className="shrink-0 text-[14px] text-ink-faint">›</span>
+              </button>
             );
           })}
           {unassigned && (
@@ -311,6 +326,7 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
 
       {selectedDate && (
         <DayDetailModal
+          key={selectedDate}
           date={selectedDate}
           manualEntry={manualByDate[selectedDate]}
           onClose={() => setSelectedDate(null)}
@@ -320,6 +336,11 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
           popups={popupEvents.filter((p) => p.start_date <= selectedDate && selectedDate <= p.end_date)}
           popupSales={calendarSales.popupByDate?.[selectedDate] ?? []}
           onPopupChanged={onPopupSaved}
+          initialPopupId={moved?.popupId}
+          skipIntro={moved != null}
+          canMovePrev={selectedDate > monthFirst}
+          canMoveNext={selectedDate < monthLast && selectedDate < todayStr}
+          onMove={(offset, popupId) => { setMoved({ popupId }); setSelectedDate(addDays(selectedDate, offset)); }}
         />
       )}
     </>

@@ -19,11 +19,13 @@ const num = (raw: string) => { const n = parseInt(raw.replace(/[^0-9]/g, ''), 10
  * 하루 상세 창의 팝업 탭 — 그 팝업의 그날 매출·주문(정정값/POS), 시간대별 매출, 메뉴별 판매를 보고 바로 고친다.
  * 값의 우선순위(팝업 정정 > 날짜 전체 정정 > POS)는 서버 fetchPopupDayDetail(get_popup_day_sales)이 정한다.
  */
-export default function PopupDayPanel({ popupId, date, onChanged }: {
+export default function PopupDayPanel({ popupId, date, onChanged, onDirtyChange }: {
   popupId: number;
   date: string;
   /** 저장 후 달력·팝업 통계를 다시 읽게 알린다(창은 닫지 않는다) */
   onChanged: () => void;
+  /** 저장하지 않은 입력이 있는지 — 다른 날·탭으로 넘길 때 바깥 창이 막는다 */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [detail, setDetail] = useState<PopupDayDetail | null>(null);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
@@ -51,6 +53,14 @@ export default function PopupDayPanel({ popupId, date, onChanged }: {
     return () => { alive = false; };
   }, [popupId, date, reloadKey]);
 
+  const dirtyTotals = revenue !== '' || orders !== '';
+  const dirtyMenu = Object.values(qty).some(v => v !== '');
+  const dirty = dirtyTotals || dirtyMenu;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
+
   // 메뉴 행 = 그날 팔린 메뉴 + 그 팝업에서 파는 메뉴(팔리지 않은 것도 수량을 넣을 수 있게)
   const menuRows = useMemo(() => {
     const sold = new Map((detail?.menu ?? []).map(m => [m.id, m]));
@@ -65,8 +75,6 @@ export default function PopupDayPanel({ popupId, date, onChanged }: {
   const avg = detail.orders > 0 ? Math.round(detail.revenue / detail.orders) : 0;
   const chartData = detail.hourly.map(h => ({ label: `${h.hour}시`, revenue: h.revenue, orders: h.orders }));
   const hourlyMismatch = detail.hourlySource === 'pos' && hourlyDiffersFromTotal(detail.hourly, detail.revenue);
-  const dirtyTotals = revenue !== '' || orders !== '';
-  const dirtyMenu = Object.values(qty).some(v => v !== '');
 
   const saveAll = async () => {
     setSaving(true);
@@ -216,10 +224,10 @@ export default function PopupDayPanel({ popupId, date, onChanged }: {
       <button
         type="button"
         onClick={saveAll}
-        disabled={saving || (!dirtyTotals && !dirtyMenu)}
+        disabled={saving || !dirty}
         className="w-full py-2.5 rounded-lg border-none bg-primary-700 text-white text-[13px] font-bold cursor-pointer hover:bg-primary-800 transition-colors disabled:opacity-50 disabled:cursor-default"
       >
-        {saving ? '저장 중…' : dirtyTotals || dirtyMenu ? '저장' : '바꾼 값 없음'}
+        {saving ? '저장 중…' : dirty ? '저장' : '바꾼 값 없음'}
       </button>
     </div>
   );

@@ -1,27 +1,30 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { phoneMatches } from '@/lib/phone'
 import { createPortal } from 'react-dom'
 import { useBodyScrollLock } from '@/lib/useBodyScrollLock'
 import { useModalKeyboard } from '@/lib/useModalKeyboard'
-import { fetchImportCandidates, bulkAssignStaffToPopup } from '@/app/actions/staffPopups'
+import { bulkAssignStaffToPopup } from '@/app/actions/staffPopups'
+import { showMsg } from '@/lib/toast'
+import { worksAtPopup } from '@/lib/staffPopups'
 import type { StaffProfile, PopupEvent } from '@/types/database'
-import { ROLE_LABELS, normalizeStatus } from './constants'
+import { normalizeStatus } from './constants'
 
 interface Props {
+  /** 전체 직원 — 이 팝업에 아직 없는 캐셔만 보여준다(주방은 팝업에 속하지 않는다) */
+  staffList: StaffProfile[]
   popupId: number
   popupName: string
   staffPopupMap: Map<number, Set<number>>
   popups: PopupEvent[]
   onClose: () => void
-  onImported: (staffIds: number[], added: number, skipped: number) => void
+  onImported: (staffIds: number[]) => void
 }
 
 /** 전체 직원 목록에서 현재 팝업에 배정할 사람을 고르는 모달 — 프로필은 그대로, 배정만 추가된다 */
-export default function ImportStaffFromPopupModal({ popupId, popupName, staffPopupMap, popups, onClose, onImported }: Props) {
+export default function ImportStaffFromPopupModal({ staffList, popupId, popupName, staffPopupMap, popups, onClose, onImported }: Props) {
   useBodyScrollLock()
-  const [candidates, setCandidates] = useState<StaffProfile[] | null>(null)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [search, setSearch] = useState('')
   const [showInactive, setShowInactive] = useState(false)
@@ -34,19 +37,17 @@ export default function ImportStaffFromPopupModal({ popupId, popupName, staffPop
     containerRef: panelRef,
   })
 
-  useEffect(() => {
-    fetchImportCandidates(popupId).then(res => {
-      if (res.success && res.data) setCandidates(res.data)
-    })
-  }, [popupId])
-
+  const candidates = useMemo(
+    () => staffList.filter(s => s.staff_role === 'cashier' && !worksAtPopup(s, popupId, staffPopupMap)),
+    [staffList, popupId, staffPopupMap],
+  )
   const popupNameById = useMemo(() => new Map(popups.map(p => [p.id, p.name])), [popups])
 
   // 퇴사자까지 늘어놓으면 목록이 길어져 찾기 어렵다 — 기본은 재직자만, 다시 부를 때만 토글로 연다
-  const inactiveCount = useMemo(() => (candidates ?? []).filter(s => normalizeStatus(s.status) === 'inactive').length, [candidates])
+  const inactiveCount = useMemo(() => candidates.filter(s => normalizeStatus(s.status) === 'inactive').length, [candidates])
 
   const filtered = useMemo(() => {
-    const list = (candidates ?? []).filter(s => showInactive || normalizeStatus(s.status) !== 'inactive')
+    const list = candidates.filter(s => showInactive || normalizeStatus(s.status) !== 'inactive')
     const q = search.trim()
     if (!q) return list
     return list.filter(s => s.name.includes(q) || phoneMatches(s.phone, q))
@@ -67,10 +68,9 @@ export default function ImportStaffFromPopupModal({ popupId, popupName, staffPop
     const staffIds = [...selected]
     const res = await bulkAssignStaffToPopup(staffIds, popupId)
     setIsSubmitting(false)
-    if (res.success && res.data) {
-      onImported(staffIds, res.data.added, res.data.skipped)
-      onClose()
-    }
+    if (!res.success) { showMsg(`오류: ${res.error}`); return }
+    onImported(staffIds)
+    onClose()
   }
 
   return createPortal(
@@ -87,7 +87,7 @@ export default function ImportStaffFromPopupModal({ popupId, popupName, staffPop
         <div className="flex items-center justify-between px-5 py-4 border-b border-hairline bg-canvas-soft shrink-0">
           <div>
             <h3 className="m-0 text-[15px] font-bold text-ink">기존 근무자 추가</h3>
-            <p className="m-0 text-[12px] text-ink-muted">{popupName}에 배정 · 프로필 재입력 없이 배정만 추가됩니다</p>
+            <p className="m-0 text-[12px] text-ink-muted">{popupName}에서 일할 사람을 고르면 근무표 후보에 바로 나와요</p>
           </div>
           <button type="button" onClick={onClose} aria-label="닫기" className="bg-transparent border-none text-ink-faint text-[22px] cursor-pointer hover:text-ink transition w-8 h-8 flex items-center justify-center shrink-0">×</button>
         </div>
@@ -113,9 +113,7 @@ export default function ImportStaffFromPopupModal({ popupId, popupName, staffPop
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-3">
-          {candidates === null ? (
-            <p className="text-[12px] text-ink-faint text-center py-6 m-0">불러오는 중…</p>
-          ) : filtered.length === 0 ? (
+          {filtered.length === 0 ? (
             <p className="text-[12px] text-ink-faint text-center py-6 m-0">
               {search.trim() ? '검색 결과가 없습니다.' : '추가할 수 있는 근무자가 없습니다.'}
             </p>
@@ -139,9 +137,8 @@ export default function ImportStaffFromPopupModal({ popupId, popupName, staffPop
                     <div className="min-w-0 flex-1">
                       <p className="m-0 text-[13px] font-semibold text-ink truncate">{staff.name}</p>
                       <p className="m-0 text-[11px] text-ink-faint truncate">
-                        {normalizeStatus(staff.status) === 'inactive' && '퇴사 · '}
-                        {ROLE_LABELS[staff.staff_role]}
-                        {otherPopupNames.length > 0 && ` · 이전 근무: ${otherPopupNames.join(', ')}`}
+                        {normalizeStatus(staff.status) === 'inactive' && '퇴사 · 추가하면 확정으로 바뀌어요 · '}
+                        {otherPopupNames.length > 0 ? `근무한 팝업: ${otherPopupNames.join(', ')}` : '팝업 근무 이력 없음'}
                       </p>
                     </div>
                   </label>
@@ -157,7 +154,7 @@ export default function ImportStaffFromPopupModal({ popupId, popupName, staffPop
             disabled={selected.size === 0 || isSubmitting}
             className="flex-1 py-2.5 rounded-xl border-none bg-primary-700 text-white text-[13px] font-bold cursor-pointer hover:bg-primary-800 transition disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            {isSubmitting ? '불러오는 중…' : selected.size > 0 ? `${selected.size}명 불러오기` : '불러올 인원 선택'}
+            {isSubmitting ? '추가하는 중…' : selected.size > 0 ? `${selected.size}명 추가` : '추가할 사람 선택'}
           </button>
           <button
             type="button"

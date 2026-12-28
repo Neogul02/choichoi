@@ -38,6 +38,8 @@ interface Props {
   onFillFixedDays?: () => void;
   onShareWeekImage: () => void;
   onClearRoster: () => void;
+  /** 한 사람을 여러 날에 한 번에 넣는 창 */
+  onShowAssign: () => void;
   onShowBulkEdit: () => void;
   onShowShiftManage: () => void;
 }
@@ -46,7 +48,7 @@ interface Props {
 export default function CalendarToolbar({
   viewMode, isPeriod, periodOptions, periodPopup, periodLocked, onPeriodPopupChange, cursor, weekStart, weekEndStr, todayStr, isLoading, disableUnitActions,
   setCursor, setWeekStart, moveWeek, switchView, syncCursorToDate,
-  onCopyPrevWeek, onCopyWeekText, onFillFixedDays, onShareWeekImage, onClearRoster, onShowBulkEdit, onShowShiftManage,
+  onCopyPrevWeek, onCopyWeekText, onFillFixedDays, onShareWeekImage, onClearRoster, onShowAssign, onShowBulkEdit, onShowShiftManage,
 }: Props) {
   const unitActionTitle = disableUnitActions ? '전체 보기에서는 사용할 수 없습니다 — 팝업을 선택하세요' : undefined;
   return (
@@ -120,6 +122,14 @@ export default function CalendarToolbar({
         />
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        <button
+          onClick={onShowAssign}
+          disabled={isLoading}
+          title="한 사람을 요일을 골라 여러 날에 한 번에 넣습니다"
+          className="px-3 py-2 md:px-2.5 md:py-1.5 rounded-lg border-none bg-primary-700 text-white text-[11px] font-bold cursor-pointer hover:bg-primary-800 transition disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          여러 날 배정
+        </button>
         {onFillFixedDays && (
           <button
             onClick={onFillFixedDays}
@@ -158,20 +168,12 @@ export default function CalendarToolbar({
           </>
         )}
         <button
-          onClick={onClearRoster}
-          disabled={isLoading || disableUnitActions}
-          title={unitActionTitle}
-          className="px-3 py-2 md:px-2.5 md:py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer hover:bg-rose-100 transition disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          초기화
-        </button>
-        <button
           onClick={onShowBulkEdit}
           disabled={isLoading || disableUnitActions}
           title={unitActionTitle}
           className="px-3 py-2 md:px-2.5 md:py-1.5 rounded-lg bg-canvas-soft border-none text-[11px] font-bold text-ink-muted cursor-pointer hover:bg-canvas-strong transition disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          일괄 편집
+          옮기기·빼기
         </button>
         <button
           onClick={onShowShiftManage}
@@ -180,6 +182,14 @@ export default function CalendarToolbar({
           className="px-3 py-2 md:px-2.5 md:py-1.5 rounded-lg bg-canvas-soft border-none text-[11px] font-bold text-ink-muted cursor-pointer hover:bg-canvas-strong transition disabled:opacity-50 disabled:cursor-not-allowed"
         >
           ⚙ 파트 관리
+        </button>
+        <button
+          onClick={onClearRoster}
+          disabled={isLoading || disableUnitActions}
+          title={unitActionTitle}
+          className="px-3 py-2 md:px-2.5 md:py-1.5 rounded-lg border-none bg-transparent text-rose-600 text-[11px] font-bold cursor-pointer hover:bg-rose-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          초기화
         </button>
       </div>
     </div>

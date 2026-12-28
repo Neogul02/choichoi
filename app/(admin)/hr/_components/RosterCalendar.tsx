@@ -2,17 +2,19 @@
 
 import { shiftCopyLine, assignmentCopyLine } from '@/lib/roster/copyText';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { showMsg } from '@/lib/toast';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { planFixedDays } from '@/lib/roster/fixedDays';
-import { clearRosterRange, copyPreviousWeek, fillKitchenFixedDays } from '@/app/actions/roster';
+import { clearRosterRange, copyPreviousWeek, fetchOtherPopupWork, fillKitchenFixedDays } from '@/app/actions/roster';
 import type { RosterUnit } from '@/app/actions/roster';
 import type { InitialRoster } from './HrPageClient';
 import { ALL_POPUPS, isAllPopups, keptSuffix, hasWeekendTimes, shiftTimesOn } from '@/lib/roster/query-helpers';
 import type { StaffProfile, PopupEvent, StaffRole, RosterShift } from '@/types/database';
 import { DAY_NAMES, ROLE_LABELS, popupTint, popupTintSoft } from './constants';
-import { getWeekStart, findRosterViolations, requiredFor, buildAssignMap, pickOngoingPopup, isWeekendDay } from '@/lib/staffing';
+import { getWeekStart, isShiftActiveOn, findRosterViolations, requiredFor, buildAssignMap, pickOngoingPopup, isWeekendDay } from '@/lib/staffing';
 import { popupsOnDate, popupTintGradient, type CalendarPopup } from '@/lib/popupPeriod';
+import { withUnitPreferences, worksAtPopup, type StaffPopupMap } from '@/lib/staffPopups';
 import { closedDayReason, isClosedDay } from '@/lib/closedDays';
 import { addDays, kstToday } from '@/lib/date';
 import { CalendarGridSkeleton, MatrixSkeleton } from '@/components/Skeleton';
@@ -38,6 +40,16 @@ interface Props {
   allPopups: PopupEvent[];
   roleFilter: StaffRole;
   refreshSignal?: number;
+  /** 직원 id → 근무하는 팝업들 — 이 팝업의 근무표 후보를 정한다 */
+  staffPopupMap: StaffPopupMap;
+  /** 바깥(왼쪽 팝업 선택·구인 탭)에서 열라고 한 팝업과 날짜. 객체가 바뀔 때마다 한 번 옮긴다 */
+  focus: RosterFocus | null;
+  /** 달력에서 팝업을 고르면 왼쪽 직원 목록도 맞출 수 있게 알린다 */
+  onPopupPick: (popupId: number) => void;
+  onStaffPlaced: (staffId: number, popupId: number) => void;
+  /** 한 사람을 여러 날에 넣는 창 — 지금 보는 팝업(주방은 null)으로 연다 */
+  onAssignDays: (unit: RosterUnit) => void;
+  onAddStaff: (popupId: number) => void;
   /** 서버(page.tsx)가 프리페치한 당월 데이터 — 첫 로드 시 단위·월이 일치하면 왕복 없이 사용 */
   initialData?: InitialRoster;
 }
@@ -45,7 +57,9 @@ interface Props {
 /** 2026-10-02 → 10/2 — 범례처럼 좁은 자리에 기간을 넣을 때 쓴다 */
 const mdLabel = (dateStr: string) => `${Number(dateStr.slice(5, 7))}/${Number(dateStr.slice(8))}`;
 
-export default function RosterCalendar({ staffList, popups, allPopups, roleFilter, refreshSignal, initialData }: Props) {
+export interface RosterFocus { popupId: number; date?: string }
+
+export default function RosterCalendar({ staffList, popups, allPopups, roleFilter, refreshSignal, initialData, staffPopupMap, focus, onPopupPick, onStaffPlaced, onAssignDays, onAddStaff }: Props) {
   // 단위 = 주방 전체 또는 캐셔의 특정 팝업
   const [unit, setUnit] = useState<RosterUnit>({ staffRole: 'kitchen', popupId: null });
 
@@ -97,8 +111,22 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
     selectedDate, setSelectedDate,
     resetOnCursorChange, weekEndStr, loadFrom, loadTo,
     gridDates, visibleDates, targetFrom, targetTo, targetLabel,
-    syncCursorToDate, moveWeek, switchView,
+    syncCursorToDate, moveWeek, switchView, goToDate,
   } = useRosterView(period);
+
+  // 팝업을 고르면 달력도 그 팝업이 보이는 달로 옮긴다 — 예정 팝업을 골랐는데 이번 달 빈 달력만 나오던 문제
+  const showPopup = (popup: PopupEvent, date?: string) => {
+    setUnit(prev => (prev.staffRole === 'cashier' && prev.popupId === popup.id ? prev : { staffRole: 'cashier', popupId: popup.id }));
+    const today = kstToday();
+    const visible = loadFrom !== '' && popup.start_date <= loadTo && popup.end_date >= loadFrom;
+    if (date) goToDate(date, true);
+    else if (!visible || isPeriod) goToDate(popup.start_date <= today && today <= popup.end_date ? today : popup.start_date);
+  };
+  useEffect(() => {
+    const popup = focus && popups.find(p => p.id === focus.popupId);
+    if (popup) showPopup(popup, focus.date);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- focus 객체가 바뀔 때만 옮긴다
+  }, [focus]);
 
   // 데이터(파트·배정·요구 인원) 로딩 + 단건 변경
   const {
@@ -107,7 +135,7 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
     handleToggleClosedDay,
   } = useRosterRange({
     unit, staffList, cursor, viewMode, weekStart, loadFrom, loadTo,
-    initialData, refreshSignal, onCursorChange: resetOnCursorChange,
+    initialData, refreshSignal, onCursorChange: resetOnCursorChange, onStaffPlaced,
   });
 
   const { undoState, offerUndo, handleUndo, dismissUndo } = useUndoToast(loadRange);
@@ -118,10 +146,31 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
   const [confirmAction, setConfirmAction] = useState<'copyPrevWeek' | 'fillFixed' | 'clear' | 'clearDay' | null>(null);
 
   // 현재 단위 소속 직원만 (주방 전체 / 해당 팝업 캐셔 / 캐셔 전체 보기는 팝업 무관 전원)
-  const unitStaff = useMemo(
-    () => staffList.filter(s => s.staff_role === unit.staffRole && (unit.staffRole === 'kitchen' || isAllPopups(unit) || s.popup_id === unit.popupId)),
-    [staffList, unit],
-  );
+  const realPopupId = unit.staffRole === 'cashier' && !isAllPopups(unit) ? unit.popupId : null;
+  const { unitStaff, otherStaff } = useMemo(() => {
+    const shiftIds = new Set(shifts.map(s => s.id));
+    const mine: StaffProfile[] = [];
+    const others: StaffProfile[] = [];
+    for (const s of staffList) {
+      if (s.staff_role !== unit.staffRole) continue;
+      if (realPopupId == null || worksAtPopup(s, realPopupId, staffPopupMap)) mine.push(withUnitPreferences(s, shiftIds));
+      else others.push(withUnitPreferences(s, shiftIds));
+    }
+    return { unitStaff: mine, otherStaff: others };
+  }, [staffList, unit.staffRole, realPopupId, staffPopupMap, shifts]);
+  const activeUnitStaff = unitStaff.filter(s => s.status !== 'inactive');
+
+  // 다른 팝업에 이미 잡힌 근무 — 같은 날 두 팝업에 넣지 않게 후보 옆에 알린다
+  const { data: otherWork } = useQuery({
+    queryKey: ['other-popup-work', realPopupId, loadFrom, loadTo],
+    queryFn: async () => {
+      const r = await fetchOtherPopupWork(realPopupId!, loadFrom, loadTo);
+      if (!r.success || !r.data) throw new Error(r.error ?? '다른 팝업 근무를 불러오지 못했습니다');
+      return new Map(r.data.map(w => [`${w.staff_id}|${w.work_date}`, w.popup_id]));
+    },
+    enabled: realPopupId != null && loadFrom !== '',
+    staleTime: 0,
+  });
 
   // "전체" 보기의 파트 목록은 popup_id 조건 없이 role만으로 모아오므로 존재하지 않는(삭제된) 팝업이나
   // 지금 보는 기간과 무관한(이미 끝났거나 아직 시작 전인) 팝업의 파트까지 섞여 들어올 수 있다.
@@ -172,6 +221,10 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
   // 지난 팝업을 비활성화하면 그 팝업은 이 맵에 없다 — 예전에는 '?'가 그대로 라벨에 찍혔으므로
   // 이름을 못 찾으면 접두어 없이 파트 이름만 보여준다.
   const popupNameById = useMemo(() => new Map(allPopups.map(p => [p.id, p.name])), [allPopups]);
+  const getOtherWork = (staffId: number, dateStr: string) => {
+    const id = otherWork?.get(`${staffId}|${dateStr}`);
+    return id == null ? null : (popupNameById.get(id) ?? '다른 팝업');
+  };
   const getShiftLabel = useCallback(
     (shift: RosterShift) => {
       if (!isAllPopups(unit)) return shift.name;
@@ -222,7 +275,7 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
 
   // 휴무일 토글의 대상 팝업 — 캐셔 개별 보기에서만 하나로 정해진다.
   // 주방은 팝업에 귀속되지 않고, "전체" 보기는 어느 팝업을 쉬게 할지 알 수 없다.
-  const closablePopupId = unit.staffRole === 'cashier' && !isAllPopups(unit) ? unit.popupId : null;
+  const closablePopupId = realPopupId;
 
   /**
    * 달력 칸의 휴무 라벨 — 개별 팝업 보기는 `휴무`, 여러 팝업이 섞이는 보기는 쉬는 팝업 이름을 붙인다.
@@ -364,7 +417,7 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
   const handleDropStaff = useCallback((dateStr: string, staffId: number, x: number, y: number) => {
     // 휴무일에는 드래그로 배정하지 않는다 — 꼭 필요한 근무(진열·철수 등)는 날짜 상세 패널에서 추가한다
     if (getClosedLabel(dateStr)) { showMsg('휴무일입니다 — 날짜를 선택해 상세 패널에서 추가하세요'); return; }
-    const active = visibleShifts.filter(s => (!s.active_from || dateStr >= s.active_from) && (!s.active_to || dateStr <= s.active_to));
+    const active = visibleShifts.filter(s => isShiftActiveOn(s, dateStr));
     if (active.length === 0) { showMsg('이 날짜에 활성화된 파트가 없습니다'); return; }
     if (active.length === 1) { handleAdd(dateStr, active[0].id, staffId); return; }
     setDropTarget({ dateStr, staffId, x, y });
@@ -450,7 +503,7 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
       case 'clear':
         return {
           title: `[${unitLabel}] ${targetLabel} 스케줄을 초기화할까요?`,
-          description: '배정된 근무자가 모두 삭제됩니다.',
+          description: `이 기간의 배정 ${visibleAssignments.length}건을 지웁니다. 지운 직후에는 되돌리기로 복구할 수 있어요.`,
           confirmLabel: '초기화',
           danger: true,
           onConfirm: runClearRoster,
@@ -474,7 +527,7 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
               <>
                 <button
                   onClick={() => setUnit({ staffRole: 'cashier', popupId: ALL_POPUPS })}
-                  title="모든 팝업의 배정을 한 번에 봅니다 (일괄 편집·자동 채우기·파트 관리는 팝업 선택 후 이용 가능)"
+                  title="모든 팝업의 배정을 한 번에 봅니다 (옮기기·빼기, 파트 관리는 팝업 선택 후 이용 가능)"
                   className={`px-3 py-1.5 rounded-lg border text-[12px] font-bold cursor-pointer transition whitespace-nowrap ${
                     isAllPopups(unit)
                       ? 'bg-primary-700 text-white border-primary-700'
@@ -486,7 +539,7 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
                 {chipPopups.map(popup => (
                   <button
                     key={popup.id}
-                    onClick={() => setUnit({ staffRole: 'cashier', popupId: popup.id })}
+                    onClick={() => { showPopup(popup); onPopupPick(popup.id); }}
                     className={`px-3 py-1.5 rounded-lg border text-[12px] font-bold cursor-pointer transition whitespace-nowrap ${
                       unit.popupId === popup.id
                         ? 'bg-primary-700 text-white border-primary-700'
@@ -507,13 +560,24 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
                 )}
               </>
             )}
-            <span className="ml-auto text-[11px] text-ink-faint">소속 인원 {unitStaff.length}명</span>
+            <span className="ml-auto inline-flex items-center gap-2 text-[11px] text-ink-faint">
+              {realPopupId != null ? `이 팝업 직원 ${activeUnitStaff.length}명` : `캐셔 ${activeUnitStaff.length}명`}
+              {realPopupId != null && (
+                <button
+                  type="button"
+                  onClick={() => onAddStaff(realPopupId)}
+                  className="px-2.5 py-2 md:py-1 rounded-lg border border-hairline bg-canvas text-[11px] font-bold text-primary-700 cursor-pointer hover:bg-primary-50 transition"
+                >
+                  직원 추가
+                </button>
+              )}
+            </span>
           </div>
         )}
         {roleFilter === 'kitchen' && (
           <div className="flex items-center mb-3 pb-3 border-b border-hairline">
             <span className="text-[12px] font-bold text-ink-muted">주방 전체</span>
-            <span className="ml-auto text-[11px] text-ink-faint">소속 인원 {unitStaff.length}명</span>
+            <span className="ml-auto text-[11px] text-ink-faint">주방 직원 {activeUnitStaff.length}명</span>
           </div>
         )}
 
@@ -540,6 +604,7 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
           onFillFixedDays={unit.staffRole === 'kitchen' ? handleFillFixed : undefined}
           onShareWeekImage={handleShareWeekImage}
           onClearRoster={handleClearRoster}
+          onShowAssign={() => onAssignDays(unit)}
           onShowBulkEdit={() => setShowBulkEdit(true)}
           onShowShiftManage={() => setShowShiftManage(true)}
         />
@@ -565,6 +630,15 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
             to={loadTo}
             salesPopupId={unit.staffRole === 'cashier' && !isAllPopups(unit) ? unit.popupId : null}
           />
+        )}
+
+        {!isLoading && realPopupId != null && shifts.length === 0 && (
+          <div className="mb-3 flex items-center gap-3 rounded-xl border border-hairline bg-canvas-soft px-3 py-2.5">
+            <p className="m-0 flex-1 text-[12px] text-ink-muted break-keep">근무 파트가 아직 없어요. 시간대를 먼저 만들면 사람을 넣을 수 있어요.</p>
+            <button type="button" onClick={() => setShowShiftManage(true)} className="shrink-0 px-3 py-2 md:py-1.5 rounded-lg border-none bg-primary-700 text-white text-[12px] font-bold cursor-pointer hover:bg-primary-800 transition">
+              파트 만들기
+            </button>
+          </div>
         )}
 
         {isLoading ? (
@@ -611,6 +685,10 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
           dateStr={selectedDate}
           shifts={visibleShifts}
           staffList={unitStaff}
+          otherStaff={otherStaff}
+          getOtherWork={getOtherWork}
+          onPrevDay={selectedDate > loadFrom ? () => setSelectedDate(addDays(selectedDate, -1)) : null}
+          onNextDay={selectedDate < loadTo ? () => setSelectedDate(addDays(selectedDate, 1)) : null}
           overrides={overrides}
           violations={violations}
           getAssigned={getAssigned}

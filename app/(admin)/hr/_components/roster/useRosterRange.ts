@@ -31,6 +31,8 @@ interface Options {
   refreshSignal?: number;
   /** cursor·unit·뷰 변경으로 재로드될 때 뷰 리셋(선택 날짜·범위 필터) 콜백 */
   onCursorChange: () => void;
+  /** 캐셔를 팝업 근무표에 넣은 뒤 — 서버가 그 팝업 직원으로 기록하므로 화면의 직원 목록도 맞춘다 */
+  onStaffPlaced?: (staffId: number, popupId: number) => void;
 }
 
 /**
@@ -38,7 +40,7 @@ interface Options {
  * 뷰 상태(cursor·viewMode·범위)는 useRosterView가 소유하고 여기서는 값만 받는다.
  */
 export function useRosterRange({
-  unit, staffList, cursor, viewMode, weekStart, loadFrom, loadTo, initialData, refreshSignal, onCursorChange,
+  unit, staffList, cursor, viewMode, weekStart, loadFrom, loadTo, initialData, refreshSignal, onCursorChange, onStaffPlaced,
 }: Options) {
   const [shifts, setShifts] = useState<RosterShift[]>([]);
   const [assignments, setAssignments] = useState<RosterAssignment[]>([]);
@@ -149,12 +151,13 @@ export function useRosterRange({
     const r = await addRosterAssignment(unit, dateStr, shiftId, staffId);
     if (r.success && r.data) {
       setAssignments(p => p.map(a => a.id === tempId ? r.data! : a));
+      if (r.data.popup_id != null) onStaffPlaced?.(staffId, r.data.popup_id);
       invalidatePayroll();
     } else {
       setAssignments(p => p.filter(a => a.id !== tempId));
       showMsg(`오류: ${r.error}`);
     }
-  }, [staffList, shifts, unit, invalidatePayroll]);
+  }, [staffList, shifts, unit, invalidatePayroll, onStaffPlaced]);
 
   // 낙관적 삭제 — 즉시 제거 후 실패 시 원복
   const handleRemove = async (id: number) => {

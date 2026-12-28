@@ -25,6 +25,11 @@ export interface ShiftRequirementSource {
   weekend_required: number;
 }
 
+/** 파트가 그날 활성 기간 안인지 — 기간을 비워 둔 쪽은 제한이 없다 */
+export function isShiftActiveOn(shift: { active_from?: string | null; active_to?: string | null }, dateStr: string): boolean {
+  return (!shift.active_from || shift.active_from <= dateStr) && (!shift.active_to || dateStr <= shift.active_to);
+}
+
 /** 팝업별 주말 설정 — popup_events.weekend_days / holidays_as_weekend */
 export interface WeekendConfig {
   weekend_days?: number[] | null;
