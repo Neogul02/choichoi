@@ -419,7 +419,7 @@ export default function PayrollPanel({ defaultRole, onRetire }: Props) {
                 key={r}
                 onClick={() => setRole(r)}
                 className={`px-3 py-1.5 text-[12px] font-bold border-none cursor-pointer transition whitespace-nowrap ${
-                  role === r ? 'bg-ink text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
+                  role === r ? 'bg-primary-700 text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
                 }`}
               >
                 {ROLE_LABELS[r]}

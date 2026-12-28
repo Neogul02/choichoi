@@ -28,7 +28,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <ResumeRevalidate />
       {children}
-      <Toaster position="top-center" richColors />
+      <Toaster position="top-center" richColors toastOptions={{ style: { fontFamily: 'inherit', borderRadius: 16, fontSize: 14 } }} />
     </QueryClientProvider>
   );
 }

@@ -264,6 +264,8 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
                             // 탭 순서대로 오른쪽이면 앞으로, 왼쪽이면 뒤로 — 슬라이드 방향이 메뉴 위치와 맞는다
                             transitionTypes={navDirection(href)}
                             aria-current={pathname === href ? 'page' : undefined}
+                            // 화면이 바뀔 때 초록 칸이 새 탭 자리로 미끄러진다(globals.css nav-pill)
+                            style={pathname === href ? { viewTransitionName: 'nav-pill' } : undefined}
                             className={`block px-2.5 sm:px-3 py-1.5 lg:px-3.5 text-[14px] lg:text-[15px] rounded-full no-underline font-medium transition-colors duration-150 whitespace-nowrap ${
                               pathname === href
                                 ? 'bg-tint text-white'

@@ -93,7 +93,8 @@ export default function TodaySection({ initialPopups }: Props) {
         ))}
       </div>
 
-      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+      {/* 폰은 처음부터 두 줄 — 값이 도착한 뒤 줄이 늘어 아래가 밀리지 않게 */}
+      <div className="mt-2 flex flex-col sm:flex-row sm:flex-wrap gap-x-4 gap-y-1 text-[11px]">
         <SalesDelta label="어제 같은 시각" now={todayUptoNow} before={comparison.yesterday} />
         <SalesDelta label="지난주 같은 시각" now={todayUptoNow} before={comparison.lastWeek} />
       </div>

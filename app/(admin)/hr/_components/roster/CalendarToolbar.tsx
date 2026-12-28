@@ -1,6 +1,7 @@
 'use client';
 
 import type { Dispatch, SetStateAction } from 'react';
+import SlideTabs from '@/components/SlideTabs';
 import { getWeekStart } from '@/lib/staffing';
 import type { RosterViewMode } from './useRosterView';
 
@@ -48,7 +49,7 @@ export default function CalendarToolbar({
   const unitActionTitle = disableUnitActions ? '전체 보기에서는 사용할 수 없습니다 — 팝업을 선택하세요' : undefined;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 md:gap-2">
         {isPeriod && periodPopup ? (
           periodLocked || periodOptions.length <= 1 ? (
             <h3 className="m-0 text-base font-extrabold whitespace-nowrap">
@@ -70,21 +71,21 @@ export default function CalendarToolbar({
           <>
             <button
               aria-label={viewMode === 'week' ? '이전 주' : '이전 달'}
-              className="w-11 h-11 md:w-7 md:h-7 rounded-lg bg-canvas-soft border-none cursor-pointer font-bold text-ink-muted hover:bg-canvas-strong transition text-sm"
+              className="w-10 h-10 md:w-7 md:h-7 rounded-lg bg-canvas-soft border-none cursor-pointer font-bold text-ink-muted hover:bg-canvas-strong transition text-sm"
               onClick={() => viewMode === 'week'
                 ? moveWeek(-7)
                 : setCursor(c => c && (c.m === 0 ? { y: c.y - 1, m: 11 } : { y: c.y, m: c.m - 1 }))}
             >
               &lt;
             </button>
-            <h3 className="m-0 text-base font-extrabold w-[110px] text-center">
+            <h3 className="m-0 text-base font-extrabold w-[98px] md:w-[110px] text-center whitespace-nowrap">
               {viewMode === 'week' && weekStart
                 ? `${md(weekStart)} ~ ${md(weekEndStr)}`
                 : `${cursor.y}년 ${cursor.m + 1}월`}
             </h3>
             <button
               aria-label={viewMode === 'week' ? '다음 주' : '다음 달'}
-              className="w-11 h-11 md:w-7 md:h-7 rounded-lg bg-canvas-soft border-none cursor-pointer font-bold text-ink-muted hover:bg-canvas-strong transition text-sm"
+              className="w-10 h-10 md:w-7 md:h-7 rounded-lg bg-canvas-soft border-none cursor-pointer font-bold text-ink-muted hover:bg-canvas-strong transition text-sm"
               onClick={() => viewMode === 'week'
                 ? moveWeek(7)
                 : setCursor(c => c && (c.m === 11 ? { y: c.y + 1, m: 0 } : { y: c.y, m: c.m + 1 }))}
@@ -101,37 +102,20 @@ export default function CalendarToolbar({
             이번 주
           </button>
         )}
-        <div className="flex rounded-lg border border-hairline overflow-hidden ml-1">
-          <button
-            onClick={() => switchView('month')}
-            aria-pressed={viewMode === 'month' || (viewMode === 'period' && !isPeriod)}
-            className={`px-3 py-2 md:px-2.5 md:py-1 text-[11px] font-bold cursor-pointer border-none transition ${
-              viewMode === 'month' || (viewMode === 'period' && !isPeriod) ? 'bg-primary-700 text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
-            }`}
-          >
-            월
-          </button>
-          <button
-            onClick={() => switchView('week')}
-            aria-pressed={viewMode === 'week'}
-            className={`px-3 py-2 md:px-2.5 md:py-1 text-[11px] font-bold cursor-pointer border-none transition ${
-              viewMode === 'week' ? 'bg-primary-700 text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
-            }`}
-          >
-            주
-          </button>
-          <button
-            onClick={() => switchView('period')}
-            aria-pressed={isPeriod}
-            disabled={periodOptions.length === 0}
-            title={periodOptions.length === 0 ? '진행 중이거나 예정된 팝업이 없습니다' : '팝업 운영 기간 전체를 한 달력에 이어서 봅니다 (달이 바뀌어도 넘기지 않아도 됨)'}
-            className={`px-3 py-2 md:px-2.5 md:py-1 text-[11px] font-bold cursor-pointer border-none transition disabled:opacity-50 disabled:cursor-not-allowed ${
-              isPeriod ? 'bg-primary-700 text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
-            }`}
-          >
-            팝업 기간
-          </button>
-        </div>
+        <SlideTabs
+          label="달력 보기"
+          size="sm"
+          options={[
+            { key: 'month', label: '월' },
+            { key: 'week', label: '주' },
+            {
+              key: 'period', label: '기간', disabled: periodOptions.length === 0,
+              title: periodOptions.length === 0 ? '진행 중이거나 예정된 팝업이 없습니다' : '팝업 운영 기간 전체를 한 달력에 이어서 봅니다 (달이 바뀌어도 넘기지 않아도 됨)',
+            },
+          ]}
+          value={viewMode === 'period' && !isPeriod ? 'month' : viewMode}
+          onChange={switchView}
+        />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {viewMode === 'week' && (
