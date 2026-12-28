@@ -1,6 +1,7 @@
 'use client'
 
 import { hardNavigate } from '@/lib/hardNavigate'
+import type { KakaoMode } from '@/lib/kakao'
 
 // 폰에서는 카카오 JS SDK로 카톡 앱 간편로그인을 연다 — 브라우저의 카카오계정 로그인(2단계 인증)은
 // iCloud 비공개 릴레이처럼 IP가 바뀌는 환경에서 "접속 정보를 확인해 주세요"로 막힌다.
@@ -52,7 +53,7 @@ export function takeKakaoStarted(): boolean {
   } catch { return false }
 }
 
-export async function startKakao(mode: 'login' | 'link', popup?: string): Promise<void> {
+export async function startKakao(mode: KakaoMode, popup?: string): Promise<void> {
   try { sessionStorage.setItem(STARTED_KEY, String(Date.now())) } catch { /* ignore */ }
   const route = `/api/auth/kakao/start?mode=${mode}${popup ? `&popup=${encodeURIComponent(popup)}` : ''}`
   if (!JS_KEY || !isMobile()) { hardNavigate(route); return }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanPopupParam, maskName, normalizeKakaoPhone, parseKakaoMe, signPayload, verifyPayload } from './kakao'
+import { cleanPopupParam, kakaoUnlinkedView, maskName, normalizeKakaoPhone, parseKakaoMe, parseKakaoMode, signPayload, verifyPayload } from './kakao'
 
 const secret = 'test-secret'
 
@@ -58,5 +58,22 @@ describe('cleanPopupParam', () => {
     expect(cleanPopupParam('12&x=1')).toBeUndefined()
     expect(cleanPopupParam('')).toBeUndefined()
     expect(cleanPopupParam(null)).toBeUndefined()
+  })
+})
+
+describe('카카오에서 돌아온 미연결 사용자', () => {
+  it('가입하러 왔으면 바로 가입 폼, 로그인에서 왔으면 고르기', () => {
+    expect(kakaoUnlinkedView('signup', false)).toBe('signup')
+    expect(kakaoUnlinkedView('login', false)).toBe('choice')
+  })
+  it('기존 계정 후보가 있으면 가입하러 왔어도 연결부터', () => {
+    expect(kakaoUnlinkedView('signup', true)).toBe('link')
+    expect(kakaoUnlinkedView('login', true)).toBe('link')
+  })
+  it('모르는 mode는 login', () => {
+    expect(parseKakaoMode('signup')).toBe('signup')
+    expect(parseKakaoMode('link')).toBe('link')
+    expect(parseKakaoMode('x')).toBe('login')
+    expect(parseKakaoMode(null)).toBe('login')
   })
 })
