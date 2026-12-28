@@ -20,11 +20,12 @@ const TABS: readonly (readonly [ActiveTab, string])[] = [
 ];
 
 /**
+ * openPopupId가 있으면(통계 '오늘 할 일'에서 온 경우) 팝업 탭에서 그 팝업을 바로 연다.
  * 설정 — 사장님이 주로 폰으로 보는 화면이라 직원 화면(MY)과 같은 iOS 그룹 목록으로 짠다.
  * 줄에는 이름·상태 스위치만 두고, 고치기·지우기는 줄을 눌러 여는 시트에서 한다.
  */
-export default function SettingsPageClient({ initialMenuItems, initialSelling }: { initialMenuItems: MenuItem[] | null; initialSelling: InitialSelling }) {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('menu');
+export default function SettingsPageClient({ initialMenuItems, initialSelling, openPopupId }: { openPopupId?: number; initialMenuItems: MenuItem[] | null; initialSelling: InitialSelling }) {
+  const [activeTab, setActiveTab] = useState<ActiveTab>(openPopupId ? 'popups' : 'menu');
 
   return (
     <>
@@ -45,7 +46,7 @@ export default function SettingsPageClient({ initialMenuItems, initialSelling }:
             <div className={activeTab === 'menu' ? 'contents' : 'hidden'}>
               <MenuManagementSection initialMenuItems={initialMenuItems} initialSelling={initialSelling} />
             </div>
-            {activeTab === 'popups' && <PopupManagementSection />}
+            {activeTab === 'popups' && <PopupManagementSection openPopupId={openPopupId} />}
             {activeTab === 'users' && <UserManagementSection />}
             {activeTab === 'devtools' && <DevToolsSection />}
           </div>

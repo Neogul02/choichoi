@@ -21,6 +21,8 @@ const CalculatorBubble = dynamic(() => import('./CalculatorBubble'), { ssr: fals
 const PopupStatsSection = dynamic(() => import('./PopupStatsSection'), { ssr: false, loading: chartFallback });
 
 interface Props {
+  /** 맨 위 '오늘 할 일' — 서버가 따로 흘려보낸다 */
+  todoSlot: React.ReactNode;
   initialSummary: TodaysSales | null;
   initialOrders: OrderRecordWithItems[] | null;
   initialCalendar: CalendarSalesData | null;
@@ -31,7 +33,7 @@ interface Props {
 
 // 초기 데이터는 서버 컴포넌트(page.tsx)가 병렬 조회해 props로 내려준다 — hr 페이지와 동일 패턴
 // null인 항목은 각 훅이 기존 경로로 직접 조회한다
-export default function StatsPageClient({ initialSummary, initialOrders, initialCalendar, initialPopupEvents, todayPopups }: Props) {
+export default function StatsPageClient({ todoSlot, initialSummary, initialOrders, initialCalendar, initialPopupEvents, todayPopups }: Props) {
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [popupOpen, setPopupOpen] = useState(false);
   const { summary, todayOrders, isLoading, isOrdersLoading, refresh, handleDeleteOrder } = useTodayStats({ summary: initialSummary, orders: initialOrders }, ordersOpen);
@@ -45,6 +47,7 @@ export default function StatsPageClient({ initialSummary, initialOrders, initial
     <>
       <NavBar />
       <main className="min-h-screen p-3 md:p-5 pb-24 md:pb-24 max-w-[1100px] mx-auto">
+        <div className="max-w-[800px] lg:max-w-none mx-auto">{todoSlot}</div>
         <div className="max-w-[800px] lg:max-w-none mx-auto flex flex-col gap-3 md:gap-4 lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start">
           {/* ① 오늘 — 매출 카드 + 오늘 현황(팝업별 곡선·비교·판매 품목) + 오늘 주문(펼칠 때만 조회) */}
           <section className="min-w-0 bg-canvas rounded-xl p-3 md:p-4 shadow-level-1 border border-hairline">

@@ -70,11 +70,13 @@ const ManualHourlySalesSchema = z.object({
  * 2026-05처럼 미지정이 매출의 28%였던 달이 있어, 버리면 팝업 합이 그날 매출보다 조용히 작아진다.
  */
 async function getMonthlySalesByDatePopup(year: number, month: number): Promise<Record<string, DayPopupSales[]>> {
-  const { data, error } = await supabaseAdmin.rpc('get_monthly_sales_by_date_popup', {
-    p_year: year,
-    p_month: month,
-  })
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const [{ data, error }, daySales] = await Promise.all([
+    supabaseAdmin.rpc('get_monthly_sales_by_date_popup', { p_year: year, p_month: month }),
+    getPopupDaySales(`${year}-${pad(month)}-01`, `${year}-${pad(month)}-${pad(new Date(year, month, 0).getDate())}`),
+  ])
   if (error) throw error
+  const corrected = new Set(daySales.filter(r => r.corrected).map(r => `${r.sale_date}|${r.popup_key}`))
 
   const byDate: Record<string, DayPopupSales[]> = {}
   for (const row of (data ?? []) as Array<{
@@ -90,6 +92,7 @@ async function getMonthlySalesByDatePopup(year: number, month: number): Promise<
       popupName: row.popup_name ?? '팝업 미지정',
       revenue: Number(row.total_revenue),
       orders: Number(row.order_count),
+      corrected: row.popup_id != null && corrected.has(`${row.sale_date}|${row.popup_id}`),
     })
   }
   for (const list of Object.values(byDate)) list.sort((a, b) => b.revenue - a.revenue)
@@ -534,10 +537,13 @@ async function getDailyHourlyByPopup(date: string): Promise<Map<number, { hour: 
 
 async function getTodaysSalesWithOverrides(): Promise<TodaysSales> {
   const today = kstToday()
-  const { data, error } = await supabaseAdmin.rpc('get_day_sales', { p_start: today, p_end: today })
+  const [{ data, error }, popupRows] = await Promise.all([
+    supabaseAdmin.rpc('get_day_sales', { p_start: today, p_end: today }),
+    getPopupDaySales(today, today),
+  ])
   if (error) throw error
   const row = (data ?? [])[0] as { revenue: number | string; orders: number | string } | undefined
-  return { totalRevenue: Number(row?.revenue ?? 0), totalOrders: Number(row?.orders ?? 0) }
+  return { totalRevenue: Number(row?.revenue ?? 0), totalOrders: Number(row?.orders ?? 0), corrected: popupRows.some(r => r.corrected) }
 }
 
 // 정정한 팝업의 곡선은 하루 시간대 수기 입력(manual_daily_hourly_sales)이 있으면 그걸로, 없으면 비운다 —
@@ -673,7 +679,7 @@ async function getPopupDailySales(popupId: number): Promise<DailySalesItem[]> {
   if (!popup) throw new Error('팝업을 찾을 수 없습니다.');
   const rows = await getPopupDaySales(popup.start_date, popup.end_date, popupId);
   return rows
-    .map(r => ({ date: r.sale_date, revenue: Number(r.revenue), orderCount: Number(r.orders) }))
+    .map(r => ({ date: r.sale_date, revenue: Number(r.revenue), orderCount: Number(r.orders), corrected: r.corrected }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 

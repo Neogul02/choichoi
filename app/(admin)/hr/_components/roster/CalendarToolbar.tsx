@@ -34,6 +34,8 @@ interface Props {
   syncCursorToDate: (ds: string) => void;
   onCopyPrevWeek: () => void;
   onCopyWeekText: () => void;
+  /** 주방 근무표에서만 — 직원별 고정 요일로 채우기 */
+  onFillFixedDays?: () => void;
   onShareWeekImage: () => void;
   onClearRoster: () => void;
   onShowBulkEdit: () => void;
@@ -44,7 +46,7 @@ interface Props {
 export default function CalendarToolbar({
   viewMode, isPeriod, periodOptions, periodPopup, periodLocked, onPeriodPopupChange, cursor, weekStart, weekEndStr, todayStr, isLoading, disableUnitActions,
   setCursor, setWeekStart, moveWeek, switchView, syncCursorToDate,
-  onCopyPrevWeek, onCopyWeekText, onShareWeekImage, onClearRoster, onShowBulkEdit, onShowShiftManage,
+  onCopyPrevWeek, onCopyWeekText, onFillFixedDays, onShareWeekImage, onClearRoster, onShowBulkEdit, onShowShiftManage,
 }: Props) {
   const unitActionTitle = disableUnitActions ? '전체 보기에서는 사용할 수 없습니다 — 팝업을 선택하세요' : undefined;
   return (
@@ -118,6 +120,15 @@ export default function CalendarToolbar({
         />
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {onFillFixedDays && (
+          <button
+            onClick={onFillFixedDays}
+            disabled={isLoading}
+            className="px-3 py-2 md:px-2.5 md:py-1.5 rounded-lg border border-primary-200 bg-primary-50 text-primary-700 text-[11px] font-bold cursor-pointer hover:bg-primary-100 transition disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            고정 요일로 채우기
+          </button>
+        )}
         {viewMode === 'week' && (
           <>
             <button

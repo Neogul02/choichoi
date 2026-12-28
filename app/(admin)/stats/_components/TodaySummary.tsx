@@ -43,7 +43,7 @@ export default function TodaySummary({ summary, isLoading, onRefresh }: Props) {
     return (
       <div className="rounded-xl p-5 md:p-6 bg-canvas border border-hairline flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <p className="m-0 text-[11px] font-bold tracking-[0.12em] uppercase text-primary-600">오늘 매출</p>
+          <p className="m-0 text-[11px] font-bold tracking-[0.12em] uppercase text-primary-600">오늘 매출 · {summary.corrected ? '전산 입력 포함' : 'POS 대략'}</p>
           <button
             type="button"
             onClick={onRefresh}
@@ -95,7 +95,7 @@ export default function TodaySummary({ summary, isLoading, onRefresh }: Props) {
         </div>
 
         <p className="m-0 text-[11px] font-bold tracking-[0.12em] uppercase mb-1.5" style={{ color: tier.labelText }}>
-          오늘 매출
+          오늘 매출 · {summary.corrected ? '전산 입력 포함' : 'POS 대략'}
         </p>
         <div className="text-[clamp(36px,9.5vw,68px)] font-black leading-none tabular-nums">
           ₩{summary.totalRevenue.toLocaleString('ko-KR')}

@@ -22,6 +22,8 @@ import ConfirmDialog from '@/components/ConfirmDialog'
 import { DEFAULT_DEDUCTIONS, isSameDeduction, quickDeductionAmount, type DefaultDeduction } from '@/lib/payroll-deductions'
 import CopyText, { copyToClipboard } from '@/components/CopyText'
 import { ROLE_LABELS } from './constants'
+import SlideTabs from '@/components/SlideTabs'
+import PayrollExportMenu from './PayrollExportMenu'
 import PayrollDetailModal, { type PayrollPeriod } from './PayrollDetailModal'
 import { ListSkeleton } from '@/components/Skeleton'
 
@@ -31,6 +33,8 @@ type InsuranceExportKind = import('./InsuranceExportModal').InsuranceExportKind
 
 interface Props {
   defaultRole: StaffRole
+  /** 처음부터 이 팝업의 팝업별 정산으로 연다 */
+  initialPopupId?: number
   /** 지급 완료 체크 시 퇴사 전환 — 성공 여부 반환 (좌측 직원 목록 동기화는 부모가 담당) */
   onRetire?: (staffId: number) => Promise<boolean>
 }
@@ -45,12 +49,12 @@ const SORT_LABELS: Record<SortKey, string> = {
   name: '이름', days: '근무일', totalHours: '총 시간', hourlyRate: '시급', totalPay: '총 급여',
 }
 
-export default function PayrollPanel({ defaultRole, onRetire }: Props) {
-  const [role, setRole] = useState<StaffRole>(defaultRole)
+export default function PayrollPanel({ defaultRole, initialPopupId, onRetire }: Props) {
+  const [role, setRole] = useState<StaffRole>(initialPopupId ? 'cashier' : defaultRole)
   // 월별(달력 기준) 또는 팝업별(행사 기간 기준, 월 경계를 넘어도 한 번에 정산) — 주방은 팝업이 없어 항상 월별
-  const [mode, setMode] = useState<ViewMode>('month')
+  const [mode, setMode] = useState<ViewMode>(initialPopupId ? 'popup' : 'month')
   const [cursor, setCursor] = useState<{ y: number; m: number } | null>(null)
-  const [selectedPopupId, setSelectedPopupId] = useState<number | null>(null)
+  const [selectedPopupId, setSelectedPopupId] = useState<number | null>(initialPopupId ?? null)
   const [detailTarget, setDetailTarget] = useState<PayrollRow | null>(null)
   const [retireTarget, setRetireTarget] = useState<PayrollRow | null>(null)
   const [retiring, setRetiring] = useState(false)
@@ -332,6 +336,33 @@ export default function PayrollPanel({ defaultRole, onRetire }: Props) {
   const totalPay = rows.reduce((s, r) => s + (finalPayOf(r) ?? 0), 0)
   const hasPayRate = rows.some(r => r.totalPay != null)
 
+  // 확인 → 공제 → 지급
+  const missingRateCount = allRows.filter(r => r.totalPay == null).length
+  const checks = [
+    missingByStaff.size > 0 ? `출근 기록 없는 사람 ${missingByStaff.size}명` : null,
+    missingRateCount > 0 ? `시급 없는 사람 ${missingRateCount}명` : null,
+  ].filter(Boolean)
+  const paidCount = allRows.filter(r => paidIds.has(r.staffId)).length
+  const steps: { label: string; detail: string; done: boolean; action?: React.ReactNode }[] = [
+    { label: '확인', detail: checks.length > 0 ? checks.join(', ') : '빠진 기록이 없어요', done: checks.length === 0 },
+    {
+      label: '공제',
+      detail: pendingDefaults.length > 0 ? `넣을 기본 공제 ${pendingDefaults.length}건` : '넣을 기본 공제가 없어요',
+      done: pendingDefaults.length === 0,
+      action: pendingDefaults.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setDefaultsConfirmOpen(true)}
+          disabled={applyingDefaults}
+          className="shrink-0 min-h-9 px-3 rounded-lg bg-primary-700 border-none text-[12px] font-bold text-white cursor-pointer hover:bg-primary-800 transition disabled:opacity-50"
+        >
+          {applyingDefaults ? '넣는 중' : '모두 넣기'}
+        </button>
+      ),
+    },
+    { label: '지급', detail: `${allRows.length}명 중 ${paidCount}명 지급 완료`, done: paidCount === allRows.length },
+  ]
+
   const periodLabel = mode === 'month'
     ? (cursor ? `${cursor.y}년${cursor.m + 1}월` : '')
     : (popupQuery.data?.popup.name ?? '')
@@ -413,88 +444,33 @@ export default function PayrollPanel({ defaultRole, onRetire }: Props) {
           </select>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-xl overflow-hidden border border-hairline bg-canvas shrink-0">
-            {(['kitchen', 'cashier'] as StaffRole[]).map(r => (
-              <button
-                key={r}
-                onClick={() => setRole(r)}
-                className={`px-3 py-1.5 text-[12px] font-bold border-none cursor-pointer transition whitespace-nowrap ${
-                  role === r ? 'bg-primary-700 text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
-                }`}
-              >
-                {ROLE_LABELS[r]}
-              </button>
-            ))}
-          </div>
+          <SlideTabs<StaffRole>
+            label="정산할 역할"
+            options={(['kitchen', 'cashier'] as StaffRole[]).map(r => ({ key: r, label: ROLE_LABELS[r] }))}
+            value={role}
+            onChange={setRole}
+          />
           {/* 주방은 팝업에 속하지 않으므로 캐셔일 때만 팝업별 정산 옵션 노출 */}
           {role === 'cashier' && (
-            <div className="flex rounded-xl overflow-hidden border border-hairline bg-canvas shrink-0">
-              {([['month', '월별'], ['popup', '팝업별']] as [ViewMode, string][]).map(([m, label]) => (
-                <button
-                  key={m}
-                  onClick={() => setMode(m)}
-                  className={`px-3 py-1.5 text-[12px] font-bold border-none cursor-pointer transition whitespace-nowrap ${
-                    mode === m ? 'bg-primary-700 text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <SlideTabs<ViewMode>
+              label="정산 기간"
+              options={[{ key: 'month', label: '월별' }, { key: 'popup', label: '팝업별' }]}
+              value={mode}
+              onChange={setMode}
+            />
           )}
-          <button
-            onClick={handleCopyTable}
-            disabled={rows.length === 0}
-            title="표 전체를 탭 구분 텍스트로 복사 — 엑셀/구글시트에 그대로 붙여넣기"
-            className="px-3 py-1.5 rounded-xl bg-canvas border border-hairline text-[12px] font-bold text-ink-muted cursor-pointer hover:bg-canvas-strong transition disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            표 복사
-          </button>
-          <button
-            onClick={handleExportCsv}
-            disabled={rows.length === 0}
-            className="shrink-0 px-3 py-1.5 rounded-xl bg-canvas border border-hairline text-[12px] font-bold text-ink-muted cursor-pointer hover:bg-canvas-strong transition disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            CSV
-          </button>
-          {mode === 'month' && (
-            <>
-              <button
-                onClick={() => handleExportInsurance('excel')}
-                disabled={exportingInsurance != null || cursor == null}
-                title="세무사 전달용 — 그 달 일한 모든 직원(주방·캐셔)의 1~31일 근무 표시, 근로일수·시간·보수, 국민연금·건강보험 가입 대상 명단(주민번호 포함)"
-                className="shrink-0 px-3 py-1.5 rounded-xl bg-canvas border border-hairline text-[12px] font-bold text-ink-muted cursor-pointer hover:bg-canvas-strong transition disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {exportingInsurance === 'excel' ? '불러오는 중…' : '4대보험 자료(엑셀)'}
-              </button>
-              <button
-                onClick={() => handleExportInsurance('pdf')}
-                disabled={exportingInsurance != null || cursor == null}
-                title="고용·산재 근로내용 확인신고서(일용근로자용) 서식 그대로 — 한 장에 4명, 그 달 일한 모든 직원(주민번호 포함)"
-                className="shrink-0 px-3 py-1.5 rounded-xl bg-canvas border border-hairline text-[12px] font-bold text-ink-muted cursor-pointer hover:bg-canvas-strong transition disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {exportingInsurance === 'pdf' ? '불러오는 중…' : '근로내용 확인신고서(PDF)'}
-              </button>
-              <button
-                onClick={() => handleExportInsurance('business')}
-                disabled={exportingInsurance != null || cursor == null}
-                title="3.3% 원천징수 신고용 — 홈택스 간이지급명세서(거주자의 사업소득) 항목: 귀속·지급연월, 업종코드, 성명, 주민번호, 지급액, 소득세·지방소득세"
-                className="shrink-0 px-3 py-1.5 rounded-xl bg-canvas border border-hairline text-[12px] font-bold text-ink-muted cursor-pointer hover:bg-canvas-strong transition disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {exportingInsurance === 'business' ? '불러오는 중…' : '사업소득 간이지급명세서(엑셀)'}
-              </button>
-            </>
-          )}
-          {pendingDefaults.length > 0 && (
-            <button
-              onClick={() => setDefaultsConfirmOpen(true)}
-              disabled={applyingDefaults}
-              title={pendingDefaults.map(p => `${p.row.name}: ${p.label} ${p.amount.toLocaleString('ko-KR')}원`).join('\n')}
-              className="shrink-0 px-3 py-1.5 rounded-xl bg-primary-700 border-none text-[12px] font-bold text-white cursor-pointer hover:bg-primary-800 transition disabled:opacity-50"
-            >
-              {applyingDefaults ? '적용 중…' : `기본 공제 일괄 적용 (${pendingDefaults.length}건)`}
-            </button>
-          )}
+          <PayrollExportMenu
+            busy={exportingInsurance != null}
+            items={[
+              { key: 'copy', label: '표 복사', sub: '엑셀이나 구글시트에 그대로 붙여넣기', onSelect: handleCopyTable, disabled: rows.length === 0 },
+              { key: 'csv', label: 'CSV 파일', sub: '지금 보이는 목록', onSelect: handleExportCsv, disabled: rows.length === 0 },
+              ...(mode === 'month' ? [
+                { key: 'excel', label: '4대보험 자료(엑셀)', sub: '세무사 전달용. 이 달 일한 모든 직원, 주민번호 포함', onSelect: () => handleExportInsurance('excel') },
+                { key: 'pdf', label: '근로내용 확인신고서(PDF)', sub: '고용·산재 일용근로자 서식, 주민번호 포함', onSelect: () => handleExportInsurance('pdf') },
+                { key: 'business', label: '사업소득 간이지급명세서(엑셀)', sub: '3.3% 원천징수 신고용 홈택스 항목', onSelect: () => handleExportInsurance('business') },
+              ] : []),
+            ]}
+          />
           <input enterKeyHint="search"
             type="text" value={search} onChange={e => setSearch(e.target.value)}
             placeholder="이름/전화 검색"
@@ -502,6 +478,22 @@ export default function PayrollPanel({ defaultRole, onRetire }: Props) {
           />
         </div>
       </div>
+
+      {/* 정산 순서 — 확인할 것을 먼저 보고, 공제를 넣고, 지급을 표시한다 */}
+      {!isLoading && allRows.length > 0 && (
+        <ol aria-label="정산 순서" className="m-0 p-0 list-none grid grid-cols-1 sm:grid-cols-3 border-b border-hairline">
+          {steps.map((s, i) => (
+            <li key={s.label} className="flex items-center gap-2.5 min-h-[52px] px-4 py-2 border-t border-hairline first:border-t-0 sm:border-t-0 sm:border-l sm:first:border-l-0">
+              <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-bold ${s.done ? 'bg-primary-700 text-white' : 'bg-canvas-strong text-ink-secondary'}`}>{s.done ? '✓' : i + 1}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] font-bold text-ink">{s.label}</span>
+                <span className="block text-[12px] text-ink-muted break-keep">{s.detail}</span>
+              </span>
+              {s.action}
+            </li>
+          ))}
+        </ol>
+      )}
 
       {/* 국민연금 가입 대상 — 월별 정산에서만. 판정 규칙은 lib/nationalPension.ts */}
       {pension && cursor && !isLoading && (() => {

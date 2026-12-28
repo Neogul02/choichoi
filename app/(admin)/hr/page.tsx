@@ -60,7 +60,8 @@ async function getHrBootstrap() {
   };
 }
 
-export default async function HrPage() {
-  const bootstrap = await getHrBootstrap();
-  return <HrPageClient {...bootstrap} />;
+// 통계 '오늘 할 일'에서 바로 들어오는 주소 — /hr?tab=payroll&popup=12
+export default async function HrPage({ searchParams }: { searchParams: Promise<{ tab?: string; popup?: string }> }) {
+  const [bootstrap, { tab, popup }] = await Promise.all([getHrBootstrap(), searchParams]);
+  return <HrPageClient {...bootstrap} initialTab={tab} initialPayrollPopupId={Number(popup) || undefined} />;
 }

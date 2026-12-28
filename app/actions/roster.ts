@@ -12,6 +12,7 @@ import { isWeekendDay, type WeekendConfig } from '@/lib/staffing'
 import { selectAllRows } from '@/lib/selectAllRows'
 import type { HiringPopup, HiringSource } from '@/lib/roster/hiring'
 import { buildMyRecords, type MyRecords, type WorkDay } from '@/lib/myRecords'
+import { planFixedDays, type FixedDayStaff } from '@/lib/roster/fixedDays'
 import { ASSIGNMENT_COLUMNS, SNAPSHOT_COLUMNS, DEFAULT_SHIFTS, applyUnitFilter, castAssignment, castAssignments, isAllPopups, materializeFromShift } from '@/lib/roster/query-helpers'
 
 // 스케줄 단위(unit) = 주방 전체(popupId null) 또는 캐셔의 특정 팝업
@@ -726,6 +727,35 @@ export async function bulkAddRosterAssignments(
     if (error) throw new Error(error.message)
     const added = (data ?? []).length
     return { added, skipped: openDates.length - added, closedSkipped }
+  })
+}
+
+/** 주방 고정 요일로 근무표 채우기 — 요일을 정해 둔 확정 직원을 기간 안의 오늘 이후 날짜에 넣는다(그날 근무가 있으면 건너뜀) */
+export async function fillKitchenFixedDays(fromDate: string, toDate: string): Promise<ApiResponse<{ added: number }>> {
+  return wrap(async () => {
+    await requireAdmin()
+    if (![fromDate, toDate].every(d => /^\d{4}-\d{2}-\d{2}$/.test(d))) throw new Error('날짜 형식이 올바르지 않습니다.')
+    if (addDays(fromDate, 100) < toDate) throw new Error('한 번에 100일까지만 채울 수 있습니다.')
+    const unit: RosterUnit = { staffRole: 'kitchen', popupId: null }
+    const [staffRes, shifts, existingRes] = await Promise.all([
+      supabaseAdmin.from('staff_profiles').select('id, name, status, preferred_days, preferred_shift_ids, available_ranges').eq('staff_role', 'kitchen'),
+      fetchRosterShiftsUnchecked(unit),
+      supabaseAdmin.from('roster_assignments').select('staff_id, work_date').eq('staff_role', 'kitchen').gte('work_date', fromDate).lte('work_date', toDate),
+    ])
+    if (staffRes.error) throw new Error(staffRes.error.message)
+    if (existingRes.error) throw new Error(existingRes.error.message)
+    const plan = planFixedDays((staffRes.data ?? []) as FixedDayStaff[], shifts, existingRes.data ?? [], { from: fromDate, to: toDate }, kstToday())
+    if (plan.length === 0) return { added: 0 }
+    const shiftById = new Map(shifts.map(s => [s.id, s]))
+    const { data, error } = await supabaseAdmin
+      .from('roster_assignments')
+      .upsert(plan.map(p => ({
+        ...p, staff_role: 'kitchen' as const, popup_id: null,
+        ...materializeFromShift(shiftById.get(p.shift_id)!, isWeekendDay(p.work_date)),
+      })), { onConflict: 'work_date,shift_id,staff_id', ignoreDuplicates: true })
+      .select('id')
+    if (error) throw new Error(error.message)
+    return { added: (data ?? []).length }
   })
 }
 

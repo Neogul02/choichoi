@@ -4,6 +4,7 @@
 // 퇴근하면 실측 시각이 그날의 배정 행(roster_assignments)에 덮어써지고, 급여·근무표는 그 행을 그대로 읽는다.
 // 테이블·RPC의 이유는 supabase/migrations/20261014092902_create_attendance_records.sql 참고.
 
+import { pickDefaultKitchenShift } from '@/lib/roster/fixedDays'
 import { after } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin-client'
 import type { ApiResponse } from '@/types/api'
@@ -14,7 +15,7 @@ import {
 } from '@/lib/attendance'
 import { crossesMidnight, formatTimeRange, paidMinutes } from '@/lib/workhours'
 import { normalizePhone } from '@/lib/phone'
-import { materializeFromShift, shiftStartPriority } from '@/lib/roster/query-helpers'
+import { materializeFromShift } from '@/lib/roster/query-helpers'
 import { isWeekendDay } from '@/lib/staffing'
 import { notifyDiscord } from '@/lib/discord'
 import { queryMissingClockIns, type MissingClockIn } from '@/lib/attendance-queries'
@@ -234,21 +235,17 @@ async function assertMonthNotSettled(staffId: number, workDate: string) {
 }
 
 /**
- * 근무표에 없는 날 출근한 사람의 배정을 만들 파트 — 주방 출근은 10시로 일정하므로 10:00 시작 파트를 우선한다.
+ * 근무표에 없는 날 출근한 사람의 배정을 만들 파트 (파트 고르는 기준은 lib/roster/fixedDays.ts).
  * 출근만 하고 퇴근을 안 찍어도 급여에서 빠지지 않도록, 배정은 출근 시점에 만든다.
  */
-async function pickDefaultKitchenShift(today: string) {
+async function loadDefaultKitchenShift(today: string) {
   const { data, error } = await supabaseAdmin
     .from('roster_shifts')
     .select('id, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes, active_from, active_to, sort_order')
     .eq('staff_role', 'kitchen')
     .is('popup_id', null)
   if (error) throw new Error(error.message)
-  const active = (data ?? []).filter(s =>
-    (!s.active_from || s.active_from <= today) && (!s.active_to || s.active_to >= today))
-  const pool = active.length > 0 ? active : (data ?? [])
-  const shift = pool.find(s => s.start_time === '10:00')
-    ?? [...pool].sort((a, b) => shiftStartPriority(a.start_time) - shiftStartPriority(b.start_time))[0]
+  const shift = pickDefaultKitchenShift(data ?? [], today)
   if (!shift) throw new Error('주방 파트가 없어 출근을 기록할 수 없습니다. 관리자에게 문의하세요.')
   return shift
 }
@@ -301,7 +298,7 @@ export async function clockIn(staffId: number, phone: string): Promise<ApiRespon
     let assignmentId = assignment?.id ?? null
     const unscheduled = assignmentId == null
     if (unscheduled) {
-      const shift = await pickDefaultKitchenShift(workDate)
+      const shift = await loadDefaultKitchenShift(workDate)
       const { data: created, error: createError } = await supabaseAdmin
         .from('roster_assignments')
         .insert({
