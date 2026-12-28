@@ -6,12 +6,13 @@ import type { RosterShift, RosterShiftRequirement, RosterAssignment, StaffRole }
 import { paidMinutes, shiftRawMinutes, minutesToHours, resolveBreakMinutes } from '@/lib/workhours'
 import { buildTierRanking } from '@/lib/tierRanking'
 import { signAvatarPaths } from '@/lib/avatar-server'
-import { addDays, kstToday, kstYearMonth, ymdToDateStr, monthEndDateStr } from '@/lib/date'
-import { wrap, requireAuth, requireAdmin, requireManagerOrAdmin } from './_base'
+import { addDays, kstNow, kstToday, kstYearMonth, ymdToDateStr, monthEndDateStr } from '@/lib/date'
+import { AuthError, wrap, requireAuth, requireAdmin, requireManagerOrAdmin } from './_base'
 import { isWeekendDay, type WeekendConfig } from '@/lib/staffing'
 import { selectAllRows } from '@/lib/selectAllRows'
 import type { HiringPopup, HiringSource } from '@/lib/roster/hiring'
 import { buildMyRecords, type MyRecords, type WorkDay } from '@/lib/myRecords'
+import { pickNextShift, type NextShift } from '@/lib/nextShift'
 import { planFixedDays, type FixedDayStaff } from '@/lib/roster/fixedDays'
 import { ASSIGNMENT_COLUMNS, SNAPSHOT_COLUMNS, DEFAULT_SHIFTS, applyUnitFilter, castAssignment, castAssignments, isAllPopups, materializeFromShift } from '@/lib/roster/query-helpers'
 
@@ -945,6 +946,58 @@ export async function getMyRoster(): Promise<ApiResponse<MyRosterData | null>> {
     // PGRST116("The result contains 2 rows")로 406을 돌려줘 본인만 "근무 정보 없음"으로 보였다.
     // 관리자 조회(getRosterAsAdmin)는 처음부터 전부 합치고 있어서 관리자 화면에서는 정상으로 보였다.
     return fetchRosterDataForUserProfileId(user.id)
+  })
+}
+
+/** 다음 근무 카드 — 본인 근무만(관리자·매니저는 다른 직원도). 같이 일하는 사람은 이름만 내려보낸다 */
+export async function fetchNextShift(staffId: number): Promise<ApiResponse<NextShift | null>> {
+  return wrap(async () => {
+    const user = await requireAuth()
+    if (user.role !== 'admin' && user.role !== 'manager') {
+      const { data: own } = await supabaseAdmin
+        .from('staff_profiles').select('id').eq('id', staffId).eq('user_profile_id', user.id).maybeSingle()
+      if (!own) throw new AuthError('권한이 없습니다.')
+    }
+
+    const today = kstToday()
+    const now = kstNow()
+    const { data, error } = await supabaseAdmin
+      .from('roster_assignments')
+      .select('work_date, start_time, end_time, staff_role, popup_id, roster_shifts!roster_assignments_shift_id_fkey (name, start_time, end_time), popup_events (name, start_date, end_date)')
+      .eq('staff_id', staffId)
+      .gte('work_date', today)
+      .order('work_date')
+      .limit(10)
+    if (error) throw new Error(error.message)
+
+    const rows = (data ?? []).map(a => {
+      const shift = a.roster_shifts as unknown as { name: string; start_time: string; end_time: string } | null
+      const popup = a.popup_events as unknown as { name: string; start_date: string; end_date: string } | null
+      return {
+        ...a, popup, shiftName: shift?.name ?? '근무',
+        start_time: a.start_time ?? shift?.start_time ?? '00:00',
+        end_time: a.end_time ?? shift?.end_time ?? '00:00',
+      }
+      // 팝업 기간 밖에 남은 배정은 급여 상세(fetchStaffMonthlyDetail)와 같이 뺀다
+    }).filter(a => !a.popup || (a.work_date >= a.popup.start_date && a.work_date <= a.popup.end_date))
+    const next = pickNextShift(rows, today, now.getUTCHours() * 60 + now.getUTCMinutes())
+    if (!next) return null
+
+    let mates = supabaseAdmin
+      .from('roster_assignments')
+      .select('staff_profiles (name)')
+      .eq('work_date', next.work_date).eq('staff_role', next.staff_role).neq('staff_id', staffId)
+      .order('start_time')
+    mates = next.popup_id == null ? mates.is('popup_id', null) : mates.eq('popup_id', next.popup_id)
+    const { data: mateRows, error: mateError } = await mates
+    if (mateError) throw new Error(mateError.message)
+    const names = (mateRows ?? []).map(m => (m.staff_profiles as unknown as { name: string } | null)?.name).filter((n): n is string => !!n)
+
+    return {
+      date: next.work_date, startTime: next.start_time, endTime: next.end_time,
+      place: next.popup?.name ?? (next.staff_role === 'kitchen' ? '주방' : '팝업'),
+      shiftName: next.shiftName, coworkers: [...new Set(names)],
+    }
   })
 }
 

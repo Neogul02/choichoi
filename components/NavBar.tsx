@@ -12,10 +12,19 @@ import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 import { withTimeout } from '@/lib/utils';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import type { UserAppRole } from '@/types/database';
+import { MY_TODO_EVENT, MY_TODO_KEY, saveMyTodoCount } from '@/lib/myTodo';
 import { CASHIER_NAME_KEY, POPUP_NAME_KEY, APP_ROLE_KEY, WORKER_ROLE_KEY, clearChoichoiStorage } from '@/lib/storage-keys';
 
 function toAppRole(value: unknown): UserAppRole {
   return value === 'admin' ? 'admin' : value === 'manager' ? 'manager' : 'user';
+}
+
+// MY 할 일은 세션에 한 번만 묻고, 그 뒤로는 MY 화면이 바뀔 때마다 알려 준다(lib/myTodo)
+function readTodoCount(): number | null {
+  try {
+    const v = sessionStorage.getItem(MY_TODO_KEY);
+    return v == null ? null : Number(v);
+  } catch { return null; }
 }
 
 const NAV_COLLAPSED_KEY = 'choichoi_nav_collapsed';
@@ -48,6 +57,7 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
   const [isKiosk, setIsKiosk] = useState(false);
   const [cashierName, setCashierName] = useState<string | null>(null);
   const [popupName, setPopupName] = useState<string | null>(null);
+  const [myTodo, setMyTodo] = useState(0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   const ownActiveCashiers = usePresence(activeCashiersProp !== undefined ? null : cashierName);
@@ -65,6 +75,7 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
       if (cachedRole === 'admin' || cachedRole === 'manager') setRole(cachedRole);
       if (cachedRole === 'kiosk') setIsKiosk(true);
       setIsKitchen(localStorage.getItem(WORKER_ROLE_KEY) === 'kitchen');
+      setMyTodo(readTodoCount() ?? 0);
     } catch { /* ignore */ }
   }, []);
 
@@ -118,6 +129,7 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
         try {
           localStorage.removeItem(APP_ROLE_KEY);
           sessionStorage.removeItem(PROFILE_SYNCED_KEY);
+          sessionStorage.removeItem(MY_TODO_KEY);
         } catch { /* ignore */ }
         setRole('user');
         setIsKiosk(false);
@@ -132,6 +144,16 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
   useEffect(() => {
     try { setIsKitchen(localStorage.getItem(WORKER_ROLE_KEY) === 'kitchen'); } catch { /* ignore */ }
   }, [pathname]);
+
+  useEffect(() => {
+    const onChange = (e: Event) => setMyTodo((e as CustomEvent<number>).detail);
+    window.addEventListener(MY_TODO_EVENT, onChange);
+    // 첫 화면의 주문·조회를 먼저 보내고 묻는다
+    const timer = readTodoCount() == null ? setTimeout(() => {
+      fetch('/api/my/todo').then(r => r.json()).then(r => { if (r.success) saveMyTodoCount(r.data); }).catch(() => {});
+    }, 1500) : undefined;
+    return () => { window.removeEventListener(MY_TODO_EVENT, onChange); clearTimeout(timer); };
+  }, []);
 
   const visibleLinks = useMemo(
     () => ALL_NAV_LINKS.filter((l) =>
@@ -173,7 +195,7 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
 
   const confirmLogout = () => {
     clearChoichoiStorage();
-    try { sessionStorage.removeItem(PROFILE_SYNCED_KEY); } catch { /* ignore */ }
+    try { sessionStorage.removeItem(PROFILE_SYNCED_KEY); sessionStorage.removeItem(MY_TODO_KEY); } catch { /* ignore */ }
     // signOut 응답을 기다리지 않고 즉시 이동한다 — 호출이 멈추거나 느려도
     // /pos에 머무는 일 없이 항상 역할 선택 화면(/)으로 보낸다.
     try {
@@ -273,6 +295,9 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
                             }`}
                           >
                             {label}
+                            {href === '/my' && myTodo > 0 && pathname !== '/my' && (
+                              <span className="ml-1 inline-block h-2 w-2 rounded-full bg-danger align-[2px]" role="img" aria-label={`할 일 ${myTodo}개`} />
+                            )}
                           </Link>
                         </li>
                       ))}

@@ -12,6 +12,9 @@ import dynamic from 'next/dynamic'
 // react-pdf를 끌고 오므로 명세서를 열 때만 불러온다
 const PayslipModal = dynamic(() => import('@/components/PayslipModal'), { ssr: false })
 import { formatBreakMinutes } from '@/lib/utils'
+import { fetchNextShift } from '@/app/actions/roster'
+import { daysUntilLabel, isShiftEnded, monthDayLabel, type NextShift } from '@/lib/nextShift'
+import type { StaffRole } from '@/types/database'
 import { DAY_NAMES } from '@/lib/staffing'
 import { showMsg } from '@/lib/toast'
 import NavBar from '@/components/NavBar'
@@ -36,12 +39,14 @@ export interface InitialSchedule {
   staffName: string
   details: StaffDayDetail[]
   payInfo: StaffPayEstimateInfo | null
+  nextShift: NextShift | null
+  staffRole: StaffRole | null
   cursor: { y: number; m: number }
 }
 
 // 근무자가 자기 근무 일정을 보는 화면 — nav의 "스케줄" 탭.
 // MY 페이지 안 탭으로 있었지만(2026-08-24) 가장 자주 보는 화면이라 다시 nav로 끌어올렸다.
-// 2026-10-31 출퇴근을 출근부로 찍게 되면서 "다음 근무·예정 근무"를 빼고 이달 예상 급여를 보여준다.
+// 가장 자주 확인하는 다음 근무를 맨 위에, 그 아래 이달 예상 급여·예정·지난 근무를 보여준다.
 export default function ScheduleClient({ initial, staffPicker }: { initial: InitialSchedule | null; staffPicker: StaffPickerItem[] | null }) {
   // 관리자/매니저는 본인 근무 기록이 없어도 다른 직원의 스케줄을 조회할 수 있어야 하므로
   // "내 staffId"(ownStaffId, 고정)와 "현재 화면에 보이는 staffId"(viewingId)를 분리한다
@@ -53,6 +58,8 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
   const [details, setDetails] = useState<StaffDayDetail[]>(initial?.details ?? [])
   const [isLoading, setIsLoading] = useState(false)
   const [payInfo, setPayInfo] = useState<StaffPayEstimateInfo | null>(initial?.payInfo ?? null)
+  const [nextShift, setNextShift] = useState<NextShift | null>(initial?.nextShift ?? null)
+  const [ownRole, setOwnRole] = useState<StaffRole | null>(initial?.staffRole ?? null)
   // 프리페치된 첫 달은 상세 재조회를 건너뛴다
   const skipFirstDetailRef = useRef(initial != null && initial.staffId != null)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
@@ -63,15 +70,17 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
 
   // 일별 상세(달력·기본급)와 급여 정보(시급·조정 항목·기본 공제)를 함께 불러온다
   const loadMonth = useCallback(async (targetId: number, y: number, m: number) => {
-    const [detailRes, payRes] = await Promise.all([
+    const [detailRes, payRes, nextRes] = await Promise.all([
       fetchStaffMonthlyDetail(targetId, y, m),
       fetchStaffPayEstimateInfo(targetId, y, m),
+      fetchNextShift(targetId),
     ])
     // 조회 실패를 조용히 넘기면 "근무 정보 없음" 화면과 구분되지 않는다 —
     // 실제로 서버 오류를 배정이 없는 것으로 오해해 문의가 들어온 적이 있다
     if (!detailRes.success) showMsg(`근무 일정을 불러오지 못했습니다: ${detailRes.error}`)
     setDetails(detailRes.success && detailRes.data ? detailRes.data : [])
     setPayInfo(payRes.success && payRes.data ? payRes.data : null)
+    setNextShift(nextRes.success ? nextRes.data ?? null : null)
   }, [])
 
   useEffect(() => {
@@ -83,6 +92,7 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
         setOwnStaffId(profileRes.data.id)
         setViewingId(profileRes.data.id)
         setStaffName(profileRes.data.name)
+        setOwnRole(profileRes.data.staff_role)
       }
       if (!profileRes.success) showMsg(`근무 일정을 불러오지 못했습니다: ${profileRes.error}`)
       setLoaded(true)
@@ -161,6 +171,9 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
   }
 
   const isOwn = viewingId === ownStaffId
+  const clock = new Date()
+  const ended = (d: StaffDayDetail) => isShiftEnded(d.date, d.startTime, d.endTime, today, clock.getHours() * 60 + clock.getMinutes())
+  const viewingRole = isOwn ? ownRole : staffPicker?.find(s => s.id === viewingId)?.staff_role ?? null
 
   return (
     <Shell>
@@ -170,12 +183,17 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
         <StaffPicker staffPicker={staffPicker!} ownStaffId={ownStaffId} viewingId={viewingId} onPick={handlePickStaff} />
       )}
 
+      <NextShiftCard shift={nextShift} today={today} />
+
       {/* 데스크톱: 왼쪽 급여·기록, 오른쪽 달력 */}
       <div className="flex flex-col gap-7 lg:grid lg:grid-cols-[380px_1fr] lg:gap-8 lg:items-start">
         <div className="flex flex-col gap-7">
           {/* key — 직원·달을 바꾸면 3.3% 스위치를 그 사람의 기본 공제로 다시 맞춘다 */}
-          <PayEstimate key={`${viewingId}-${cursor.y}-${cursor.m}`} year={cursor.y} month={cursor.m} name={staffName} details={details} payInfo={payInfo} isLoading={isLoading} />
-          {!isLoading && details.length > 0 && <WorkDetailList details={details} />}
+          <PayEstimate key={`${viewingId}-${cursor.y}-${cursor.m}`} year={cursor.y} month={cursor.m} name={staffName} details={details} payInfo={payInfo} isLoading={isLoading} byRoster={viewingRole === 'cashier'} />
+          {!isLoading && <>
+            <WorkDetailList kind="upcoming" details={details.filter(d => !ended(d))} />
+            <WorkDetailList kind="past" details={details.filter(ended)} />
+          </>}
         </div>
 
         <Group
@@ -274,13 +292,15 @@ function StaffPicker({ staffPicker, ownStaffId, viewingId, onPick }: {
 // 출근부로 퇴근을 찍으면 그날 배정이 실측 시간으로 바뀌므로, 이 금액은 찍힌 근무를 따라간다.
 // 근무자도 정산 내역을 그대로 볼 수 있게 공개한다(2026-10-31) — 3.3% 공제 체크로 공제 후 금액을 직접 확인한다.
 
-function PayEstimate({ year, month, name, details, payInfo, isLoading }: {
+function PayEstimate({ year, month, name, details, payInfo, isLoading, byRoster }: {
   year: number
   month: number
   name: string
   details: StaffDayDetail[]
   payInfo: StaffPayEstimateInfo | null
   isLoading: boolean
+  /** 캐셔는 출퇴근을 찍지 않는다 — 배정된 근무표로 계산한 금액이다 */
+  byRoster: boolean
 }) {
   // 관리자가 이미 3.3%를 넣었으면 확정값이라 끌 수 없다. 아니면 직원 기본 공제가 3.3%일 때 켜진 채로 시작한다
   const [withholdingOn, setWithholdingOn] = useState(payInfo?.defaultDeduction === 'withholding33')
@@ -319,7 +339,7 @@ function PayEstimate({ year, month, name, details, payInfo, isLoading }: {
       {!isLoading && estimate != null && (
         <div className="mt-4">
           <Group
-            footer={paid ? '관리자가 정산을 마친 금액이에요.' : '출퇴근 기록으로 계산한 예상 금액이에요. 확정 금액은 관리자 정산 후 정해져요.'}
+            footer={paid ? '관리자가 정산을 마친 금액이에요.' : byRoster ? '근무표 기준으로 계산한 예상 금액이에요. 확정 금액은 관리자 정산 후 정해져요.' : '출퇴근 기록과 남은 근무표로 계산한 예상 금액이에요. 확정 금액은 관리자 정산 후 정해져요.'}
           >
             <Row label="유급 시간" sub={`실근무 ${minutesToHours(rawSum)}h − 휴게 ${minutesToHours(breakSum)}h`} value={`${totalHours}h`} />
             <Row label="기본급" sub={rateFormula} value={won(basePay!)} />
@@ -364,17 +384,46 @@ function PayEstimate({ year, month, name, details, payInfo, isLoading }: {
   )
 }
 
-// ── 근무 기록 (급여정산 상세와 같은 숫자) ─────────────────────────────────────────
+// ── 다음 근무 — 이 화면을 여는 가장 흔한 이유라 맨 위에 둔다 ─────────────────────────
 
-function WorkDetailList({ details }: { details: StaffDayDetail[] }) {
+function NextShiftCard({ shift, today }: { shift: NextShift | null; today: string }) {
+  if (!shift) {
+    return (
+      <Group>
+        <Row icon="calendar" label="다음 근무" sub="예정된 근무가 없어요" />
+      </Group>
+    )
+  }
+  return (
+    <section aria-label="다음 근무" className="rounded-[16px] bg-tint px-5 py-4 text-white">
+      <div className="flex items-center justify-between gap-3 text-[14px]">
+        <span className="font-semibold">다음 근무 · {daysUntilLabel(shift.date, today)}</span>
+        <span className="truncate text-white/85">{shift.place}</span>
+      </div>
+      <p className="m-0 mt-1.5 text-[24px] font-bold leading-tight tracking-[-0.02em] tabular-nums">
+        {monthDayLabel(shift.date)} <span className="whitespace-nowrap">{formatTimeRange(shift.startTime, shift.endTime)}</span>
+      </p>
+      <p className="m-0 mt-1.5 text-[14px] leading-snug text-white/85">
+        {shift.coworkers.length > 0 ? `같이 일해요: ${shift.coworkers.join(', ')}` : '이날은 혼자 근무해요'}
+      </p>
+    </section>
+  )
+}
+
+// ── 예정·지난 근무 (급여정산 상세와 같은 숫자) ─────────────────────────────────────────
+
+function WorkDetailList({ kind, details }: { kind: 'upcoming' | 'past'; details: StaffDayDetail[] }) {
   const [open, setOpen] = useState(false)
   const totalHours = minutesToHours(details.reduce((s, d) => s + d.paidMinutes, 0))
   const hasCustom = details.some(d => d.isCustomTime || d.isCustomBreak)
-  const shown = open ? details : details.slice(-3)
+  // 접었을 때 예정은 가까운 3건, 지난 근무는 최근 3건
+  const shown = open ? details : kind === 'upcoming' ? details.slice(0, 3) : details.slice(-3)
+
+  if (details.length === 0) return null
 
   return (
     <Group
-      header={`근무 기록 ${details.length}건`}
+      header={`${kind === 'upcoming' ? '예정 근무' : '지난 근무'} ${details.length}건`}
       headerRight={details.length > 3 && (
         <button onClick={() => setOpen(v => !v)} aria-expanded={open} className="border-0 bg-transparent p-0 text-[15px] text-tint cursor-pointer">
           {open ? '접기' : '모두 보기'}
@@ -401,7 +450,7 @@ function WorkDetailList({ details }: { details: StaffDayDetail[] }) {
         )
       })}
       {!open && details.length > 3 && (
-        <Row label={<span className="text-label-2">이전 {details.length - 3}건 숨김</span>} onClick={() => setOpen(true)} chevron />
+        <Row label={<span className="text-label-2">{kind === 'upcoming' ? '이후' : '이전'} {details.length - 3}건 숨김</span>} onClick={() => setOpen(true)} chevron />
       )}
       <Row label={<span className="font-semibold">합계</span>} value={<span className="font-semibold text-label">{totalHours}h</span>} />
     </Group>

@@ -1,5 +1,6 @@
 import { getMyStaffProfile, fetchStaffPickerList } from '@/app/actions/staff'
 import { fetchStaffMonthlyDetail, fetchStaffPayEstimateInfo } from '@/app/actions/payroll'
+import { fetchNextShift } from '@/app/actions/roster'
 import { kstToday } from '@/lib/date'
 import ScheduleClient, { type InitialSchedule } from './ScheduleClient'
 
@@ -18,12 +19,13 @@ export default async function SchedulePage() {
   ])
 
   const staffId = staffProfileRes.success ? staffProfileRes.data?.id ?? null : null
-  const [detailRes, payRes] = staffId != null
+  const [detailRes, payRes, nextRes] = staffId != null
     ? await Promise.all([
         fetchStaffMonthlyDetail(staffId, cursor.y, cursor.m),
         fetchStaffPayEstimateInfo(staffId, cursor.y, cursor.m),
+        fetchNextShift(staffId),
       ])
-    : [null, null]
+    : [null, null, null]
 
   const initial: InitialSchedule | null = staffProfileRes.success
     ? {
@@ -31,6 +33,8 @@ export default async function SchedulePage() {
         staffName: staffProfileRes.data?.name ?? '',
         details: detailRes?.success && detailRes.data ? detailRes.data : [],
         payInfo: payRes?.success && payRes.data ? payRes.data : null,
+        nextShift: nextRes?.success ? nextRes.data ?? null : null,
+        staffRole: staffProfileRes.data?.staff_role ?? null,
         cursor,
       }
     : null
