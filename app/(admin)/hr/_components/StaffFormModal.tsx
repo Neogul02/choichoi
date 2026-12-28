@@ -279,7 +279,9 @@ export default function StaffFormModal({
 
           {/* 선호 요일 */}
           <div className="flex flex-col gap-1">
-            <label className={labelCls}>선호 요일 <span className="text-ink-faint font-normal">(비워두면 요일 무관)</span></label>
+            <label className={labelCls}>{staffRole === 'kitchen'
+              ? <>고정 근무 요일 <span className="text-ink-faint font-normal">(근무 배정에서 &lsquo;고정 요일로 채우기&rsquo;를 누르면 이 요일에 들어가요)</span></>
+              : <>선호 요일 <span className="text-ink-faint font-normal">(비워두면 요일 무관)</span></>}</label>
             {/* 빠른 선택 프리셋 */}
             <div className="flex gap-1 mb-1">
               {([['일월화수', [0,1,2,3]], ['목금토', [4,5,6]]] as [string, number[]][]).map(([label, preset]) => {

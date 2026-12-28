@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { salesSourceLabel } from '@/lib/salesSource';
 import { formatPrice } from '@/lib/utils';
 import { afterFee, feePercentOf } from '@/lib/popupSettlement';
 import { monthPopupsOf, popupTotalsOf } from '../_lib/monthPopups';
@@ -232,7 +233,7 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
         <div className="mt-3 rounded-xl border border-hairline bg-canvas overflow-hidden">
           <div className="flex items-center justify-between px-3 py-2 border-b border-hairline bg-canvas-soft">
             <span className="text-[12px] font-bold text-ink-secondary">이 달의 팝업 일정</span>
-            <span className="text-[11px] text-ink-faint">POS 결제 기준</span>
+            <span className="text-[11px] text-ink-faint">정확한 금액은 날짜를 눌러 입력</span>
           </div>
           {monthPopups.map((p) => {
             const t = popupTotals.get(p.id);
@@ -247,6 +248,9 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
                     {formatRangeLabel(p.start_date, p.end_date)}
                     {fee != null && <> · 수수료 {fee}%</>}
                   </span>
+                  {t && t.revenue > 0 && (
+                    <span className={`block text-[11px] ${t.correctedDays >= t.days ? 'font-semibold text-primary-700' : 'text-ink-faint'}`}>{salesSourceLabel(t.correctedDays, t.days)}</span>
+                  )}
                 </span>
                 <span className="shrink-0 text-right tabular-nums whitespace-nowrap">
                   <span className="block text-[12px] font-extrabold text-primary-700">

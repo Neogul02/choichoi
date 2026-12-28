@@ -23,6 +23,7 @@ import {
 import { isValidResidentRegistrationNumber } from '@/lib/resident-id'
 import { formatPhoneInput, normalizePhone } from '@/lib/phone'
 import { withIga } from '@/lib/josa'
+import { missingProfileItems, saveMyTodoCount } from '@/lib/myTodo'
 import { getMyContracts, getContractsAsAdmin } from '@/app/actions/contracts'
 import { getMyRoster, getMyCumulativeWorkedHours, getRosterAsAdmin, getCumulativeWorkedHoursAsAdmin, getWorkerTierRanking, type MyShift, type WorkerTierRankingByRole } from '@/app/actions/roster'
 import { formatPrice } from '@/lib/utils'
@@ -267,15 +268,16 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
 
   const unsignedContracts = contracts.filter(c => !c.worker_signed_at)
 
-  const missingItems = useMemo(() => {
-    if (!profile) return []
-    const items: string[] = []
-    if (!profile.phone) items.push('전화번호')
-    if (!profile.bank_name || !profile.bank_account) items.push('계좌')
-    if (!profile.health_cert_url) items.push('보건증')
-    if (!profile.resident_reg_no_masked) items.push('주민등록번호')
-    return items
-  }, [profile])
+  const missingItems = useMemo(() => (profile ? missingProfileItems(profile) : []), [profile])
+  // 내 정보 '편집'에서 채우는 것 — 주민등록번호는 아래 따로 있는 칸에서 넣는다
+  const editableMissing = missingItems.filter(i => i !== '주민등록번호')
+  const showTodo = isOwnView && !isAdmin && (unsignedContracts.length > 0 || missingItems.length > 0)
+
+  // 서명하거나 정보를 채우면 탭의 빨간 점도 바로 맞춘다
+  const todoCount = unsignedContracts.length + missingItems.length
+  useEffect(() => {
+    if (ownUserId && isOwnView && !isAdmin && profile) saveMyTodoCount(todoCount)
+  }, [ownUserId, isOwnView, isAdmin, profile, todoCount])
 
   // 팝업이 2개 이상이면 일자별로 합산한 "전체" 탭을 맨 앞에 붙인다
   const allPopupStat: PopupOrderStat | null = useMemo(() => {
@@ -454,16 +456,30 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
             )}
           </header>
 
-          {/* 서명 대기 계약서 — 할 일이 있을 때만, 한 줄로 */}
-          {isOwnView && unsignedContracts.length > 0 && (
-            <Group footer='계약서를 확인하고 서명하면 근무를 시작할 수 있어요.'>
-              <Row
+          {/* 내 할 일 — 서명·계좌·보건증 안내가 탭마다 흩어져 있던 것을 한곳에. 할 일이 있을 때만 */}
+          {showTodo && (
+            <Group header='내 할 일' footer={missingItems.includes('계좌') ? '계좌가 있어야 급여를 받을 수 있어요.' : undefined}>
+              {unsignedContracts.length > 0 && <Row
                 onClick={() => setSigningContract(unsignedContracts[0])}
                 leading={<span className='h-2.5 w-2.5 shrink-0 rounded-full bg-warn' aria-hidden />}
                 label={`서명할 근로계약서 ${unsignedContracts.length}건`}
                 value={<span className='text-tint'>서명하기</span>}
                 chevron
-              />
+              />}
+              {editableMissing.length > 0 && <Row
+                onClick={() => { setMyTab('info'); startEdit() }}
+                leading={<span className='h-2.5 w-2.5 shrink-0 rounded-full bg-warn' aria-hidden />}
+                label={`${editableMissing.join(', ')} 등록`}
+                value={<span className='text-tint'>입력하기</span>}
+                chevron
+              />}
+              {missingItems.includes('주민등록번호') && <Row
+                onClick={() => { setMyTab('info'); setIsEditing(false) }}
+                leading={<span className='h-2.5 w-2.5 shrink-0 rounded-full bg-warn' aria-hidden />}
+                label='주민등록번호 등록'
+                value={<span className='text-tint'>입력하기</span>}
+                chevron
+              />}
             </Group>
           )}
 
