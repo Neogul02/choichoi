@@ -89,6 +89,8 @@ export async function fetchStaffAssignmentsInRange(
 }
 
 export interface StaffDayDetail {
+  /** 배정 id — 근무 변경 요청이 어느 근무인지 가리킨다 */
+  assignmentId: number
   date: string
   shiftName: string
   startTime: string
@@ -132,7 +134,7 @@ export async function fetchStaffMonthlyDetail(
 
     const { data, error } = await supabaseAdmin
       .from('roster_assignments')
-      .select('work_date, shift_id, start_time, end_time, break_minutes, roster_shifts!roster_assignments_shift_id_fkey(name, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes), popup_events(start_date, end_date)')
+      .select('id, work_date, shift_id, start_time, end_time, break_minutes, roster_shifts!roster_assignments_shift_id_fkey(name, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes), popup_events(start_date, end_date)')
       .eq('staff_id', staffId)
       .gte('work_date', from)
       .lte('work_date', to)
@@ -178,7 +180,7 @@ export async function fetchStaffPopupDetail(
 
     const { data, error } = await supabaseAdmin
       .from('roster_assignments')
-      .select('work_date, shift_id, start_time, end_time, break_minutes, roster_shifts!roster_assignments_shift_id_fkey(name, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes)')
+      .select('id, work_date, shift_id, start_time, end_time, break_minutes, roster_shifts!roster_assignments_shift_id_fkey(name, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes)')
       .eq('staff_id', staffId)
       .eq('popup_id', popupId)
       .order('work_date', { ascending: true })
@@ -193,6 +195,7 @@ export async function fetchStaffPopupDetail(
 }
 
 type AssignmentDetailRow = {
+  id: number
   work_date: string
   start_time: string | null
   end_time: string | null
@@ -212,6 +215,7 @@ function mapAssignmentsToDetails(rows: AssignmentDetailRow[]): StaffDayDetail[] 
     const breakMinutes = resolveBreakMinutes(a.break_minutes, shift?.break_minutes)
     const paid = paidMinutes(startTime, endTime, a.break_minutes, shift?.break_minutes)
     return {
+      assignmentId: a.id,
       date: a.work_date,
       shiftName: shift?.name ?? formatTimeRange(startTime, endTime),
       startTime: startTime.slice(0, 5),

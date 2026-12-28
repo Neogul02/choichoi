@@ -4,13 +4,18 @@ import type { RosterShift } from '@/types/database'
 
 const today = '2026-12-28'
 const empty: AdminTodoSource = {
-  popups: [], contracts: [], endedAssignments: [], payments: [],
+  popups: [], contracts: [], endedAssignments: [], payments: [], shiftRequests: [],
   hiring: { popups: [], shifts: [], assignments: [], requirements: [], closedDays: [] },
 }
 
 describe('buildAdminTodos', () => {
   it('할 일이 없으면 빈 목록', () => {
     expect(buildAdminTodos(empty, today)).toEqual([])
+  })
+
+  it('근무 변경 요청은 맨 위에, 무엇을 바꾸는지 보여 준다', () => {
+    const [todo] = buildAdminTodos({ ...empty, shiftRequests: [{ id: 7, name: '이캐셔', kind: 'time', work_date: '2026-12-30', start_time: '10:00', end_time: '16:00', want_start: '12:00', want_end: '18:00', reason: '병원' }] }, today)
+    expect(todo).toMatchObject({ kind: 'shift-request', requestId: 7, title: '이캐셔 님 근무 변경 요청', sub: '12/30(수) 10:00~16:00 → 12:00~18:00 · 병원' })
   })
 
   it('30일 안에 여는 꺼진 팝업만 알린다', () => {

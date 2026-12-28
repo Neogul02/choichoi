@@ -1,10 +1,13 @@
 import { addDays, dayOfWeek } from '@/lib/date'
 import { DAY_NAMES } from '@/lib/staffing'
 import { computeOpenings, formatOpeningDates, type HiringSource } from '@/lib/roster/hiring'
+import { shiftRequestSummary, type ShiftRequest } from '@/lib/shiftRequest'
 import type { PopupEvent } from '@/types/database'
 
 /** 통계 맨 위 '오늘 할 일' — 지금 손대지 않으면 문제가 되는 것만 모은다. 매출 대조·마감 관련 항목은 넣지 않는다 */
 export type AdminTodo =
+  /** 직원의 근무 변경 요청 — 여기서 바로 승인·거절한다 */
+  | { kind: 'shift-request'; requestId: number; title: string; sub: string; href: string }
   /** 곧 여는데 꺼져 있는 팝업 — 켜야 POS 근무지 선택과 근무 배정에 보인다 */
   | { kind: 'popup-off'; popupId: number; title: string; sub: string; href: string }
   | { kind: 'openings' | 'payroll' | 'contracts'; key: string; title: string; sub: string; href: string }
@@ -19,6 +22,8 @@ export const OPENING_NOTICE_DAYS = 7
 export const PAYROLL_NOTICE_DAYS = 60
 
 export interface AdminTodoSource {
+  /** 기다리는 근무 변경 요청 — 빠른 근무부터 */
+  shiftRequests: (Pick<ShiftRequest, 'id' | 'kind' | 'work_date' | 'start_time' | 'end_time' | 'want_start' | 'want_end' | 'reason'> & { name: string })[]
   popups: TodoPopup[]
   hiring: HiringSource
   contracts: { name: string; waitingDays: number }[]
@@ -48,6 +53,15 @@ export function unpaidCounts(assignments: AdminTodoSource['endedAssignments'], p
 
 export function buildAdminTodos(src: AdminTodoSource, today: string): AdminTodo[] {
   const todos: AdminTodo[] = []
+
+  for (const r of src.shiftRequests) {
+    todos.push({
+      kind: 'shift-request', requestId: r.id,
+      title: `${r.name} 님 근무 변경 요청`,
+      sub: `${mdDay(r.work_date)} ${shiftRequestSummary(r)}${r.reason ? ` · ${r.reason}` : ''}`,
+      href: '/hr',
+    })
+  }
 
   const soon = addDays(today, POPUP_OFF_NOTICE_DAYS)
   for (const p of [...src.popups].sort((a, b) => a.start_date.localeCompare(b.start_date))) {

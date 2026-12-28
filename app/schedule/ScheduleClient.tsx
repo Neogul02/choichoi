@@ -8,6 +8,9 @@ import { fetchStaffMonthlyDetail, fetchStaffPayEstimateInfo, type StaffDayDetail
 import { minutesToHours } from '@/lib/workhours'
 import { computePayslip } from '@/lib/payslip'
 import dynamic from 'next/dynamic'
+import { fetchMyShiftRequests } from '@/app/actions/shiftRequests'
+import type { ShiftRequest } from '@/lib/shiftRequest'
+import ShiftRequestModal from './_components/ShiftRequestModal'
 
 // react-pdf를 끌고 오므로 명세서를 열 때만 불러온다
 const PayslipModal = dynamic(() => import('@/components/PayslipModal'), { ssr: false })
@@ -41,6 +44,8 @@ export interface InitialSchedule {
   payInfo: StaffPayEstimateInfo | null
   nextShift: NextShift | null
   staffRole: StaffRole | null
+  /** 내 근무 변경 요청. null이면 기능을 아직 쓸 수 없다(표 적용 전) */
+  requests: ShiftRequest[] | null
   cursor: { y: number; m: number }
 }
 
@@ -60,6 +65,11 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
   const [payInfo, setPayInfo] = useState<StaffPayEstimateInfo | null>(initial?.payInfo ?? null)
   const [nextShift, setNextShift] = useState<NextShift | null>(initial?.nextShift ?? null)
   const [ownRole, setOwnRole] = useState<StaffRole | null>(initial?.staffRole ?? null)
+  const [requests, setRequests] = useState<ShiftRequest[] | null>(initial?.requests ?? null)
+  const [requesting, setRequesting] = useState<StaffDayDetail | null>(null)
+  const loadRequests = useCallback(() => {
+    fetchMyShiftRequests().then(r => { if (r.success) setRequests(r.data ?? null) }).catch(() => {})
+  }, [])
   // 프리페치된 첫 달은 상세 재조회를 건너뛴다
   const skipFirstDetailRef = useRef(initial != null && initial.staffId != null)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
@@ -93,6 +103,7 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
         setViewingId(profileRes.data.id)
         setStaffName(profileRes.data.name)
         setOwnRole(profileRes.data.staff_role)
+        loadRequests()
       }
       if (!profileRes.success) showMsg(`근무 일정을 불러오지 못했습니다: ${profileRes.error}`)
       setLoaded(true)
@@ -119,10 +130,11 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
       if (now - lastFocusRefetchAtRef.current < FOCUS_REFETCH_MIN_INTERVAL_MS) return
       lastFocusRefetchAtRef.current = now
       if (cursor) loadMonth(viewingId, cursor.y, cursor.m)
+      loadRequests()
     }
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
-  }, [viewingId, cursor, loadMonth])
+  }, [viewingId, cursor, loadMonth, loadRequests])
 
   const handlePickStaff = useCallback((id: number, name: string) => {
     if (id === viewingId) return
@@ -191,8 +203,9 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
           {/* key — 직원·달을 바꾸면 3.3% 스위치를 그 사람의 기본 공제로 다시 맞춘다 */}
           <PayEstimate key={`${viewingId}-${cursor.y}-${cursor.m}`} year={cursor.y} month={cursor.m} name={staffName} details={details} payInfo={payInfo} isLoading={isLoading} byRoster={viewingRole === 'cashier'} />
           {!isLoading && <>
-            <WorkDetailList kind="upcoming" details={details.filter(d => !ended(d))} />
-            <WorkDetailList kind="past" details={details.filter(ended)} />
+            <WorkDetailList kind="upcoming" details={details.filter(d => !ended(d))}
+              today={today} requests={isOwn ? requests : null} onRequest={setRequesting} />
+            <WorkDetailList kind="past" details={details.filter(ended)} today={today} />
           </>}
         </div>
 
@@ -230,6 +243,16 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
           )}
         </Group>
       </div>
+
+      {requesting && (
+        <ShiftRequestModal
+          shift={requesting}
+          pending={requests?.find(r => r.assignment_id === requesting.assignmentId && r.status === 'pending') ?? null}
+          today={today}
+          onClose={() => setRequesting(null)}
+          onChanged={loadRequests}
+        />
+      )}
     </Shell>
   )
 }
@@ -412,7 +435,14 @@ function NextShiftCard({ shift, today }: { shift: NextShift | null; today: strin
 
 // ── 예정·지난 근무 (급여정산 상세와 같은 숫자) ─────────────────────────────────────────
 
-function WorkDetailList({ kind, details }: { kind: 'upcoming' | 'past'; details: StaffDayDetail[] }) {
+function WorkDetailList({ kind, details, today, requests = null, onRequest }: {
+  kind: 'upcoming' | 'past'
+  details: StaffDayDetail[]
+  today: string
+  /** 최신순. null이면 요청할 수 없는 목록(지난 근무·다른 직원) */
+  requests?: ShiftRequest[] | null
+  onRequest?: (d: StaffDayDetail) => void
+}) {
   const [open, setOpen] = useState(false)
   const totalHours = minutesToHours(details.reduce((s, d) => s + d.paidMinutes, 0))
   const hasCustom = details.some(d => d.isCustomTime || d.isCustomBreak)
@@ -429,13 +459,17 @@ function WorkDetailList({ kind, details }: { kind: 'upcoming' | 'past'; details:
           {open ? '접기' : '모두 보기'}
         </button>
       )}
-      footer={hasCustom ? '초록 글자는 파트 기본값과 다른 시간·휴게예요 (출퇴근 기록 또는 관리자 조정).' : undefined}
+      footer={requests != null ? '내일 이후 근무를 누르면 빼거나 시간을 바꿔 달라고 요청할 수 있어요.' : hasCustom ? '초록 글자는 파트 기본값과 다른 시간·휴게예요 (출퇴근 기록 또는 관리자 조정).' : undefined}
     >
       {shown.map((d, i) => {
         const day = new Date(d.date + 'T00:00:00').getDay()
+        const canRequest = requests != null && d.date > today
+        const status = requests?.find(r => r.assignment_id === d.assignmentId)?.status
         return (
           <Row
             key={i}
+            onClick={canRequest ? () => onRequest?.(d) : undefined}
+            chevron={canRequest}
             label={<>{Number(d.date.slice(5, 7))}월 {Number(d.date.slice(8))}일 <span className={dayColor(day, 'text-label-2')}>{DAY_NAMES[day]}</span></>}
             sub={
               <>
@@ -443,6 +477,9 @@ function WorkDetailList({ kind, details }: { kind: 'upcoming' | 'past'; details:
                 {' · '}
                 <span className={d.isCustomBreak ? 'text-tint' : undefined}>{d.breakMinutes > 0 ? `휴게 ${formatBreakMinutes(d.breakMinutes)}` : '휴게 없음'}</span>
                 {d.shiftName && <> · {d.shiftName}</>}
+                {status === 'pending' && <span className="font-semibold text-warn"> · 변경 요청 중</span>}
+                {status === 'rejected' && <span className="text-label-2"> · 요청이 거절됐어요</span>}
+                {status === 'approved' && <span className="text-tint"> · 요청대로 바뀌었어요</span>}
               </>
             }
             value={`${d.hours}h`}
