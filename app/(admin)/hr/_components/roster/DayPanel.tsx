@@ -1,13 +1,13 @@
 'use client';
 
 import type { RosterNotice } from '@/lib/roster/copyText';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import TimeOfDayField from '@/components/TimeOfDayField';
 import { formatTimeRange, crossesMidnight, shiftRawMinutes, minutesToHours, resolveBreakMinutes } from '@/lib/workhours';
 import { formatBreakMinutes } from '@/lib/utils';
 import type { StaffProfile, RosterShift, RosterAssignment } from '@/types/database';
 import { DAY_NAMES, checkStaffAvailability, shiftTextColor } from '../constants';
-import { toMinutes, MIN_REST_MINUTES } from '@/lib/staffing';
+import { isShiftActiveOn, toMinutes, MIN_REST_MINUTES } from '@/lib/staffing';
 import { prevDate, dayOfWeek } from '@/lib/date';
 import RosterCopyModal from './RosterCopyModal';
 import StaffAddPicker from './StaffAddPicker';
@@ -16,6 +16,13 @@ interface Props {
   dateStr: string;
   shifts: RosterShift[];
   staffList: StaffProfile[];
+  /** 이 팝업에 아직 없는 캐셔 — 후보 아래쪽에 따로 보여 준다 */
+  otherStaff?: StaffProfile[];
+  /** 그날 다른 팝업에 이미 근무가 있으면 그 팝업 이름 */
+  getOtherWork?: (staffId: number, d: string) => string | null;
+  /** 앞뒤 날로 넘기기 — 보고 있는 달력 밖이면 null */
+  onPrevDay: (() => void) | null;
+  onNextDay: (() => void) | null;
   overrides: Record<string, number>;
   violations: Map<number, string[]>;
   getAssigned: (d: string, shiftId: number) => RosterAssignment[];
@@ -42,15 +49,15 @@ interface Props {
 
 /** 날짜 상세 패널 — 파트별 배정 조회/추가/삭제, 개별 시간 수정, 요구 인원 조정, 근무 안내 복사 */
 export default function DayPanel({
-  dateStr, shifts: rawShifts, staffList, overrides, violations,
+  dateStr, shifts: rawShifts, staffList, otherStaff = [], getOtherWork, onPrevDay, onNextDay, overrides, violations,
   getAssigned, getRequired, getShiftLabel, getWeeklyDayCount, onAdd, onRemove, onTimeChange, onBreakChange,
   onRequirementChange, onRequirementReset, closedReason, onToggleClosed, onClearDay, onClose, getShiftOn,
 }: Props) {
   // 이 패널의 파트 시간은 모두 "그 날" 기준 — 주말에는 파트의 주말 시간이 기본값이 된다
-  const shifts = useMemo(
-    () => (getShiftOn ? rawShifts.map(s => getShiftOn(dateStr, s)) : rawShifts),
-    [rawShifts, getShiftOn, dateStr],
-  );
+  // 그날 활성 기간이 아닌 파트는 숨긴다(팝업 기간 밖 근무는 급여에 안 잡힌다). 이미 배정이 있으면 지울 수 있게 남긴다
+  const shifts = rawShifts
+    .filter(s => isShiftActiveOn(s, dateStr) || getAssigned(dateStr, s.id).length > 0)
+    .map(s => getShiftOn?.(dateStr, s) ?? s);
   const day = dayOfWeek(dateStr);
   const isClosed = closedReason !== undefined;
   // 휴무일인데 배정이 남아 있으면 그 사람은 급여가 계산된다 — 휴무 지정이 배정을 자동으로 지우지
@@ -82,8 +89,11 @@ export default function DayPanel({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [onClose, editingTimeId, notice]);
 
-  // 배정 후보: 불합격/퇴사 제외
-  const selectableStaff = staffList.filter(s => s.status === 'confirmed' || s.status === 'candidate');
+  // 배정 후보: 퇴사 제외. 이 팝업 직원이 먼저, 다른 팝업 직원은 그 아래
+  const selectableStaff = [
+    ...staffList.map(staff => ({ staff, other: false })),
+    ...otherStaff.map(staff => ({ staff, other: true })),
+  ].filter(({ staff }) => staff.status !== 'inactive');
 
   const handleCopy = () => {
     // 시간을 고치고 저장을 누르지 않은 채 복사해도 고친 시간이 나가야 한다 — 근무표에도 함께 저장한다
@@ -117,14 +127,20 @@ export default function DayPanel({
     }
   }
 
+  const navBtn = 'w-10 h-10 md:w-7 md:h-7 flex items-center justify-center rounded-lg border-none bg-transparent text-ink-muted text-lg font-bold cursor-pointer hover:bg-canvas-soft disabled:opacity-25 disabled:cursor-default';
+
   return (
     <div ref={panelRef} tabIndex={-1} className="w-full lg:w-[340px] shrink-0 bg-canvas rounded-2xl p-4 shadow-level-1 border border-hairline focus:outline-none">
       {notice && <RosterCopyModal notice={notice} onClose={() => setNotice(null)} />}
       <div className="flex items-center justify-between mb-3">
-        <h3 className="m-0 text-[15px] font-extrabold">
+        <div className="flex items-center gap-1 -ml-1.5">
+        <button type="button" onClick={onPrevDay ?? undefined} disabled={!onPrevDay} aria-label="이전 날" className={navBtn}>‹</button>
+        <h3 className="m-0 text-[15px] font-extrabold whitespace-nowrap">
           {Number(dateStr.slice(5, 7))}월 {Number(dateStr.slice(8))}일
           <span className={`ml-1 ${day === 0 ? 'text-red-400' : day === 6 ? 'text-blue-400' : 'text-ink-muted'}`}>({DAY_NAMES[day]})</span>
         </h3>
+        <button type="button" onClick={onNextDay ?? undefined} disabled={!onNextDay} aria-label="다음 날" className={navBtn}>›</button>
+        </div>
         <div className="flex items-center gap-2">
           {onToggleClosed && (
             <button
@@ -170,12 +186,19 @@ export default function DayPanel({
         </div>
       )}
 
-      {shifts.map((shift, shiftIdx) => {
+      {shifts.length === 0 && (
+        <p className="m-0 py-4 text-center text-[12px] text-ink-muted break-keep">
+          {rawShifts.length === 0 ? '근무 파트가 아직 없어요. 파트 관리에서 먼저 만들어 주세요.' : '이 날 운영하는 파트가 없어요. 팝업 기간 밖이거나 파트 기간이 끝났어요.'}
+        </p>
+      )}
+      {shifts.map((shift) => {
+        const shiftIdx = rawShifts.findIndex(s => s.id === shift.id);
         const assigned = getAssigned(dateStr, shift.id);
         const required = getRequired(dateStr, shift);
         const hasOverride = overrides[`${dateStr}|${shift.id}`] !== undefined;
         const candidates = selectableStaff
-          .map(s => {
+          .filter(({ staff }) => !assigned.some(a => a.staff_id === staff.id))
+          .map(({ staff: s, other }) => {
             const { reasons } = checkStaffAvailability(s, dateStr, shift);
             if (s.max_days_per_week != null && getWeeklyDayCount(s.id, dateStr) >= s.max_days_per_week) {
               reasons.push(`주 ${s.max_days_per_week}일 도달`);
@@ -184,10 +207,12 @@ export default function DayPanel({
             if (prevEnd && toMinutes(shift.start_time) + 24 * 60 - toMinutes(prevEnd) < MIN_REST_MINUTES) {
               reasons.push('전날 야간 근무 (9h 미만 휴식)');
             }
-            return { staff: s, avail: { ok: reasons.length === 0, reasons } };
+            const elsewhere = getOtherWork?.(s.id, dateStr);
+            if (elsewhere) reasons.push(`그날 ${elsewhere} 근무`);
+            return { staff: s, other, avail: { ok: reasons.length === 0, reasons } };
           })
           // 가능한 사람 먼저
-          .sort((a, b) => Number(b.avail.ok) - Number(a.avail.ok));
+          .sort((a, b) => Number(a.other) - Number(b.other) || Number(b.avail.ok) - Number(a.avail.ok));
 
         return (
           <div key={shift.id} className="mb-3 last:mb-0">

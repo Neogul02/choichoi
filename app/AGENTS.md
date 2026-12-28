@@ -64,7 +64,7 @@ export async function myAction(arg: string): Promise<ApiResponse<MyType>> {
 | `shiftRequests.ts` | 근무 변경 요청·승인. **승인 전에는 근무표를 바꾸지 않고**, 요청 뒤 근무표가 달라졌으면 덮어쓰지 않는다 |
 | `popupSetup.ts` · `popupCosts.ts` | 팝업 오픈 준비 목록·지난 팝업 설정 가져오기, 팝업 재료비 |
 | `staff.ts` | 근무자 프로필 CRUD, 상태 변경, 보건증 업로드 |
-| `staffPopups.ts` | 근무자 ↔ 팝업 N:M 배정, 근무 이력 기반 자동 분류 |
+| `staffPopups.ts` | 근무자 ↔ 팝업 N:M 배정, 근무 이력 기반 자동 분류. 팝업에 넣는 쓰기는 모두 `lib/staff-popup-join.ts`를 거친다(근무표 배정도 자동으로 부른다). 그 팝업 직원인지는 `popup_id`만 보지 말고 `lib/staffPopups.ts` `worksAtPopup`으로 판정한다 |
 | `contracts.ts` | 근로계약서 생성·서명·조회 |
 | `workers.ts` | 계정(user_profiles), 역할 부여, 비밀번호, 주민번호 암복호화 경유 |
 | `schedule.ts` | 팝업 이벤트(popup_events) CRUD, 활성 토글 |
