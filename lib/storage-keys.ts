@@ -1,6 +1,7 @@
 // 로그인 상태를 나타내는 localStorage/cookie 키 — password-gate.tsx(로그인)와
 // NavBar.tsx(로그아웃) 양쪽에서 공유하는 단일 소스. 여기 문자열을 바꾸면 두 곳 모두 자동 반영된다.
 import { POS_CART_KEY } from './posCart'
+import { setStaffView } from './staff-view'
 
 export const CASHIER_NAME_KEY = 'choichoi_cashier_name'
 export const POPUP_ID_KEY = 'choichoi_popup_id'
@@ -28,4 +29,5 @@ export function clearChoichoiStorage() {
     sessionStorage.removeItem(POS_CART_KEY)
   } catch { /* ignore */ }
   clearPopupIdCookie()
+  setStaffView(false)
 }

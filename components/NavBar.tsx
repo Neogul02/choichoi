@@ -11,6 +11,7 @@ import { usePresence, type PresenceUser } from '@/hooks/usePresence';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 import { withTimeout } from '@/lib/utils';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import { isStaffView, setStaffView } from '@/lib/staff-view';
 import type { UserAppRole } from '@/types/database';
 import { MY_TODO_EVENT, MY_TODO_KEY, saveMyTodoCount } from '@/lib/myTodo';
 import { CASHIER_NAME_KEY, POPUP_NAME_KEY, APP_ROLE_KEY, WORKER_ROLE_KEY, clearChoichoiStorage } from '@/lib/storage-keys';
@@ -44,12 +45,41 @@ const ALL_NAV_LINKS = [
   { href: '/settings', label: '설정', minRole: 'admin' },
 ] as const;
 
+/** 직원이 못 여는 화면 — 여기서 직원 화면으로 바꾸면 직원의 첫 화면으로 보낸다 */
+const isAdminPath = (path: string) => ALL_NAV_LINKS.some(l => l.minRole === 'admin' && path.startsWith(l.href));
+
+/** 관리자 계정에만 보이는 관리자 ↔ 직원 화면 전환. 글자는 눌렀을 때 바뀔 화면이고, 직원 화면으로 보는 동안은 색을 채운다 */
+function ViewSwitchButton({ staffView, busy, onClick }: { staffView: boolean; busy: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy}
+      title={staffView ? '지금 직원 화면으로 보는 중 — 관리자 화면으로 돌아가기' : '직원에게 보이는 화면으로 바꿔 보기'}
+      className={`shrink-0 flex items-center gap-1 h-8 px-2.5 rounded-full border-none text-[12px] font-semibold whitespace-nowrap cursor-pointer transition-colors duration-150 disabled:opacity-50 ${
+        staffView ? 'bg-label text-white hover:opacity-80' : 'bg-fill text-label-2 hover:text-label'
+      }`}
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <polyline points="17 2 21 6 17 10" />
+        <path d="M3 12V9a3 3 0 0 1 3-3h15" />
+        <polyline points="7 22 3 18 7 14" />
+        <path d="M21 12v3a3 3 0 0 1-3 3H3" />
+      </svg>
+      {staffView ? '관리자 화면' : '직원 화면'}
+    </button>
+  );
+}
+
 const ROLE_RANK: Record<UserAppRole, number> = { user: 0, manager: 1, admin: 2 };
 
 export default function NavBar({ activeCashiers: activeCashiersProp }: { activeCashiers?: PresenceUser[] } = {}) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  // 계정의 역할 그대로 — 직원 화면으로 보는 중이어도 'admin'이라 되돌아오는 버튼이 남는다
   const [role, setRole] = useState<UserAppRole>('user');
+  const [staffView, setStaffViewState] = useState(false);
+  const [switchingView, setSwitchingView] = useState(false);
   // 주방으로 접속했으면 POS 탭을 감춘다 — 주방 인원은 결제를 치지 않는다.
   // localStorage는 서버 렌더 때 없으므로 effect에서 읽어 hydration 불일치를 피한다.
   const [isKitchen, setIsKitchen] = useState(false);
@@ -74,6 +104,7 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
       const cachedRole = localStorage.getItem(APP_ROLE_KEY);
       if (cachedRole === 'admin' || cachedRole === 'manager') setRole(cachedRole);
       if (cachedRole === 'kiosk') setIsKiosk(true);
+      setStaffViewState(isStaffView());
       setIsKitchen(localStorage.getItem(WORKER_ROLE_KEY) === 'kitchen');
       setMyTodo(readTodoCount() ?? 0);
     } catch { /* ignore */ }
@@ -155,13 +186,14 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
     return () => { window.removeEventListener(MY_TODO_EVENT, onChange); clearTimeout(timer); };
   }, []);
 
+  const shownRole: UserAppRole = role === 'admin' && staffView ? 'user' : role;
   const visibleLinks = useMemo(
     () => ALL_NAV_LINKS.filter((l) =>
       isKiosk
         ? l.href === '/attendance'
-        : ROLE_RANK[role] >= ROLE_RANK[l.minRole] && !(isKitchen && l.href === '/pos'),
+        : ROLE_RANK[shownRole] >= ROLE_RANK[l.minRole] && !(isKitchen && l.href === '/pos'),
     ),
-    [role, isKitchen, isKiosk]
+    [shownRole, isKitchen, isKiosk]
   );
 
   // 폰에서 탭이 넘치면 지금 화면의 탭이 보이게 민다 — '설정'에 있어도 탭이 잘려 어디인지 알 수 없었다
@@ -191,6 +223,16 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
       else delete document.documentElement.dataset.navCollapsed;
       return next;
     });
+  };
+
+  // 서버가 내려준 데이터·캐시가 모두 역할에 묶여 있어 새로 띄운다
+  const switchView = () => {
+    setSwitchingView(true);
+    const next = !staffView;
+    setStaffView(next);
+    try { sessionStorage.removeItem(MY_TODO_KEY); } catch { /* ignore */ }
+    const path = window.location.pathname;
+    hardNavigate(next && isAdminPath(path) ? (isKitchen ? '/schedule' : '/pos') : path);
   };
 
   const confirmLogout = () => {
@@ -248,6 +290,7 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
 
                   {/* 모바일 전용 우측 액션 */}
                   <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+                    {role === 'admin' && <ViewSwitchButton staffView={staffView} busy={switchingView} onClick={switchView} />}
                     {/* PWA(홈 화면 앱)에는 브라우저 새로고침 UI가 없어 전체 리로드 버튼 제공 */}
                     <button
                       onClick={() => window.location.reload()}
@@ -307,6 +350,7 @@ export default function NavBar({ activeCashiers: activeCashiersProp }: { activeC
                   {/* 데스크탑 전용 우측 액션 */}
                   <div className="hidden lg:flex items-center gap-2">
                     <div className="w-px h-5 bg-separator shrink-0" />
+                    {role === 'admin' && <ViewSwitchButton staffView={staffView} busy={switchingView} onClick={switchView} />}
                     <button
                       onClick={() => setShowLogoutConfirm(true)}
                       title="로그아웃"

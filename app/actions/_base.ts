@@ -1,6 +1,7 @@
 import { after } from 'next/server';
 import { cookies } from 'next/headers';
 import { ADMIN_CODE_COOKIE, claimedRole, isAdminCodePending } from '@/lib/auth-role';
+import { STAFF_VIEW_COOKIE, roleInView } from '@/lib/staff-view';
 import { createSupabaseServerClient } from '@/lib/supabase-server';
 import { reportError } from '@/lib/error-report';
 import type { ApiResponse } from '@/types/api';
@@ -72,7 +73,7 @@ export async function wrap<T>(fn: () => Promise<T>): Promise<ApiResponse<T>> {
 export async function getAuthUser(): Promise<{
   id: string;
   email: string | null;
-  /** 권한 판단용 역할. 2차 코드를 통과하지 않은 admin은 null(일반 user) */
+  /** 권한 판단용 역할. 2차 코드를 통과하지 않았거나 '직원 화면 보기'를 켠 admin은 null(일반 user) */
   role: string | null;
   /** 계정에 부여된 역할(2차 코드 반영 전) — 권한 판단에 쓰지 말 것. 로그인 단계의 근무지 판정 등에만 */
   accountRole: string | null;
@@ -87,11 +88,12 @@ export async function getAuthUser(): Promise<{
   const claims = data?.claims;
   if (!claims?.sub) return null;
   const meta = (claims.user_metadata ?? {}) as Record<string, unknown>;
-  const adminCodePending = await isAdminCodePending(claims, (await cookies()).get(ADMIN_CODE_COOKIE)?.value);
+  const cookieStore = await cookies();
+  const adminCodePending = await isAdminCodePending(claims, cookieStore.get(ADMIN_CODE_COOKIE)?.value);
   return {
     id: claims.sub,
     email: (claims.email as string | undefined) ?? null,
-    role: adminCodePending ? null : claimedRole(claims),
+    role: adminCodePending ? null : roleInView(claimedRole(claims), cookieStore.get(STAFF_VIEW_COOKIE)?.value),
     accountRole: claimedRole(claims),
     adminCodePending,
     sessionId: (claims.session_id as string | undefined) ?? null,
