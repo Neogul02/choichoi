@@ -4,7 +4,7 @@ import { WITHHOLDING_LABEL } from './payroll-deductions'
 import type { StaffDayDetail, StaffPayEstimateInfo } from '@/app/actions/payroll'
 
 const day = (date: string, paidMinutes: number): StaffDayDetail => ({
-  date, shiftName: '오전', startTime: '10:00', endTime: '18:00', hours: paidMinutes / 60,
+  assignmentId: 1, date, shiftName: '오전', startTime: '10:00', endTime: '18:00', hours: paidMinutes / 60,
   rawMinutes: paidMinutes + 60, breakMinutes: 60, paidMinutes, isCustomTime: false, isCustomBreak: false,
 })
 const info = (o: Partial<StaffPayEstimateInfo> = {}): StaffPayEstimateInfo =>

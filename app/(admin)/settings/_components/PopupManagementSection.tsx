@@ -1,6 +1,6 @@
 'use client';
 
-import { syncRangeEnd, syncRangeStart } from '@/lib/date';
+import { kstToday, syncRangeEnd, syncRangeStart } from '@/lib/date';
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -10,6 +10,7 @@ import {
 } from '@/app/actions/schedule';
 import type { PopupEvent } from '@/types/database';
 import { DAY_NAMES, DEFAULT_WEEKEND_DAYS } from '@/lib/staffing';
+import PopupPrepPanel from './PopupPrepPanel';
 import PopupClosedDaysPanel from './PopupClosedDaysPanel';
 import { ListSkeleton } from '@/components/Skeleton';
 import { Group, Row, FieldRow, Switch } from '@/components/ios';
@@ -54,7 +55,7 @@ function validateForm(form: EventForm): string | null {
   return null;
 }
 
-export default function PopupManagementSection() {
+export default function PopupManagementSection({ openPopupId }: { openPopupId?: number }) {
   const [events, setEvents] = useState<PopupEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
@@ -69,11 +70,21 @@ export default function PopupManagementSection() {
   const [sheet, setSheet] = useState<{ mode: 'create' } | { mode: 'edit'; id: number } | null>(null);
   const [closedCounts, setClosedCounts] = useState<Record<number, number>>({});
 
+  const startEdit = (ev: PopupEvent) => {
+    setInlineEdits(p => ({ ...p, [ev.id]: { name: ev.name, startDate: ev.start_date, endDate: ev.end_date, feePercent: ev.fee_percent != null ? String(Number(ev.fee_percent)) : '', weekendDays: ev.weekend_days ?? DEFAULT_WEEKEND_DAYS, holidaysAsWeekend: ev.holidays_as_weekend ?? true } }));
+  };
+
   useEffect(() => {
     fetchPopupEvents().then(res => {
-      if (res.success && res.data) setEvents(res.data);
+      if (res.success && res.data) {
+        setEvents(res.data);
+        const target = res.data.find(e => e.id === openPopupId);
+        if (target) { startEdit(target); setSheet({ mode: 'edit', id: target.id }); }
+      }
       setIsLoading(false);
     });
+    // 처음 한 번만 — 닫은 시트가 다시 열리지 않게
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 패널을 펼쳐 조회한 팝업의 휴무일 개수만 배지로 표시한다 — 목록을 그릴 때마다 팝업 50개의
@@ -103,10 +114,6 @@ export default function PopupManagementSection() {
   };
 
   // ── 인라인 수정 ────────────────────────────────────────
-  const startEdit = (ev: PopupEvent) => {
-    setInlineEdits(p => ({ ...p, [ev.id]: { name: ev.name, startDate: ev.start_date, endDate: ev.end_date, feePercent: ev.fee_percent != null ? String(Number(ev.fee_percent)) : '', weekendDays: ev.weekend_days ?? DEFAULT_WEEKEND_DAYS, holidaysAsWeekend: ev.holidays_as_weekend ?? true } }));
-  };
-
   const cancelEdit = (id: number) => {
     setInlineEdits(p => { const n = { ...p }; delete n[id]; return n; });
   };
@@ -231,6 +238,17 @@ export default function PopupManagementSection() {
           onClose={closeSheet}
           action={<SheetAction form="popup-sheet-form" disabled={busy}>{busy ? '저장 중' : sheet.mode === 'create' ? '추가' : '저장'}</SheetAction>}
         >
+          {/* 아직 열지 않은 팝업은 빠진 준비부터 보여준다 */}
+          <div className="flex flex-col gap-6 pt-2 empty:hidden">
+            {editing && (editing.start_date >= kstToday() || editing.is_active === false) && editing.end_date >= kstToday() && (
+              <PopupPrepPanel
+                popup={editing}
+                others={events.filter(e => e.id !== editing.id)}
+                onTurnOn={() => handleToggle(editing)}
+                onCopied={next => { setEvents(p => p.map(e => (e.id === next.id ? next : e))); updateDraft({ feePercent: next.fee_percent != null ? String(Number(next.fee_percent)) : '', weekendDays: next.weekend_days ?? DEFAULT_WEEKEND_DAYS, holidaysAsWeekend: next.holidays_as_weekend ?? true }); }}
+              />
+            )}
+          </div>
           <form
             id="popup-sheet-form"
             className="flex flex-col gap-6 pt-2"

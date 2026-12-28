@@ -12,6 +12,7 @@ import { HOURS, buildHourlyDataWithDaily, mergeManualHourlyData } from '@/app/(a
 import { CHART_GRID_STROKE, CHART_TICK_STYLE, CHART_VALUE_LABEL_STYLE, CHART_ACCENT_PRIMARY, CHART_ACCENT_PRIMARY_SOFT, CHART_ACCENT_GOLD } from '@/app/(admin)/stats/_lib/chartTheme';
 import { getPopupPeriod } from '@/lib/popupPeriod';
 import ChartTooltipCard from './ChartTooltipCard';
+import PopupProfitCard from './PopupProfitCard';
 import PopupPicker from './PopupPicker';
 import type { DayLabel } from '@/app/(admin)/stats/_lib/dayofweek';
 import type { MenuSalesItem, DailySalesItem, ManualHourlyEntry, ManualDailyHourlyEntry } from '@/types/api';
@@ -322,6 +323,8 @@ export default function PopupStatsSection({
                     PDF 보고서 생성
                   </button>
                 </div>
+
+                {period.status !== '예정' && <PopupProfitCard popup={selectedPopup} dailySales={popupDailySales} />}
 
                 {/* 핵심 지표 — 6칸을 한 그리드로 두어 모바일 2열에서 빈칸 없이 채운다 (sm 이상은 3열 2줄로 동일) */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-2">

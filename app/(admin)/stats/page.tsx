@@ -1,6 +1,9 @@
+import { Suspense } from 'react';
 import StatsPageClient from './_components/StatsPageClient';
 import { fetchMonthlySalesCalendar, fetchManualSalesForMonth, fetchTodaysSalesForStats, fetchTodaysSalesByPopupForStats } from '@/app/actions/stats';
 import { fetchPopupEvents } from '@/app/actions/schedule';
+import { queryAdminTodos } from '@/lib/admin-todo-queries';
+import AdminTodoCard from './_components/AdminTodoCard';
 import { kstNow } from '@/lib/date';
 import type { CalendarSalesData, ManualSalesEntry } from '@/types/api';
 
@@ -26,6 +29,18 @@ async function getStatsBootstrap() {
   ]);
 }
 
+// 할 일은 본문과 따로 흘려보낸다 — 여러 표를 읽어서 매출보다 늦게 나와도 매출 화면을 붙잡지 않게
+async function AdminTodos() {
+  let todos: Awaited<ReturnType<typeof queryAdminTodos>>;
+  try {
+    todos = await queryAdminTodos();
+  } catch (e) {
+    console.error('[stats] 오늘 할 일 조회 실패', e);
+    return <p className="m-0 mb-3 md:mb-4 px-1 text-[13px] text-ink-muted">오늘 할 일을 불러오지 못했어요. 새로고침해 주세요.</p>;
+  }
+  return <AdminTodoCard todos={todos} />;
+}
+
 export default async function StatsPage() {
   const [summaryRes, calRes, manualRes, popupsRes, todayPopupsRes] = await getStatsBootstrap();
 
@@ -40,6 +55,7 @@ export default async function StatsPage() {
   // 실패한 항목은 null로 내려 클라이언트 훅이 기존 경로로 재조회하게 한다
   return (
     <StatsPageClient
+      todoSlot={<Suspense fallback={<div className="mb-3 md:mb-4 h-[104px] rounded-xl skeleton" />}><AdminTodos /></Suspense>}
       initialSummary={summaryRes.success ? summaryRes.data ?? null : null}
       initialOrders={null}
       initialCalendar={initialCalendar}

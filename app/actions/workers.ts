@@ -1,5 +1,6 @@
 'use server'
 
+import { missingProfileItems } from '@/lib/myTodo'
 import { after } from 'next/server'
 import { cookies } from 'next/headers'
 
@@ -64,6 +65,29 @@ async function withSignedFiles(p: UserProfile): Promise<UserProfile> {
     signStoragePath(HEALTH_CERT_BUCKET, healthCertPath(p.health_cert_url)),
   ])
   return { ...p, avatar_url, health_cert_url, kakao_id: undefined, kakao_linked: !!p.kakao_id, kakao_available: kakaoEnabled() }
+}
+
+/** MY 탭 빨간 점에 쓸 할 일 개수 — 서명할 계약서 + 비어 있는 내 정보. 관리자·키오스크는 0 */
+export async function getMyTodoCount(): Promise<ApiResponse<number>> {
+  return wrap(async () => {
+    const user = await requireAuth()
+    if (user.role === 'admin' || user.role === 'kiosk') return 0
+    const [profileRes, staffRes] = await Promise.all([
+      supabaseAdmin.from('user_profiles').select('phone, bank_name, bank_account, health_cert_url, resident_reg_no_masked').eq('id', user.id).maybeSingle(),
+      supabaseAdmin.from('staff_profiles').select('id').eq('user_profile_id', user.id),
+    ])
+    if (profileRes.error) throw new Error(profileRes.error.message)
+    if (staffRes.error) throw new Error(staffRes.error.message)
+    const staffIds = (staffRes.data ?? []).map(s => s.id)
+    let unsigned = 0
+    if (staffIds.length > 0) {
+      const { count, error } = await supabaseAdmin
+        .from('contracts').select('id', { count: 'exact', head: true }).in('worker_id', staffIds).is('worker_signed_at', null)
+      if (error) throw new Error(error.message)
+      unsigned = count ?? 0
+    }
+    return unsigned + (profileRes.data ? missingProfileItems(profileRes.data).length : 0)
+  })
 }
 
 export async function getMyProfile(): Promise<ApiResponse<UserProfile>> {

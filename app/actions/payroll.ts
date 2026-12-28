@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin-client'
 import type { ApiResponse } from '@/types/api'
 import type { StaffRole } from '@/types/database'
 import { paidMinutes, shiftRawMinutes, minutesToHours, resolveBreakMinutes, formatTimeRange } from '@/lib/workhours'
+import { kstToday } from '@/lib/date'
 import { DAY_NAMES as DAY_KO } from '@/lib/staffing'
 import { decryptResidentId } from '@/lib/pii-crypto'
 import { isDefaultDeduction, splitSocialInsurance, type DefaultDeduction } from '@/lib/payroll-deductions'
@@ -88,6 +89,8 @@ export async function fetchStaffAssignmentsInRange(
 }
 
 export interface StaffDayDetail {
+  /** 배정 id — 근무 변경 요청이 어느 근무인지 가리킨다 */
+  assignmentId: number
   date: string
   shiftName: string
   startTime: string
@@ -131,7 +134,7 @@ export async function fetchStaffMonthlyDetail(
 
     const { data, error } = await supabaseAdmin
       .from('roster_assignments')
-      .select('work_date, shift_id, start_time, end_time, break_minutes, roster_shifts!roster_assignments_shift_id_fkey(name, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes), popup_events(start_date, end_date)')
+      .select('id, work_date, shift_id, start_time, end_time, break_minutes, roster_shifts!roster_assignments_shift_id_fkey(name, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes), popup_events(start_date, end_date)')
       .eq('staff_id', staffId)
       .gte('work_date', from)
       .lte('work_date', to)
@@ -177,7 +180,7 @@ export async function fetchStaffPopupDetail(
 
     const { data, error } = await supabaseAdmin
       .from('roster_assignments')
-      .select('work_date, shift_id, start_time, end_time, break_minutes, roster_shifts!roster_assignments_shift_id_fkey(name, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes)')
+      .select('id, work_date, shift_id, start_time, end_time, break_minutes, roster_shifts!roster_assignments_shift_id_fkey(name, start_time, end_time, break_minutes, weekend_start_time, weekend_end_time, weekend_break_minutes)')
       .eq('staff_id', staffId)
       .eq('popup_id', popupId)
       .order('work_date', { ascending: true })
@@ -192,6 +195,7 @@ export async function fetchStaffPopupDetail(
 }
 
 type AssignmentDetailRow = {
+  id: number
   work_date: string
   start_time: string | null
   end_time: string | null
@@ -211,6 +215,7 @@ function mapAssignmentsToDetails(rows: AssignmentDetailRow[]): StaffDayDetail[] 
     const breakMinutes = resolveBreakMinutes(a.break_minutes, shift?.break_minutes)
     const paid = paidMinutes(startTime, endTime, a.break_minutes, shift?.break_minutes)
     return {
+      assignmentId: a.id,
       date: a.work_date,
       shiftName: shift?.name ?? formatTimeRange(startTime, endTime),
       startTime: startTime.slice(0, 5),
@@ -590,6 +595,35 @@ export async function fetchPopupPayroll(popupId: number): Promise<ApiResponse<Po
     if (isNextInternalControlFlowError(err)) throw err
     return { success: false, error: String(err) }
   }
+}
+
+/** 팝업의 오늘까지 캐셔 기본급 합계 — 통계 '팝업 손익'. 아직 오지 않은 근무는 매출도 없으니 넣지 않는다 */
+export async function fetchPopupLaborCost(popupId: number): Promise<ApiResponse<{ cost: number; hours: number; missingRate: string[] }>> {
+  return wrap(async () => {
+    await requireAdmin()
+    if (!Number.isInteger(popupId) || popupId <= 0) throw new Error('팝업 ID가 올바르지 않습니다.')
+    const { data: popup, error: popupError } = await supabaseAdmin.from('popup_events').select('start_date, end_date').eq('id', popupId).maybeSingle()
+    if (popupError) throw new Error(popupError.message)
+    if (!popup) throw new Error('팝업을 찾을 수 없습니다.')
+    const today = kstToday()
+    const { data, error } = await supabaseAdmin
+      .from('roster_assignments')
+      .select(PAYROLL_ASSIGNMENT_COLUMNS)
+      .eq('popup_id', popupId)
+      .gte('work_date', popup.start_date)
+      .lte('work_date', popup.end_date < today ? popup.end_date : today)
+    if (error) throw new Error(error.message)
+    const totals = sumPaidByStaff((data ?? []) as PayrollAssignmentRow[])
+    const { data: staff, error: staffError } = totals.size === 0 ? { data: [], error: null } : await supabaseAdmin
+      .from('staff_profiles').select('id, name, phone, bank_name, bank_account, hourly_rate').in('id', [...totals.keys()])
+    if (staffError) throw new Error(staffError.message)
+    const rows = buildPayrollRows(totals, new Map((staff ?? []).map(s => [s.id, s])))
+    return {
+      cost: rows.reduce((sum, r) => sum + (r.totalPay ?? 0), 0),
+      hours: Math.round(rows.reduce((sum, r) => sum + r.totalHours, 0) * 10) / 10,
+      missingRate: rows.filter(r => r.totalPay == null).map(r => r.name),
+    }
+  })
 }
 
 // ────────────────────────────────────────────────────────────────

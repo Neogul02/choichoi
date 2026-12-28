@@ -4,7 +4,8 @@ import { shiftCopyLine, assignmentCopyLine } from '@/lib/roster/copyText';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { showMsg } from '@/lib/toast';
 import ConfirmDialog from '@/components/ConfirmDialog';
-import { clearRosterRange, copyPreviousWeek } from '@/app/actions/roster';
+import { planFixedDays } from '@/lib/roster/fixedDays';
+import { clearRosterRange, copyPreviousWeek, fillKitchenFixedDays } from '@/app/actions/roster';
 import type { RosterUnit } from '@/app/actions/roster';
 import type { InitialRoster } from './HrPageClient';
 import { ALL_POPUPS, isAllPopups, keptSuffix, hasWeekendTimes, shiftTimesOn } from '@/lib/roster/query-helpers';
@@ -114,7 +115,7 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
   const [showShiftManage, setShowShiftManage] = useState(false);
   const [showBulkEdit, setShowBulkEdit] = useState(false);
   const [dropTarget, setDropTarget] = useState<{ dateStr: string; staffId: number; x: number; y: number } | null>(null);
-  const [confirmAction, setConfirmAction] = useState<'copyPrevWeek' | 'clear' | 'clearDay' | null>(null);
+  const [confirmAction, setConfirmAction] = useState<'copyPrevWeek' | 'fillFixed' | 'clear' | 'clearDay' | null>(null);
 
   // 현재 단위 소속 직원만 (주방 전체 / 해당 팝업 캐셔 / 캐셔 전체 보기는 팝업 무관 전원)
   const unitStaff = useMemo(
@@ -276,6 +277,27 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
     }
   };
 
+  // 주방 고정 요일 채우기 — 확인 창에 누구를 며칠 넣는지 먼저 보여준다(서버가 같은 기준으로 다시 계산한다)
+  const fixedPlan = useMemo(
+    () => confirmAction === 'fillFixed' ? planFixedDays(unitStaff, shifts, assignments, { from: targetFrom, to: targetTo }, kstToday()) : [],
+    [confirmAction, unitStaff, shifts, assignments, targetFrom, targetTo],
+  );
+  const handleFillFixed = () => {
+    if (!unitStaff.some(s => s.status === 'confirmed' && s.preferred_days.length > 0)) {
+      showMsg('고정 요일을 정한 주방 직원이 없어요. 직원 정보에서 고정 근무 요일을 먼저 골라 주세요');
+      return;
+    }
+    if (targetTo < kstToday()) { showMsg('지난 기간은 채우지 않아요. 이번 달이나 다음 달로 옮겨 주세요'); return; }
+    setConfirmAction('fillFixed');
+  };
+  const runFillFixed = async () => {
+    setConfirmAction(null);
+    const r = await fillKitchenFixedDays(targetFrom, targetTo);
+    if (!r.success || !r.data) { showMsg(`오류: ${r.error}`); return; }
+    showMsg(r.data.added === 0 ? '새로 채울 근무가 없어요' : `근무 ${r.data.added}건을 채웠어요`);
+    await loadRange();
+  };
+
   // 주간 근무 안내 텍스트 복사 — DayPanel의 일간 복사와 같은 포맷으로 7일치, 배정 없는 날은 생략
   const handleCopyWeekText = async () => {
     if (!weekStart) return;
@@ -402,6 +424,21 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
           danger: false,
           onConfirm: runCopyPrevWeek,
         };
+      case 'fillFixed': {
+        const lines = unitStaff.flatMap(s => {
+          const n = fixedPlan.filter(p => p.staff_id === s.id).length;
+          return n === 0 ? [] : [`${s.name} ${[...s.preferred_days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DAY_NAMES[d]).join('·')} ${n}일`];
+        });
+        return {
+          title: fixedPlan.length === 0 ? '새로 채울 근무가 없어요' : `${targetLabel} 주방 근무 ${fixedPlan.length}건을 채울까요?`,
+          description: fixedPlan.length === 0
+            ? '고정 요일마다 이미 근무가 들어 있어요.'
+            : `${lines.join('\n')}\n\n오늘 이후만 채우고, 이미 근무가 있는 날은 그대로 둬요. 채운 날 안 나온 사람은 급여 정산에 '출근 기록 없음'으로 표시되니 지급 전에 빼 주세요.`,
+          confirmLabel: fixedPlan.length === 0 ? '확인' : '채우기',
+          danger: false,
+          onConfirm: fixedPlan.length === 0 ? () => setConfirmAction(null) : runFillFixed,
+        };
+      }
       case 'clearDay':
         return {
           title: `${selectedDate ? `${Number(selectedDate.slice(5, 7))}월 ${Number(selectedDate.slice(8))}일` : ''} 배정을 모두 삭제할까요?`,
@@ -500,6 +537,7 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
           syncCursorToDate={syncCursorToDate}
           onCopyPrevWeek={handleCopyPrevWeek}
           onCopyWeekText={handleCopyWeekText}
+          onFillFixedDays={unit.staffRole === 'kitchen' ? handleFillFixed : undefined}
           onShareWeekImage={handleShareWeekImage}
           onClearRoster={handleClearRoster}
           onShowBulkEdit={() => setShowBulkEdit(true)}

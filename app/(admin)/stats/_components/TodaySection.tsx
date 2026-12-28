@@ -59,7 +59,7 @@ export default function TodaySection({ initialPopups }: Props) {
     <div className="mt-4">
       <SectionHeader
         title="오늘 현황"
-        right={<span className="text-[11px] text-ink-faint">POS 결제 기준</span>}
+        right={<span className="text-[11px] text-ink-faint">{popups.some(p => p.corrected) ? '전산 입력 포함' : 'POS 대략'}</span>}
       />
 
       {chips.length > 1 && (

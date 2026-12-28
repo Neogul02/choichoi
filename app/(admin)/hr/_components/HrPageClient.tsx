@@ -57,6 +57,10 @@ interface Props {
   /** user_profiles.id → 주민등록번호 13자리 원문 (admin 전용 경로에서만 내려온다) */
   initialResidentIds: Record<string, string>;
   initialRoster: InitialRoster | null;
+  /** 처음 열 오른쪽 탭 — 모르는 값이면 근무 배정 */
+  initialTab?: string;
+  /** 급여 정산을 이 팝업으로 연다 */
+  initialPayrollPopupId?: number;
 }
 
 const RIGHT_TABS: { key: RightTab; label: string }[] = [
@@ -68,7 +72,7 @@ const RIGHT_TABS: { key: RightTab; label: string }[] = [
 
 // 초기 데이터는 서버 컴포넌트(page.tsx)가 렌더 시점에 병렬 조회해 props로 내려준다
 // — 클라이언트 마운트 후 서버 액션 직렬 워터폴(6회 왕복)을 없애기 위함
-export default function HrPageClient({ initialStaff, initialUserProfiles, initialPopups, initialShifts, initialContractedIds, initialStaffPopupAssignments, initialResidentIds, initialRoster }: Props) {
+export default function HrPageClient({ initialStaff, initialUserProfiles, initialPopups, initialShifts, initialContractedIds, initialStaffPopupAssignments, initialResidentIds, initialRoster, initialTab, initialPayrollPopupId }: Props) {
   // 달력·급여 패널과 등록 모달은 구체 역할만 받으므로, '전체' 뷰에서도 마지막 선택 역할을 유지
   const [concreteRole, setConcreteRole] = useState<StaffRole>('cashier');
   // 스케줄 달력·캐셔 단위 필터에는 활성 팝업만 노출
@@ -144,7 +148,7 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
   const [editingStaff, setEditingStaff] = useState<StaffProfile | null>(null);
 
   // 우측 패널 탭
-  const [rightTab, setRightTab] = useState<RightTab>('roster');
+  const [rightTab, setRightTab] = useState<RightTab>(RIGHT_TABS.find(t => t.key === initialTab)?.key ?? 'roster');
   // lg 미만(폰·아이패드 세로): 직원 목록과 오른쪽 탭을 위쪽 탭 하나로 바꿔 가며 본다 — 목록이 위에 쌓여 탭까지 한참 내려가던 문제
   const [mobilePane, setMobilePane] = useState<'staff' | 'right'>('right');
 
@@ -510,6 +514,7 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
               : rightTab === 'payroll'
                 ? <PayrollPanel
                     defaultRole={concreteRole}
+                    initialPopupId={initialPayrollPopupId}
                     onRetire={async (staffId) => {
                       const r = await updateStaffStatus(staffId, 'inactive');
                       if (r.success && r.data) {

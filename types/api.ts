@@ -9,6 +9,8 @@ export interface ApiResponse<T = unknown> {
 export interface TodaysSales {
   totalOrders: number;
   totalRevenue: number;
+  /** 전산에서 가져와 입력한 값이 섞였는지 — 통계 화면에서만 채운다 */
+  corrected?: boolean;
 }
 
 /** 통계탭 "날짜별 상세" — 팝업 하나의 지난 하루 (합계는 정정 반영, 시간대는 lib/dayDetail 규칙) */
@@ -63,6 +65,8 @@ export interface DayPopupSales {
   popupName: string;
   revenue: number;
   orders: number;
+  /** 전산에서 가져와 입력한 값이면 true */
+  corrected?: boolean;
 }
 
 export interface CalendarSalesData {
@@ -116,6 +120,8 @@ export interface DailySalesItem {
   date: string;
   revenue: number;
   orderCount: number;
+  /** 전산에서 가져와 입력한 값이면 true */
+  corrected?: boolean;
 }
 
 // ── Inventory ─────────────────────────────────────────────────────────────────
