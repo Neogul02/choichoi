@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import NavBar from '@/components/NavBar';
 import { kstToday } from '@/lib/date';
@@ -40,6 +40,18 @@ export default function StatsPageClient({ todoSlot, initialSummary, initialOrder
   const { calendarMonth, calendarSales, isLoading: isCalendarLoading, changeMonth, refresh: refreshCalendar, saveDay, removeDay } = useCalendar(initialCalendar);
   const { popupEvents, selectedPopupId, setSelectedPopupId, popupMenuBreakdown, popupDailySales, popupRawOrders, manualHourlyEntries, manualDailyHourly, isLoading: isPopupStatsLoading, refreshPopupStats } = usePopupStats(initialPopupEvents, popupOpen);
 
+  const analysisRef = useRef<HTMLDivElement>(null);
+  const [analysisJump, setAnalysisJump] = useState(0);
+  const openPopupAnalysis = (popupId: number) => {
+    setSelectedPopupId(popupId);
+    setPopupOpen(true);
+    setAnalysisJump(n => n + 1);
+  };
+  // 펼친 뒤에 옮긴다 — 접힌 높이로 계산하면 화면 아래쪽에 걸려 멈춘다
+  useEffect(() => {
+    if (analysisJump > 0) analysisRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [analysisJump]);
+
   const todayStr = kstToday();
   const todayRevenue = useMemo(() => todayOrders.reduce((sum, o) => sum + Number(o.total_price ?? 0), 0), [todayOrders]);
 
@@ -73,10 +85,11 @@ export default function StatsPageClient({ todoSlot, initialSummary, initialOrder
             saveDay={saveDay}
             removeDay={removeDay}
             onPopupSaved={() => { refreshCalendar(); refreshPopupStats(); }}
+            onOpenPopup={openPopupAnalysis}
           />
 
           {/* ③ 팝업 분석 — 펼칠 때만 조회(팝업 하나에 7개 조회) */}
-          <div className="lg:col-span-2 bg-canvas rounded-xl p-4 md:p-5 shadow-level-1 border border-hairline">
+          <div ref={analysisRef} className={`scroll-mt-32 lg:col-span-2 bg-canvas rounded-xl p-4 md:p-5 shadow-level-1 border border-hairline ${popupOpen ? 'min-h-[80dvh]' : ''}`}>
             {popupOpen ? (
               <>
                 <button type="button" onClick={() => setPopupOpen(false)} className="float-right bg-transparent border-none text-[11px] font-semibold text-ink-faint cursor-pointer hover:text-ink-muted">접기 ▴</button>

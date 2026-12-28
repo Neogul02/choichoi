@@ -14,10 +14,12 @@ import type { StaffProfileInput } from '@/app/actions/staff';
 import type { UserProfile } from '@/app/actions/workers';
 import type { RosterUnit, RosterMonthData } from '@/app/actions/roster';
 import { fetchContractedStaffIds, type ContractedPair } from '@/app/actions/contracts';
-import { assignStaffToPopup, classifyStaffByPopupSchedule, fetchStaffPopupAssignments } from '@/app/actions/staffPopups';
+import { assignStaffToPopup } from '@/app/actions/staffPopups';
 import type { StaffProfile, StaffStatus, StaffRole, RosterShift, PopupEvent, PopupClosedDay, StaffPopupAssignment } from '@/types/database';
 import StaffFormModal from './StaffFormModal';
-import RosterCalendar from './RosterCalendar';
+import RosterCalendar, { type RosterFocus } from './RosterCalendar';
+import { homePopupAfterJoin, worksAtPopup, type StaffPopupMap } from '@/lib/staffPopups';
+import { kstToday } from '@/lib/date';
 import PayrollPanel from './PayrollPanel';
 import ContractsPanel from './ContractsPanel';
 import HiringPanel from './HiringPanel';
@@ -107,7 +109,7 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
   // 다른 팝업 근무자가 안 보여 혼동을 준다는 피드백으로 편의 기본값 제거, 필요 시 직접 선택)
   const [popupFilter, setPopupFilter] = useState<PopupScope>('all');
   const [staffPopupAssignments, setStaffPopupAssignments] = useState<StaffPopupAssignment[]>(initialStaffPopupAssignments);
-  const staffPopupMap = useMemo(() => {
+  const staffPopupMap = useMemo<StaffPopupMap>(() => {
     const map = new Map<number, Set<number>>();
     for (const a of staffPopupAssignments) {
       if (!map.has(a.staff_id)) map.set(a.staff_id, new Set());
@@ -129,14 +131,31 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
     () => {
       if (popupFilter === 'all') return staffList;
       if (popupFilter === 'none') return staffList.filter(isUnassigned);
-      return staffList.filter(s => s.popup_id === popupFilter || staffPopupMap.get(s.id)?.has(popupFilter));
+      // 주방은 팝업에 속하지 않고 모든 팝업 일을 하므로 늘 함께 보여준다
+      return staffList.filter(s => s.staff_role === 'kitchen' || worksAtPopup(s, popupFilter, staffPopupMap));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [staffList, popupFilter, staffPopupMap],
   );
   // 팝업을 실제로 하나 고른 경우에만 쓰이는 id — '전체 팝업'·'미배정'에서는 null
   const selectedPopupId = typeof popupFilter === 'number' ? popupFilter : null;
-  const importFromPopup = useModal();
+  const importFromPopup = useModal<number>(); // 직원을 추가할 팝업 id
+
+  // 서버(joinStaffToPopup)와 같은 기준으로 화면의 소속도 맞춘다 — 다시 불러오지 않아도 후보·목록에 바로 나온다
+  const handleStaffPlaced = useCallback((staffId: number, popupId: number) => {
+    const target = initialPopups.find(p => p.id === popupId);
+    if (!target) return;
+    setStaffPopupAssignments(prev => prev.some(a => a.staff_id === staffId && a.popup_id === popupId)
+      ? prev
+      : [...prev, { id: -staffId, staff_id: staffId, popup_id: popupId, created_at: new Date().toISOString() }]);
+    if (staffPopupMap.get(staffId)?.has(popupId)) return;
+    setStaffList(prev => prev.map(s => s.id === staffId && s.staff_role === 'cashier'
+      ? { ...s, popup_id: homePopupAfterJoin(s.popup_id, target, initialPopups, kstToday()) } : s));
+  }, [initialPopups, staffPopupMap]);
+
+  // 팝업을 골라 보는 중이면 그 팝업 기준으로 소속·계약서를 보여준다(여러 팝업에서 일하는 사람)
+  const viewedPopupId = (s: StaffProfile) =>
+    s.staff_role === 'cashier' && selectedPopupId !== null ? selectedPopupId : s.popup_id;
 
   // 역할·팝업·상태·검색 필터 + 컬럼 정렬
   const {
@@ -146,6 +165,23 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
   } = useStaffFilters(popupScopedStaff, allShifts);
   const form = useModal();
   const [editingStaff, setEditingStaff] = useState<StaffProfile | null>(null);
+
+  // 달력에 보여 줄 팝업 — 왼쪽에서 팝업을 고르거나 구인 탭에서 '배정하기'를 누르면 바뀐다
+  const [rosterFocus, setRosterFocus] = useState<RosterFocus | null>(
+    initialTab === 'roster' && initialPayrollPopupId ? { popupId: initialPayrollPopupId } : null,
+  );
+  const handlePopupFilter = (value: PopupScope) => {
+    setPopupFilter(value);
+    if (typeof value !== 'number') return;
+    setConcreteRole('cashier');
+    if (roleFilter === 'kitchen') setRoleFilter('all');
+    setRosterFocus({ popupId: value });
+  };
+  const openRosterAt = (popupId: number, date: string) => {
+    setConcreteRole('cashier');
+    setRosterFocus({ popupId, date });
+    setRightTab('roster');
+  };
 
   // 우측 패널 탭
   const [rightTab, setRightTab] = useState<RightTab>(RIGHT_TABS.find(t => t.key === initialTab)?.key ?? 'roster');
@@ -158,7 +194,8 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
 
   const contract = useModal<StaffProfile>();
   const contractsList = useModal<StaffProfile>();
-  const assigning = useModal<StaffProfile>();
+  // staff가 없으면 달력에서 연 '여러 날 배정' — 창에서 사람을 고른다
+  const assigning = useModal<{ staff?: StaffProfile; popupId: number | null }>();
   const calendar = useModal<StaffProfile>();
 
   // 계약서 작성완료 — worker_id뿐 아니라 popup_id까지 짝지어 판정 (팝업 이동 시 재계약 필요 케이스 반영)
@@ -256,26 +293,6 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
     }
   };
 
-  // 팝업 기간(캐셔는 근무표 popup_id, 주방은 날짜 범위) 안에 배정된 근무자를 이 팝업 소속으로 동기화 —
-  // 팝업 생성·기간 수정 시 자동으로도 실행되지만, 그 이후 새로 추가된 근무표 배정을 반영하려면 수동 실행이 필요하다
-  const [isSyncingPopup, setIsSyncingPopup] = useState(false);
-  const handleSyncPopupSchedule = async () => {
-    if (selectedPopupId === null) return;
-    setIsSyncingPopup(true);
-    const res = await classifyStaffByPopupSchedule(selectedPopupId);
-    if (res.success && res.data && res.data.added > 0) {
-      // 몇 명이 새로 추가됐는지만 알 수 있고 어떤 staff_id인지는 모르므로 전체 매핑을 다시 가져와 동기화
-      const mapRes = await fetchStaffPopupAssignments();
-      if (mapRes.success && mapRes.data) setStaffPopupAssignments(mapRes.data);
-    }
-    setIsSyncingPopup(false);
-    if (res.success && res.data) {
-      showMsg(res.data.added > 0 ? `${res.data.added}명 동기화됨` : '이미 모두 동기화되어 있습니다');
-    } else {
-      showMsg(`오류: ${res.error}`);
-    }
-  };
-
   // 상태 변경은 즉시 반영하지 않고 확인 팝업을 거친다 — 취소 시 select는 staff.status로 되돌아가 표시됨
   const [statusChangeTarget, setStatusChangeTarget] = useState<{ staff: StaffProfile; status: StaffStatus } | null>(null);
 
@@ -324,27 +341,17 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
         <div ref={containerRef} className="flex flex-col lg:flex-row items-stretch lg:items-start select-none gap-4 lg:gap-0">
           {/* 좌측: 직원 목록 — lg 미만에서는 위쪽 '직원' 탭일 때만 */}
           <div className={`${mobilePane === 'staff' ? 'flex' : 'hidden'} lg:flex flex-col shrink-0 min-w-0 w-full lg:w-[var(--left-w)]`} style={{ '--left-w': `${leftWidth}px` } as React.CSSProperties}>
-            {/* 팝업 필터 + 기존 근무자 추가 + 근무표 동기화 */}
+            {/* 팝업 필터 + 기존 근무자 추가 */}
             {initialPopups.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 mb-3">
-                <PopupFilterPicker popups={initialPopups} value={popupFilter} onChange={setPopupFilter} unassignedCount={unassignedCount} />
+                <PopupFilterPicker popups={initialPopups} value={popupFilter} onChange={handlePopupFilter} unassignedCount={unassignedCount} />
                 {selectedPopupId !== null && (
-                  <>
-                    <button
-                      onClick={() => importFromPopup.open()}
-                      className="px-3 py-1.5 rounded-xl border border-primary-200 bg-primary-50 text-primary-700 text-[12px] font-bold cursor-pointer hover:bg-primary-100 transition"
-                    >
-                      기존 근무자 추가
-                    </button>
-                    <button
-                      onClick={handleSyncPopupSchedule}
-                      disabled={isSyncingPopup}
-                      title="이 팝업 기간에 근무표상 배정된 근무자를 자동으로 불러옵니다"
-                      className="px-3 py-1.5 rounded-xl bg-canvas-soft border border-hairline text-[12px] font-bold text-ink-muted cursor-pointer hover:bg-canvas-strong transition disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {isSyncingPopup ? '동기화 중…' : '근무표 기준 동기화'}
-                    </button>
-                  </>
+                  <button
+                    onClick={() => importFromPopup.open(selectedPopupId)}
+                    className="px-3 py-1.5 rounded-xl border border-primary-200 bg-primary-50 text-primary-700 text-[12px] font-bold cursor-pointer hover:bg-primary-100 transition"
+                  >
+                    기존 근무자 추가
+                  </button>
                 )}
               </div>
             )}
@@ -409,7 +416,7 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
                   {popupFilter === 'none' && popupScopedStaff.length === 0
                     ? '어느 팝업에도 속하지 않은 직원이 없습니다.'
                     : selectedPopupId !== null && popupScopedStaff.length === 0
-                    ? '이 팝업에 배정된 직원이 없습니다. "기존 근무자 추가"나 "근무표 기준 동기화"로 불러오거나 새로 등록해보세요.'
+                    ? '이 팝업에 아직 직원이 없어요. "기존 근무자 추가"를 누르거나 근무표에 바로 넣어도 돼요.'
                     : staffList.length === 0 ? '등록된 직원이 없습니다. 면접자 정보를 등록해보세요.' : '조건에 맞는 직원이 없습니다.'}
                 </p>
               ) : (
@@ -443,13 +450,13 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
                           personal={personalByStaffId.get(staff.id) ?? null}
                           isLast={i === filtered.length - 1}
                           shiftNames={staff.preferred_shift_ids.map(id => allShifts.find(s => s.id === id)?.name).filter(Boolean).join(' · ')}
-                          popup={initialPopups.find(p => p.id === staff.popup_id) ?? null}
+                          popup={initialPopups.find(p => p.id === viewedPopupId(staff)) ?? null}
                           onRowClick={() => { setEditingStaff(staff); form.open(); }}
                           onStatusChange={s => handleStatusChange(staff, s)}
-                          contractDone={completedContracts.has(contractKey(staff.id, staff.popup_id))}
-                          onContract={() => contract.open(staff)}
+                          contractDone={completedContracts.has(contractKey(staff.id, viewedPopupId(staff)))}
+                          onContract={() => contract.open({ ...staff, popup_id: viewedPopupId(staff) })}
                           onContractsList={() => contractsList.open(staff)}
-                          onAssign={() => assigning.open(staff)}
+                          onAssign={() => assigning.open({ staff, popupId: viewedPopupId(staff) })}
                           onCalendar={() => calendar.open(staff)}
                           isDragging={draggingStaffId === staff.id}
                           isDragOver={dragOverStaffId === staff.id}
@@ -470,13 +477,13 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
                       staff={staff}
                       personal={personalByStaffId.get(staff.id) ?? null}
                       shiftNames={staff.preferred_shift_ids.map(id => allShifts.find(s => s.id === id)?.name).filter(Boolean).join(' · ')}
-                      popup={initialPopups.find(p => p.id === staff.popup_id) ?? null}
-                      contractDone={completedContracts.has(contractKey(staff.id, staff.popup_id))}
+                      popup={initialPopups.find(p => p.id === viewedPopupId(staff)) ?? null}
+                      contractDone={completedContracts.has(contractKey(staff.id, viewedPopupId(staff)))}
                       onRowClick={() => { setEditingStaff(staff); form.open(); }}
                       onStatusChange={s => handleStatusChange(staff, s)}
-                      onContract={() => contract.open(staff)}
+                      onContract={() => contract.open({ ...staff, popup_id: viewedPopupId(staff) })}
                       onContractsList={() => contractsList.open(staff)}
-                      onAssign={() => assigning.open(staff)}
+                      onAssign={() => assigning.open({ staff, popupId: viewedPopupId(staff) })}
                       onCalendar={() => calendar.open(staff)}
                       isDragging={draggingStaffId === staff.id}
                       isDragOver={dragOverStaffId === staff.id}
@@ -508,9 +515,17 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
             </div>
 
             {rightTab === 'roster'
-              ? <RosterCalendar staffList={staffList} popups={activePopups} allPopups={initialPopups} roleFilter={concreteRole} refreshSignal={calendarRefreshKey} initialData={initialRoster ?? undefined} />
+              ? <RosterCalendar staffList={staffList} popups={activePopups} allPopups={initialPopups} roleFilter={concreteRole} refreshSignal={calendarRefreshKey} initialData={initialRoster ?? undefined}
+                  staffPopupMap={staffPopupMap}
+                  focus={rosterFocus}
+                  // 왼쪽 목록을 팝업으로 좁혀 보고 있을 때만 따라 바꾼다 — 전체로 보고 있으면 그대로 둔다
+                  onPopupPick={id => setPopupFilter(prev => (typeof prev === 'number' ? id : prev))}
+                  onStaffPlaced={handleStaffPlaced}
+                  onAssignDays={unit => assigning.open({ popupId: unit.popupId })}
+                  onAddStaff={id => importFromPopup.open(id)}
+                />
               : rightTab === 'hiring'
-                ? <HiringPanel />
+                ? <HiringPanel onOpenRoster={openRosterAt} />
               : rightTab === 'payroll'
                 ? <PayrollPanel
                     defaultRole={concreteRole}
@@ -551,19 +566,20 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
         />
       )}
 
-      {importFromPopup.isOpen && selectedPopupId !== null && (
+      {importFromPopup.value != null && (
         <ImportStaffFromPopupModal
-          popupId={selectedPopupId}
-          popupName={initialPopups.find(p => p.id === selectedPopupId)?.name ?? ''}
+          staffList={staffList}
+          popupId={importFromPopup.value}
+          popupName={initialPopups.find(p => p.id === importFromPopup.value)?.name ?? ''}
           staffPopupMap={staffPopupMap}
           popups={initialPopups}
           onClose={importFromPopup.close}
-          onImported={(staffIds, added) => {
-            setStaffPopupAssignments(prev => [
-              ...prev,
-              ...staffIds.map(staffId => ({ id: -staffId, staff_id: staffId, popup_id: selectedPopupId, created_at: new Date().toISOString() })),
-            ]);
-            showMsg(added > 0 ? `${added}명 배정 완료` : '이미 모두 배정되어 있습니다');
+          onImported={staffIds => {
+            const popupId = importFromPopup.value!;
+            staffIds.forEach(id => handleStaffPlaced(id, popupId));
+            // 퇴사한 사람을 다시 부르면 서버가 확정으로 되돌린다
+            setStaffList(prev => prev.map(s => staffIds.includes(s.id) && s.status === 'inactive' ? { ...s, status: 'confirmed' } : s));
+            showMsg(`${staffIds.length}명을 추가했어요. 이제 근무표에 넣을 수 있어요`);
           }}
         />
       )}
@@ -587,13 +603,18 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
 
       {assigning.value && (
         <StaffAssignModal
-          staff={assigning.value}
+          staff={assigning.value.staff}
+          staffList={staffList}
+          staffPopupMap={staffPopupMap}
+          role={concreteRole}
           popups={activePopups}
+          defaultPopupId={assigning.value.popupId}
           onClose={assigning.close}
-          onAssigned={(count, closedSkipped) => {
+          onAssigned={({ staffId, popupId, count, closedSkipped }) => {
+            const name = staffList.find(s => s.id === staffId)?.name ?? '';
             const closedNote = closedSkipped > 0 ? ` · 휴무일 ${closedSkipped}일 제외` : '';
-            showMsg((count > 0 ? `${count}일 배정 완료` : '새로 배정된 날짜가 없습니다 (이미 배정됨)') + closedNote);
-            assigning.close();
+            showMsg((count > 0 ? `${name} ${count}일 배정 완료` : '새로 배정된 날짜가 없습니다 (이미 배정됨)') + closedNote);
+            if (popupId != null) handleStaffPlaced(staffId, popupId);
             if (count > 0) setCalendarRefreshKey(k => k + 1);
           }}
         />
