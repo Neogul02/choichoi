@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useCallback, useMemo, useRef, useState } from 'react';
+import SlideTabs from '@/components/SlideTabs';
 import NavBar from '@/components/NavBar';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { showMsg } from '@/lib/toast';
@@ -26,7 +27,7 @@ import PopupFilterPicker, { type PopupScope } from './PopupFilterPicker';
 import { StaffRow, StaffCard, type StaffPersonal } from './StaffList';
 import { useStaffFilters } from './useStaffFilters';
 import { STATUS_FILTERS } from './useStaffFilters';
-import type { RoleFilter } from './useStaffFilters';
+import type { RoleFilter, StatusFilter } from './useStaffFilters';
 import { STATUS_LABELS, ROLE_LABELS } from './constants';
 import { useModal } from '@/lib/useModal';
 import { birthFromMasked, birthFromResidentId, formatResidentId } from '@/lib/resident-id';
@@ -57,6 +58,13 @@ interface Props {
   initialResidentIds: Record<string, string>;
   initialRoster: InitialRoster | null;
 }
+
+const RIGHT_TABS: { key: RightTab; label: string }[] = [
+  { key: 'roster', label: '근무 배정' },
+  { key: 'hiring', label: '구인' },
+  { key: 'payroll', label: '급여 정산' },
+  { key: 'contracts', label: '계약서' },
+];
 
 // 초기 데이터는 서버 컴포넌트(page.tsx)가 렌더 시점에 병렬 조회해 props로 내려준다
 // — 클라이언트 마운트 후 서버 액션 직렬 워터폴(6회 왕복)을 없애기 위함
@@ -301,22 +309,14 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
       <NavBar />
       <main className="min-h-screen p-3 md:p-5">
         {/* lg 미만 위쪽 탭: 직원 · 근무 배정 · 급여 정산 · 계약서 */}
-        <div className="lg:hidden mb-3 flex rounded-xl overflow-hidden border border-hairline bg-canvas shadow-level-1">
-          {([['staff', '직원'], ['roster', '근무 배정'], ['hiring', '구인'], ['payroll', '급여 정산'], ['contracts', '계약서']] as ['staff' | RightTab, string][]).map(([key, label]) => {
-            const on = key === 'staff' ? mobilePane === 'staff' : mobilePane === 'right' && rightTab === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={on}
-                onClick={() => { if (key === 'staff') setMobilePane('staff'); else { setMobilePane('right'); setRightTab(key); } }}
-                className={`flex-1 px-2 py-2.5 text-[13px] font-bold border-none cursor-pointer transition whitespace-nowrap ${on ? 'bg-primary-700 text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'}`}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
+        <SlideTabs
+          label="인사 화면"
+          fill
+          className="lg:hidden mb-3"
+          options={[{ key: 'staff', label: '직원' }, ...RIGHT_TABS]}
+          value={mobilePane === 'staff' ? 'staff' : rightTab}
+          onChange={key => { if (key === 'staff') setMobilePane('staff'); else { setMobilePane('right'); setRightTab(key); } }}
+        />
         <div ref={containerRef} className="flex flex-col lg:flex-row items-stretch lg:items-start select-none gap-4 lg:gap-0">
           {/* 좌측: 직원 목록 — lg 미만에서는 위쪽 '직원' 탭일 때만 */}
           <div className={`${mobilePane === 'staff' ? 'flex' : 'hidden'} lg:flex flex-col shrink-0 min-w-0 w-full lg:w-[var(--left-w)]`} style={{ '--left-w': `${leftWidth}px` } as React.CSSProperties}>
@@ -347,22 +347,16 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
 
             {/* 주방/캐셔 + 등록 버튼 */}
             <div className="flex items-center gap-2 mb-3">
-              <div className="flex rounded-xl overflow-hidden border border-hairline bg-canvas shadow-level-1">
-                {(['all', 'cashier', 'kitchen'] as RoleFilter[]).map(r => (
-                  <button
-                    key={r}
-                    onClick={() => { setRoleFilter(r); if (r !== 'all') setConcreteRole(r); }}
-                    className={`px-3 md:px-4 py-2 text-[13px] font-bold border-none cursor-pointer transition ${
-                      roleFilter === r ? 'bg-ink text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
-                    }`}
-                  >
-                    {r === 'all' ? '전체' : ROLE_LABELS[r]}
-                    <span className={`ml-1 text-[11px] ${roleFilter === r ? 'opacity-70' : 'text-ink-faint'}`}>
-                      {r === 'all' ? popupScopedStaff.length : popupScopedStaff.filter(s => s.staff_role === r).length}
-                    </span>
-                  </button>
-                ))}
-              </div>
+              <SlideTabs
+                label="역할"
+                options={(['all', 'cashier', 'kitchen'] as RoleFilter[]).map(r => ({
+                  key: r,
+                  label: r === 'all' ? '전체' : ROLE_LABELS[r],
+                  count: r === 'all' ? popupScopedStaff.length : popupScopedStaff.filter(x => x.staff_role === r).length,
+                }))}
+                value={roleFilter}
+                onChange={r => { setRoleFilter(r); if (r !== 'all') setConcreteRole(r); }}
+              />
               <button
                 onClick={() => { setEditingStaff(null); form.open(); }}
                 className="ml-auto px-3.5 py-2 rounded-xl border-none bg-primary-700 text-white text-[13px] font-bold cursor-pointer hover:bg-primary-800 transition"
@@ -373,20 +367,13 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
 
             {/* 상태 필터 + 검색 */}
             <div className="flex flex-wrap items-center gap-2 mb-3">
-              <div className="flex flex-wrap rounded-xl overflow-hidden border border-hairline bg-canvas shadow-level-1">
-                {STATUS_FILTERS.map(({ key, label }) => (
-                  <button
-                    key={key}
-                    onClick={() => setStatusFilter(key)}
-                    className={`px-2.5 py-1.5 text-[12px] font-bold border-none cursor-pointer transition whitespace-nowrap ${
-                      statusFilter === key ? 'bg-primary-700 text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
-                    }`}
-                  >
-                    {label}
-                    <span className={`ml-0.5 ${statusFilter === key ? 'opacity-70' : 'text-ink-faint'}`}>{statusCounts[key]}</span>
-                  </button>
-                ))}
-              </div>
+              <SlideTabs<StatusFilter>
+                label="상태"
+                size="sm"
+                options={STATUS_FILTERS.map(({ key, label }) => ({ key, label, count: statusCounts[key] }))}
+                value={statusFilter}
+                onChange={k => setStatusFilter(k)}
+              />
               {/* 가입 때 자동으로 만들어진 임시 프로필 — 시급을 넣으면 목록에서 빠진다 */}
               {setupCount > 0 && (
                 <button
@@ -513,19 +500,7 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
           <div className={`${mobilePane === 'right' ? 'flex' : 'hidden'} lg:flex flex-1 min-w-0 w-full lg:min-w-[300px] flex-col gap-3`}>
             {/* 우측 탭 — lg 미만은 위쪽 탭이 대신한다 */}
             <div className="hidden lg:flex flex-wrap items-center gap-2">
-              <div className="flex flex-wrap rounded-xl overflow-hidden border border-hairline bg-canvas shadow-level-1 w-fit">
-                {([['roster', '근무 배정'], ['hiring', '구인'], ['payroll', '급여 정산'], ['contracts', '계약서']] as [RightTab, string][]).map(([tab, label]) => (
-                  <button
-                    key={tab}
-                    onClick={() => setRightTab(tab)}
-                    className={`px-4 py-2 text-[13px] font-bold border-none cursor-pointer transition ${
-                      rightTab === tab ? 'bg-primary-700 text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <SlideTabs<RightTab> label="인사 화면" options={RIGHT_TABS} value={rightTab} onChange={k => setRightTab(k)} />
             </div>
 
             {rightTab === 'roster'

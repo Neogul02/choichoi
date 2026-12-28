@@ -113,8 +113,17 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
   label: string
   size?: 'sm' | 'md'
 }) {
+  const index = options.findIndex(([v]) => v === value)
   return (
-    <div role='tablist' aria-label={label} className='grid grid-flow-col auto-cols-fr rounded-[9px] bg-fill p-[2px]'>
+    <div role='tablist' aria-label={label} className='relative grid grid-flow-col auto-cols-fr rounded-[9px] bg-fill p-[2px]'>
+      {/* 고른 칸의 흰 판 하나가 미끄러진다 — 칸마다 켜고 끄면 깜빡이는 것처럼 보인다 */}
+      {index >= 0 && (
+        <span
+          aria-hidden='true'
+          className='ios-anim absolute inset-y-[2px] left-[2px] rounded-[7px] bg-white shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
+          style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${index * 100}%)` }}
+        />
+      )}
       {options.map(([v, text]) => {
         const on = v === value
         return (
@@ -124,9 +133,9 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
             role='tab'
             aria-selected={on}
             onClick={() => onChange(v)}
-            className={`ios-anim min-w-0 border-0 rounded-[7px] cursor-pointer whitespace-nowrap transition-[background-color,box-shadow] duration-200 focus-visible:outline-2 focus-visible:outline-tint ${
+            className={`relative min-w-0 border-0 rounded-[7px] bg-transparent text-label cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-tint ${
               size === 'sm' ? 'h-7 px-2.5 text-[13px]' : 'h-8 px-3 text-[14px]'
-            } ${on ? 'bg-white font-semibold text-label shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)]' : 'bg-transparent font-medium text-label'}`}
+            } ${on ? 'font-semibold' : 'font-medium'}`}
           >
             {text}
           </button>

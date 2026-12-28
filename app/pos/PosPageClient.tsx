@@ -72,7 +72,7 @@ const MenuCard = memo(function MenuCard({
     <motion.article
       whileTap={{ scale: 0.97 }}
       onClick={() => onIncrease(item.id)}
-      className={`relative rounded-2xl p-3 md:p-3.5 transition-shadow duration-200 cursor-pointer ${
+      className={`relative rounded-2xl p-3 md:p-3.5 transition-[background-color,box-shadow] duration-150 cursor-pointer ${
         count > 0
           ? 'shadow-none'
           : 'bg-canvas shadow-level-1 hover:shadow-level-2'
@@ -163,6 +163,8 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
   // 보관해 둔 장바구니를 읽은 뒤에만 저장한다 — 먼저 저장하면 첫 렌더의 빈 값이 덮어쓴다
   const [cartReady, setCartReady] = useState(false)
   const [cartOpen, setCartOpen] = useState(false)
+  // 방금 끝난 결제 — 결제 버튼이 잠깐 '결제 완료'로 바뀐다. 다음 메뉴를 담으면 바로 원래대로
+  const [paid, setPaid] = useState<{ amount: number; nth?: number } | null>(null)
   // 저장됐는지 모르는 채 실패해 화면에 되돌려 둔 주문 — 그대로 다시 결제하면 같은 requestId를 쓴다
   const failedOrderRef = useRef<{ items: OrderItemInput[]; requestId: string } | null>(null)
   const [todaySales, setTodaySales] = useState<TodaysSales>({
@@ -443,6 +445,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     [counts, orderedItems],
   )
 
+  const showPaid = paid != null && orderedItems.length === 0
   const cartSummary = orderedItems.map((item) => `${item.name} ${counts[item.id]}`).join(', ')
 
   // 장바구니가 바뀔 때만 고객 화면에 보낸다 — 메뉴 재조회로는 다시 보내지 않고, 구독 전엔(REST 폴백) 보내지 않는다.
@@ -492,6 +495,12 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
       payload: {},
     })
   }, [])
+
+  useEffect(() => {
+    if (!paid) return undefined
+    const id = window.setTimeout(() => setPaid(null), 1800)
+    return () => window.clearTimeout(id)
+  }, [paid])
 
   // Esc 한 번에 비우되 되돌릴 수 있게 — 실수로 눌러도 다시 담지 않는다
   const clearWithUndo = useCallback(() => {
@@ -569,10 +578,8 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
           },
         })
 
-        const label = result.dailyOrderNumber
-          ? `오늘 ${result.dailyOrderNumber}번째 주문`
-          : `주문번호: ${result.orderId}`
-        toast.success(`결제 완료! ${label}`, { id: 'checkout-success', duration: 2000 })
+        // 눈이 가 있는 결제 버튼에서 알린다 — 위쪽 토스트는 폰에서 내비를 가렸다
+        setPaid({ amount: vars.totalPrice, nth: result.dailyOrderNumber })
         if (result.orderId != null) {
           ownOrderIdsRef.current.add(result.orderId)
           setRecentOrder({ id: result.orderId, amount: vars.totalPrice })
@@ -872,7 +879,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
                 {recentOrders.map((order, index) => (
                   <li
                     key={order.id}
-                    className={`py-2.5 ${index !== recentOrders.length - 1 ? 'border-b border-hairline' : ''}`}
+                    className={`py-2.5 ${index !== recentOrders.length - 1 ? 'border-b border-hairline' : ''} ${order.id === recentOrder?.id ? 'animate-row-flash rounded-lg' : ''}`}
                   >
                     <div className="flex justify-between items-center mb-0.5">
                       <div className="flex items-center gap-1.5">
@@ -942,9 +949,11 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
             {/* 담은 메뉴 — 예전엔 메뉴 카드 아래 '주문 상세'에 있어 폰에서는 스크롤해야 보였다. 결제 직전에 눈이 가는 자리에 둔다 */}
             {orderedItems.length > 0 && (
               <div className="px-3 md:px-8 pt-2 bg-canvas-soft">
-                <section aria-label="담은 메뉴" className="rounded-2xl border border-hairline bg-canvas overflow-hidden">
-                  {cartOpen && (
-                    <ul className="m-0 p-0 list-none max-h-[36dvh] overflow-y-auto overscroll-contain">
+                <section aria-label="담은 메뉴" className="animate-rise-in rounded-2xl border border-hairline bg-canvas overflow-hidden">
+                  <div
+                    className={`grid transition-[grid-template-rows,visibility] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${cartOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr] invisible'}`}
+                  >
+                    <ul className="min-h-0 m-0 p-0 list-none max-h-[36dvh] overflow-y-auto overscroll-contain">
                       {orderedItems.map((item) => (
                         <li key={item.id} className="flex items-center gap-2 pl-4 pr-2 py-1.5 border-b border-hairline text-sm">
                           <span className="min-w-0 flex-1 truncate">{item.name}</span>
@@ -955,7 +964,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
                         </li>
                       ))}
                     </ul>
-                  )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setCartOpen((v) => !v)}
@@ -964,7 +973,10 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
                   >
                     {/* key — 위 결제 버튼 숫자와 같은 이유(iOS Safari 리페인트 지연) */}
                     <span key={cartSummary} className="min-w-0 flex-1 truncate">{cartOpen ? '담은 메뉴' : cartSummary}</span>
-                    <span className="shrink-0 font-semibold text-ink-muted">{cartOpen ? '접기' : '펼치기'}</span>
+                    <span className="shrink-0 inline-flex items-center gap-1 font-semibold text-ink-muted">
+                      {cartOpen ? '접기' : '펼치기'}
+                      <svg width="10" height="6" viewBox="0 0 12 7" fill="none" aria-hidden="true" className={`transition-transform duration-200 ${cartOpen ? '' : 'rotate-180'}`}><path d="M1 1l5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    </span>
                   </button>
                 </section>
               </div>
@@ -975,10 +987,26 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
                 type="button"
                 onClick={handleCheckout}
                 disabled={checkoutMutation.isPending || orderedItems.length === 0}
-                className="flex-1 min-w-0 px-5 py-4 rounded-2xl bg-primary-700 hover:bg-primary-800 text-white font-bold flex items-center justify-between gap-3 shadow-[0_10px_30px_rgba(8,68,49,0.4)] transition active:scale-[0.99] disabled:bg-ink-faint disabled:opacity-60 disabled:cursor-not-allowed"
+                className={`flex-1 min-w-0 px-5 py-4 rounded-2xl text-white font-bold flex items-center justify-between gap-3 transition active:scale-[0.99] active:opacity-100 ${
+                  showPaid
+                    ? 'bg-tint'
+                    : 'bg-primary-700 hover:bg-primary-800 shadow-[0_10px_30px_rgba(8,68,49,0.4)] disabled:bg-ink-faint disabled:opacity-60 disabled:shadow-none disabled:cursor-not-allowed'
+                }`}
               >
+                {showPaid ? (
+                  <>
+                    <span role="status" className="flex items-center gap-2.5">
+                      <span className="animate-pop w-7 h-7 rounded-full bg-white text-tint flex items-center justify-center">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" className="animate-draw-check" /></svg>
+                      </span>
+                      <span className="text-base">결제 완료{paid?.nth ? ` · 오늘 ${paid.nth}번째` : ''}</span>
+                    </span>
+                    <span className="text-lg font-black tabular-nums">{formatPrice(paid?.amount ?? 0)}원</span>
+                  </>
+                ) : (
+                  <>
                 <span className="flex items-center gap-2.5">
-                  <span key={totalCount} className="min-w-7 h-7 px-2 rounded-full bg-canvas/20 text-xs font-black flex items-center justify-center tabular-nums">
+                  <span key={totalCount} className="animate-pop min-w-7 h-7 px-2 rounded-full bg-canvas/20 text-xs font-black flex items-center justify-center tabular-nums">
                     {totalCount}개
                   </span>
                   <span className="text-base">
@@ -988,6 +1016,8 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
                 <span key={totalPrice} className="text-lg font-black tabular-nums">
                   {formatPrice(totalPrice)}원
                 </span>
+                  </>
+                )}
               </button>
               {/* 접힌 공유 메모 버튼이 들어오는 자리(md 이상) — 결제 버튼 옆이라 메뉴 카드를 가리지 않는다 */}
               <div id="pos-note-slot" className="hidden md:flex shrink-0" />

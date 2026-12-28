@@ -418,7 +418,7 @@ export default function StaffFormModal({
                       onClick={() => changeLinkSort(o.value)}
                       aria-pressed={linkSort === o.value}
                       className={`px-1.5 py-0.5 text-[11px] font-semibold border-none cursor-pointer transition-colors whitespace-nowrap ${
-                        linkSort === o.value ? 'bg-ink text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
+                        linkSort === o.value ? 'bg-primary-700 text-white' : 'bg-canvas text-ink-muted hover:bg-canvas-soft'
                       }`}
                     >
                       {o.label}

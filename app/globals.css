@@ -47,12 +47,15 @@
   --color-warn-soft: #fdf0e3;
   --color-danger-soft: #fdecee;
   --color-danger:    #d70015;
+
+  /* font-sans 유틸리티도 앱 글꼴로 — 기본값은 시스템 글꼴이라 섞여 보였다 */
+  --font-sans: var(--font-core), "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
 }
 
 :root {
   /* 다크모드 미지원 — 입력칸·스크롤바 같은 기본 컨트롤도, 브라우저 자동 어둡게도 밝게 고정 (layout.tsx viewport.colorScheme과 짝) */
   color-scheme: only light;
-  font-family: var(--font-core), "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  font-family: var(--font-sans);
   /* Pretendard는 기본 자간이 넓어 애플 화면보다 성기게 보인다 — 살짝 좁혀 SF 느낌에 맞춤 */
   letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
@@ -150,9 +153,22 @@ button, a {
   text-transform: uppercase;
 }
 
-@keyframes slideIn {
-  from { transform: translateY(-10px); opacity: 0; }
-  to   { transform: translateY(0);     opacity: 1; }
+/* ── 누름·포커스 ──
+   탭 하이라이트를 꺼 둔 대신, 누르는 동안 살짝 옅어져 눌린 것을 바로 알린다. :where()라 각 버튼의 스타일이 이긴다. */
+:where(button, a[href], [role='button']):not(:disabled):active { opacity: 0.65; }
+:where(button, a[href], [tabindex]):focus-visible { outline: 2px solid var(--color-tint); outline-offset: 2px; }
+
+/* 값이 바뀐 숫자·완료 표시가 톡 튀어 눈에 들어오게 — key로 새로 그려질 때마다 한 번 */
+@keyframes pop { 0% { transform: scale(0.8); } 55% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@keyframes rise-in { from { transform: translateY(8px); opacity: 0; } }
+@keyframes draw-check { from { stroke-dashoffset: 22; } to { stroke-dashoffset: 0; } }
+@keyframes row-flash { from { background-color: var(--color-tint-soft); } }
+@utility animate-pop { animation: pop 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+@utility animate-rise-in { animation: rise-in 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+@utility animate-draw-check { stroke-dasharray: 22; animation: draw-check 320ms 80ms ease-out both; }
+@utility animate-row-flash { animation: row-flash 1.6s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-pop, .animate-rise-in, .animate-draw-check { animation: none; }
 }
 
 /* ── 모바일 입력 확대 방지 ──
@@ -308,6 +324,9 @@ button, a {
 ::view-transition-group(site-nav) { animation: none; z-index: 100; }
 ::view-transition-old(site-nav) { display: none; }
 ::view-transition-new(site-nav) { animation: none; }
+::view-transition-group(nav-pill) { z-index: 101; animation-duration: var(--vt-in); animation-timing-function: var(--vt-ease); }
+::view-transition-old(nav-pill) { animation-duration: 90ms; }
+::view-transition-new(nav-pill) { animation-duration: 160ms; }
 
 @keyframes vt-fade-in { from { opacity: 0; } }
 @keyframes vt-fade-out { to { opacity: 0; } }
