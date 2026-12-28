@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { ListSkeleton } from '@/components/Skeleton';
@@ -10,6 +10,7 @@ import {
 } from '@/app/actions/menu';
 import { fetchPopupEvents } from '@/app/actions/schedule';
 import { kstToday } from '@/lib/date';
+import { openMenuNotifier } from '@/lib/menuBroadcast';
 import { popupMenuPrice, popupPriceKey } from '@/lib/popupMenuPrice';
 import { getShortcutBadgeColors } from '@/lib/utils';
 import type { MenuItem, PopupEvent } from '@/types/database';
@@ -124,6 +125,14 @@ export default function MenuManagementSection({ initialMenuItems, initialSelling
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 켜 둔 POS가 바뀐 가격·판매 여부를 바로 읽게 알린다(lib/menuBroadcast)
+  const notifierRef = useRef<ReturnType<typeof openMenuNotifier> | null>(null);
+  useEffect(() => {
+    const notifier = openMenuNotifier();
+    notifierRef.current = notifier;
+    return () => { notifierRef.current = null; notifier.close(); };
+  }, []);
+
   const activeMenuItems = useMemo(() => menuItems.filter(m => m.is_active), [menuItems]);
   const sellingCount = sellPopup ? activeMenuItems.filter(m => !hiddenKeys.has(`${sellPopup.id}|${m.id}`)).length : 0;
 
@@ -134,6 +143,7 @@ export default function MenuManagementSection({ initialMenuItems, initialSelling
     const res = await setPopupMenuSelling(popupId, menuItemId, selling);
     setTogglingKey(null);
     if (!res.success) { toast.error(`오류: ${res.error}`); return; }
+    notifierRef.current?.notify();
     setHiddenKeys(prev => {
       const next = new Set(prev);
       if (selling) next.delete(key); else next.add(key);
@@ -175,6 +185,7 @@ export default function MenuManagementSection({ initialMenuItems, initialSelling
     setIsSaving(false);
     if (!res.success || !res.data) { toast.error(`오류: ${res.error}`); return; }
     const saved = res.data;
+    notifierRef.current?.notify();
     if (sheet.mode === 'create') {
       setMenuItems(p => [...p, saved]);
       toast.success('메뉴를 추가했습니다');
@@ -200,6 +211,7 @@ export default function MenuManagementSection({ initialMenuItems, initialSelling
     setDeleteTarget(null);
     const res = await removeMenuItem(target.id);
     if (res.success) {
+      notifierRef.current?.notify();
       setMenuItems(p => p.filter(m => m.id !== target.id));
       setSheet(null);
       toast.success('메뉴를 삭제했습니다');
@@ -219,7 +231,8 @@ export default function MenuManagementSection({ initialMenuItems, initialSelling
     const prev = [...menuItems];
     setMenuItems([...ids.map(id => menuItems.find(m => m.id === id)!), ...menuItems.filter(m => !m.is_active)]);
     const res = await reorderMenuItems(ids);
-    if (!res.success) { setMenuItems(prev); toast.error(`오류: ${res.error}`); }
+    if (!res.success) { setMenuItems(prev); toast.error(`오류: ${res.error}`); return; }
+    notifierRef.current?.notify();
   };
 
   const handleTouchDragMove = (e: React.TouchEvent) => {

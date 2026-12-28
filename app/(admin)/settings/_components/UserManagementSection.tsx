@@ -190,7 +190,7 @@ export default function UserManagementSection() {
           {query && (
             <button type="button" onClick={() => setQuery('')} aria-label="검색어 지우기"
               className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-full border-0 bg-transparent cursor-pointer text-label-2">
-              <span className="flex w-4 h-4 items-center justify-center rounded-full bg-label-3 text-white text-[10px] leading-none">✕</span>
+              <span className="flex w-4 h-4 items-center justify-center rounded-full bg-label-3 text-white text-[11px] leading-none">✕</span>
             </button>
           )}
         </div>
@@ -357,7 +357,7 @@ function Empty({ children }: { children: React.ReactNode }) {
 function KakaoBadge({ only }: { only: boolean }) {
   return (
     <span title={only ? '카카오로 가입한 계정' : '카카오 연결됨'} aria-label={only ? '카카오 가입' : '카카오 연결'}
-      className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#FEE500] px-1.5 py-[1px] text-[10px] font-semibold text-black/85">
+      className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#FEE500] px-1.5 py-[1px] text-[11px] font-semibold text-black/85">
       <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden><path fill="currentColor" d="M12 3C6.48 3 2 6.48 2 10.78c0 2.77 1.86 5.2 4.66 6.58l-.95 3.48c-.08.3.26.54.52.37l4.15-2.74c.53.06 1.06.09 1.62.09 5.52 0 10-3.48 10-7.78S17.52 3 12 3z" /></svg>
       카카오
     </span>

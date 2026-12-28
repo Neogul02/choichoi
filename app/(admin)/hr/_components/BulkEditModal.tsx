@@ -238,7 +238,7 @@ export default function BulkEditModal({ context, range, onApplied, onUndoable, o
   );
 
   const inputCls = 'px-2 py-1.5 border border-hairline rounded-lg text-[13px] bg-canvas focus:outline-none focus:border-primary-700';
-  const labelCls = 'text-[10px] font-semibold text-ink-muted';
+  const labelCls = 'text-[11px] font-semibold text-ink-muted';
   const tabCls = (active: boolean) =>
     `flex-1 py-1.5 rounded-lg text-[12px] font-bold cursor-pointer transition border ${
       active ? 'bg-primary-700 text-white border-primary-700' : 'bg-canvas text-ink-muted border-hairline hover:border-primary-400'
@@ -279,7 +279,7 @@ export default function BulkEditModal({ context, range, onApplied, onUndoable, o
               />
             </div>
             {hasPastDates && (
-              <p className="m-0 text-[10px] text-amber-600">지난 날짜가 포함되어 있어요 — 급여 계산에 영향을 줄 수 있습니다</p>
+              <p className="m-0 text-[11px] text-amber-600">지난 날짜가 포함되어 있어요 — 급여 계산에 영향을 줄 수 있습니다</p>
             )}
           </div>
 
@@ -297,7 +297,7 @@ export default function BulkEditModal({ context, range, onApplied, onUndoable, o
               ))}
             </select>
             {staffOptions.length === 0 && (
-              <p className="m-0 text-[10px] text-ink-faint">이 기간에 배정된 근무자가 없습니다</p>
+              <p className="m-0 text-[11px] text-ink-faint">이 기간에 배정된 근무자가 없습니다</p>
             )}
           </div>
 
@@ -358,7 +358,7 @@ export default function BulkEditModal({ context, range, onApplied, onUndoable, o
                   )}
                 </p>
               )}
-              <p className="m-0 text-[10px] text-ink-faint">개별 시간을 수정했던 배정은 이동 후 파트 기본 시간으로 돌아갑니다</p>
+              <p className="m-0 text-[11px] text-ink-faint">개별 시간을 수정했던 배정은 이동 후 파트 기본 시간으로 돌아갑니다</p>
             </div>
           ) : mode === 'swap' ? (
             <div className="flex flex-col gap-2 bg-primary-50/40 border border-primary-200 rounded-lg p-3">
@@ -388,7 +388,7 @@ export default function BulkEditModal({ context, range, onApplied, onUndoable, o
                   )}
                 </p>
               )}
-              <p className="m-0 text-[10px] text-ink-faint">같은 날 같은 파트에 둘 다 배정된 날은 그대로 유지됩니다</p>
+              <p className="m-0 text-[11px] text-ink-faint">같은 날 같은 파트에 둘 다 배정된 날은 그대로 유지됩니다</p>
             </div>
           ) : (
             <div className="flex flex-col gap-2 bg-rose-50/50 border border-rose-200 rounded-lg p-3">

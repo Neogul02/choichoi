@@ -3,6 +3,7 @@ import { SpeedInsights } from '@vercel/speed-insights/next';
 // 셀프호스팅 Pretendard (dynamic subset) — CDN 렌더 블로킹 제거, 폰트 파일은 빌드 시 번들에 포함
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './globals.css';
+import localFont from 'next/font/local';
 import Providers from './providers';
 import { cookies } from 'next/headers';
 import PasswordGate, { type GateInitial } from './password-gate';
@@ -10,6 +11,10 @@ import { kakaoEnabled } from '@/lib/kakao';
 import { getAuthUser } from '@/app/actions/_base';
 import { fetchActivePopupEvents } from '@/app/actions/schedule';
 import { POPUP_ID_KEY } from '@/lib/storage-keys';
+
+// 화면 문구 글자만 모은 Pretendard 한 파일(scripts/build-core-font.py) — 미리 받아 두면 화면마다 조각 8~14개를 받지 않는다.
+// 여기 없는 글자(이름·메뉴 일부)는 위 다이내믹 서브셋이 이어받는다(globals.css font-family 순서).
+const coreFont = localFont({ src: './fonts/choichoi-core.woff2', weight: '45 920', display: 'swap', variable: '--font-core', adjustFontFallback: false });
 
 export const metadata: Metadata = {
   title: 'ChoiChoi POS',
@@ -55,7 +60,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const gateInitial = await getGateInitial();
   return (
     // suppressHydrationWarning(html) — 아래 스크립트가 하이드레이션 전에 data-nav-collapsed를 붙인다
-    <html lang="ko" suppressHydrationWarning>
+    <html lang="ko" className={coreFont.variable} suppressHydrationWarning>
       <head>
         {/* 내비를 접어 둔 사람은 첫 그림부터 접힌 상태로 — React가 깨어나기 전에 펼쳐졌다 접히며 화면이 흔들리던 것 방지 */}
         <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('choichoi_nav_collapsed')==='true')document.documentElement.dataset.navCollapsed='1'}catch(e){}" }} />

@@ -85,7 +85,7 @@ export default function ShiftImportPanel({ unit, existing, popupPeriod, onImport
   return (
     <div className="flex flex-col gap-2 bg-primary-50/40 border border-primary-200 rounded-lg p-3">
       <p className="m-0 text-[12px] font-bold text-ink">다른 팝업에서 불러오기</p>
-      <p className="m-0 text-[10px] text-ink-faint">
+      <p className="m-0 text-[11px] text-ink-faint">
         이름·시간·휴게·인원을 복사해요. 활성 기간은 {popupPeriod ? `이 팝업 기간(${mmdd(popupPeriod.from)}~${mmdd(popupPeriod.to)})` : '제한 없음'}으로 들어가요.
       </p>
 
@@ -122,9 +122,9 @@ export default function ShiftImportPanel({ unit, existing, popupPeriod, onImport
                     <span className="flex-1 min-w-0">
                       <span className="flex items-center gap-1.5">
                         <span className="text-[13px] font-bold text-ink truncate">{s.name}</span>
-                        <span className="shrink-0 px-1.5 py-px rounded bg-primary-50 text-[10px] font-bold text-primary-700" title="휴게시간을 뺀 유급 근무시간">실근무 {shiftPaidHours(s)}h</span>
+                        <span className="shrink-0 px-1.5 py-px rounded bg-primary-50 text-[11px] font-bold text-primary-700" title="휴게시간을 뺀 유급 근무시간">실근무 {shiftPaidHours(s)}h</span>
                         {dupIds.has(s.id) && (
-                          <span className="shrink-0 px-1.5 py-px rounded bg-canvas-soft text-[10px] text-ink-faint font-semibold">이미 있음</span>
+                          <span className="shrink-0 px-1.5 py-px rounded bg-canvas-soft text-[11px] text-ink-faint font-semibold">이미 있음</span>
                         )}
                       </span>
                       <span className="block text-[11px] text-ink-muted">

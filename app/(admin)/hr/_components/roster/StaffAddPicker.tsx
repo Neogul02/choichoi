@@ -60,8 +60,8 @@ export default function StaffAddPicker({ candidates, onPick }: Props) {
               >
                 <span className={avail.ok ? 'text-emerald-600' : 'text-rose-500'}>{avail.ok ? '✓' : '✗'}</span>{' '}
                 <span className="font-semibold text-ink">{staff.name}</span>
-                {submitted === true && <span className="ml-1 text-[10px] font-semibold px-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">가능 제출</span>}
-                {!avail.ok && <span className="block text-[10px] text-ink-faint mt-0.5">{avail.reasons.join(', ')}</span>}
+                {submitted === true && <span className="ml-1 text-[11px] font-semibold px-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">가능 제출</span>}
+                {!avail.ok && <span className="block text-[11px] text-ink-faint mt-0.5">{avail.reasons.join(', ')}</span>}
               </button>
             ))
           )}

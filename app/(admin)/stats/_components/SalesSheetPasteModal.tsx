@@ -127,7 +127,7 @@ export default function SalesSheetPasteModal({ popupId, popupName, startDate, en
                         <tr key={r.date} className={`border-t border-hairline ${r.outside ? 'opacity-40' : ''}`}>
                           <td className="px-2.5 py-1.5 whitespace-nowrap">
                             {md(r.date)} <span className="text-ink-faint">({dow(r.date)})</span>
-                            {r.outside && <span className="ml-1 text-[10px] text-rose-500">기간 밖</span>}
+                            {r.outside && <span className="ml-1 text-[11px] text-rose-500">기간 밖</span>}
                           </td>
                           <td className="px-2.5 py-1.5 text-right text-ink-muted whitespace-nowrap">
                             {r.now ? <>₩{formatPrice(r.now.revenue)} · {r.now.orders}건</> : '—'}

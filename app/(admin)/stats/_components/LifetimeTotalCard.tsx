@@ -55,7 +55,7 @@ export default function LifetimeTotalCard() {
       ) : (
         <>
           <div className="min-w-0">
-            <p className="m-0 text-[10px] font-bold tracking-[0.12em] uppercase text-primary-600">누적 총매출</p>
+            <p className="m-0 text-[11px] font-bold tracking-[0.12em] uppercase text-primary-600">누적 총매출</p>
             <p className="m-0 mt-0.5 text-[11px] text-ink-faint truncate tabular-nums">
               {period && <>{period} · </>}팝업 {totals.popupCount}개 · 영업 {totals.dayCount}일
             </p>

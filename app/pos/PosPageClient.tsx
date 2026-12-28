@@ -16,10 +16,14 @@ import { fireConfetti, fireTierConfetti } from '@/lib/confetti'
 import FloatingEmojis from '@/components/FloatingEmojis'
 import PosNoteWidget from '@/components/PosNoteWidget'
 import ConfirmDialog from '@/components/ConfirmDialog'
-import { saveOrder, cancelRecentOrder } from '@/app/actions/orders'
+import { cancelRecentOrder } from '@/app/actions/orders'
 import { ORDER_CANCEL_WINDOW_MS } from '@/lib/orderCancel'
 import { POS_CART_KEY, isCartEmpty, isSameCart, mergeCarts, parseCart, serializeCart, type CartCounts } from '@/lib/posCart'
+import { postOrder } from '@/lib/orderQueue'
+import { onMenuChanged } from '@/lib/menuBroadcast'
+import { useOrderQueue } from '@/hooks/useOrderQueue'
 import { withRo } from '@/lib/josa'
+import PendingOrders from './_components/PendingOrders'
 import { posRead } from '@/lib/posRead'
 import type { MenuItem } from '@/types/database'
 import { supabase, type OrderItemInput } from '@/lib/supabase'
@@ -34,7 +38,6 @@ import {
   formatKSTTime,
   getShortcutBadgeColors,
   hexWithAlpha,
-  withTimeout,
 } from '@/lib/utils'
 import { getTier } from '@/lib/tiers'
 import { CASHIER_NAME_KEY, POPUP_ID_KEY, setPopupIdCookie } from '@/lib/storage-keys'
@@ -44,9 +47,7 @@ import { ListSkeleton, Skeleton } from '@/components/Skeleton'
 const POS_NOTE_VISIBLE_KEY = 'choichoi_pos_note_visible'
 /** 매출 가림 상태 — 기기마다 기억한다(손님 앞 아이패드는 가린 채, 뒤쪽 기기는 연 채로) */
 const POS_SALES_HIDDEN_KEY = 'choichoi_pos_sales_hidden'
-/** 결제 응답을 기다리는 한도 — 넘기면 실패로 보고 다시 시도하게 한다(같은 requestId라 두 번 저장되지 않는다) */
-const CHECKOUT_TIMEOUT_MS = 12_000
-/** 켜 둔 POS가 팝업별 가격·판매 여부 변경을 따라가는 주기 — 두 테이블은 실시간 구독 대상이 아니다 */
+/** 메뉴 변경 신호(lib/menuBroadcast)를 놓쳤을 때를 위한 주기 조회 */
 const MENU_REFRESH_MS = 3 * 60_000
 
 /** 확인창·근무지 목록이 떠 있는지 — 떠 있는 동안 POS 단축키가 뒤의 주문을 건드리면 안 된다 */
@@ -147,7 +148,7 @@ const MenuCard = memo(function MenuCard({
   )
 })
 
-type CheckoutVars = { items: OrderItemInput[]; totalPrice: number; cashierName?: string; requestId: string; retry?: boolean }
+type CheckoutVars = { items: OrderItemInput[]; totalPrice: number; cashierName?: string; requestId: string; paidAt: string; retry?: boolean }
 
 // 서버 컴포넌트(page.tsx)가 쿠키의 popupId로 프리페치한 초기 데이터 — 없으면 기존 클라이언트 조회로 폴백
 interface Props {
@@ -271,8 +272,11 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
         () => queryClient.invalidateQueries({ queryKey: queryKeys.menuItems }),
       )
       .subscribe()
+    // 팝업별 가격·판매 여부는 위 구독에 없다 — 설정 화면이 보내는 신호로 바로 따라간다
+    const off = onMenuChanged(() => queryClient.invalidateQueries({ queryKey: queryKeys.menuItems }))
     return () => {
       supabase.removeChannel(channel)
+      off()
     }
   }, [queryClient])
 
@@ -501,7 +505,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     })
   }, [resetOrder])
 
-  // 결제 실패 — 장바구니를 되돌리고, 직접 닫거나 다시 시도할 때까지 안내를 남긴다.
+  // 서버가 거절한 결제 — 장바구니를 되돌리고, 직접 닫거나 다시 시도할 때까지 안내를 남긴다.
   // 그 사이 다음 손님 메뉴를 담았으면 덮어쓰지 않는다(실패한 주문은 '다시 시도'로만 살린다).
   const handleCheckoutFailure = (message: string, vars: CheckoutVars, previousCounts?: CartCounts | null) => {
     if (previousCounts && isCartEmpty(countsRef.current)) {
@@ -517,6 +521,16 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     })
   }
 
+  const orderQueue = useOrderQueue((count) => {
+    toast.dismiss('order-queued')
+    toast.success(`보관한 주문 ${count}건을 저장했어요`, { id: 'order-queue-saved' })
+    queryClient.invalidateQueries({ queryKey: queryKeys.todayOrdersRecentAll })
+    queryClient.invalidateQueries({ queryKey: queryKeys.todaySalesAll })
+    queryClient.invalidateQueries({ queryKey: queryKeys.todaySalesByPopup })
+    queryClient.invalidateQueries({ queryKey: queryKeys.todayMenuSalesAll })
+  })
+  const queuedTotal = orderQueue.queue.reduce((sum, o) => sum + o.totalPrice, 0)
+
   const checkoutMutation = useMutation<
     SaveOrderResponse,
     Error,
@@ -528,7 +542,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     // 기본값(online)이면 인터넷이 끊긴 동안 요청을 보류한 채 '처리 중…'에서 멈춘다 — 바로 실패시켜 알린다
     networkMode: 'always',
     mutationFn: ({ items, totalPrice, cashierName: name, requestId }) =>
-      withTimeout(saveOrder(items, totalPrice, name ?? undefined, popupId, requestId), CHECKOUT_TIMEOUT_MS, '결제 저장'),
+      postOrder({ items, totalPrice, cashierName: name, popupId, requestId }),
     onMutate: (vars) => {
       if (vars.retry) return { previousCounts: null }
       const previousCounts = { ...counts }
@@ -600,11 +614,21 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
       }
     },
     onError: (_error, vars, context) => {
-      handleCheckoutFailure(
-        navigator.onLine ? '결제가 저장됐는지 확인하지 못했어요' : '인터넷이 끊겨 결제를 저장하지 못했어요',
-        vars,
-        context?.previousCounts,
-      )
+      // 연결 문제 — 결제는 이미 끝났으니 주문을 기기에 보관하고 다음 손님을 받는다. 연결되면 저절로 저장된다
+      const { items, totalPrice: amount, cashierName: name, requestId, paidAt } = vars
+      if (!orderQueue.enqueue({ items, totalPrice: amount, cashierName: name, popupId, requestId, paidAt })) {
+        handleCheckoutFailure('인터넷이 끊겨 결제를 저장하지 못했어요', vars, context?.previousCounts)
+        return
+      }
+      if (vars.retry) {
+        toast.dismiss('checkout-error')
+        if (failedOrderRef.current?.requestId === requestId && isSameCart(countsRef.current, items)) resetOrder()
+      }
+      toast.warning('인터넷이 불안정해 주문을 보관했어요', {
+        id: 'order-queued',
+        description: '다시 결제하지 마세요. 연결되면 자동으로 저장돼요.',
+        duration: 5000,
+      })
     },
   })
 
@@ -669,6 +693,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
       totalPrice,
       cashierName: cashierName ?? undefined,
       requestId: failed?.requestId ?? crypto.randomUUID(),
+      paidAt: new Date().toISOString(),
     })
   }
 
@@ -891,6 +916,18 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
             style={{ transform: 'translateZ(0)', willChange: 'transform' }}
           >
             <div className="absolute -top-6 inset-x-0 h-6 bg-gradient-to-t from-canvas-soft to-transparent pointer-events-none" />
+            {orderQueue.queue.length > 0 && (
+              <div className="px-3 md:px-8 pt-2 bg-canvas-soft">
+                <PendingOrders
+                  queue={orderQueue.queue}
+                  total={queuedTotal}
+                  flushing={orderQueue.flushing}
+                  rejected={orderQueue.rejected}
+                  onRetry={orderQueue.flush}
+                  onDiscard={orderQueue.discard}
+                />
+              </div>
+            )}
             {recentOrder && !checkoutMutation.isPending && (
               <div className="px-3 md:px-8 pt-2 bg-canvas-soft flex justify-end">
                 <button

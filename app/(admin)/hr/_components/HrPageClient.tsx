@@ -436,7 +436,7 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
                             className="text-left px-2 py-2 font-semibold text-ink-muted cursor-pointer select-none hover:text-ink transition whitespace-nowrap"
                           >
                             {label}
-                            <span className={`ml-1 text-[10px] ${sortKey === key ? 'text-primary-700' : 'text-ink-faint'}`}>
+                            <span className={`ml-1 text-[11px] ${sortKey === key ? 'text-primary-700' : 'text-ink-faint'}`}>
                               {sortKey === key ? (sortDir === 'asc' ? '↑' : '↓') : '⇅'}
                             </span>
                           </th>

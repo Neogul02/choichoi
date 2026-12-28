@@ -52,7 +52,7 @@
 :root {
   /* 다크모드 미지원 — 입력칸·스크롤바 같은 기본 컨트롤도, 브라우저 자동 어둡게도 밝게 고정 (layout.tsx viewport.colorScheme과 짝) */
   color-scheme: only light;
-  font-family: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  font-family: var(--font-core), "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
   /* Pretendard는 기본 자간이 넓어 애플 화면보다 성기게 보인다 — 살짝 좁혀 SF 느낌에 맞춤 */
   letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
@@ -162,7 +162,7 @@ button, a {
    layout.tsx viewport의 maximum-scale=1이 함께 막는다. */
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
   input:not([type='checkbox']):not([type='radio']),
-  select,
+  select:not(.compact-select),
   textarea {
     font-size: 16px !important;
   }

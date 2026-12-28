@@ -186,7 +186,7 @@ export default function WelfareReportPanel({ staffId, name, phone, period, detai
                           type="button"
                           disabled={disabled}
                           onClick={() => toggleDay(day)}
-                          className={`flex flex-col items-center justify-center py-1.5 border-r border-hairline last:border-r-0 text-[10px] cursor-pointer transition ${
+                          className={`flex flex-col items-center justify-center py-1.5 border-r border-hairline last:border-r-0 text-[11px] cursor-pointer transition ${
                             disabled ? 'bg-canvas-soft text-ink-faint cursor-not-allowed' :
                             marked ? 'bg-primary-50 text-primary-700 font-bold' : 'bg-canvas text-ink-faint hover:bg-canvas-soft'
                           }`}

@@ -141,6 +141,12 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
   // 주방은 팝업에 귀속되지 않지만 팝업이 열리는 날 주방 일이 늘어나므로 운영 기간이 보여야 한다.
   // allPopups(비활성 포함)를 쓴다 — 보관 처리한 지난 팝업도 과거 달에서 기간 배경이 계속 보여야 한다.
   // 색상 인덱스는 필터 전에 매겨 개별 보기로 좁혀도 팝업 색이 바뀌지 않는다.
+  // 끝난 팝업은 접어 둔다 — 정산 때 다시 봐야 해서 지우지 않고 한 번 눌러 펼친다. 지금 보고 있는 팝업은 늘 남긴다
+  const [showEnded, setShowEnded] = useState(false);
+  const isEnded = (p: PopupEvent) => p.end_date < kstToday() && p.id !== unit.popupId;
+  const endedCount = popups.filter(isEnded).length;
+  const chipPopups = showEnded ? popups : popups.filter(p => !isEnded(p));
+
   const calendarPopups = useMemo<CalendarPopup[]>(() => {
     const colored = [...allPopups]
       .sort((a, b) => a.start_date.localeCompare(b.start_date) || a.id - b.id)
@@ -440,7 +446,7 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
                 >
                   전체
                 </button>
-                {popups.map(popup => (
+                {chipPopups.map(popup => (
                   <button
                     key={popup.id}
                     onClick={() => setUnit({ staffRole: 'cashier', popupId: popup.id })}
@@ -453,6 +459,15 @@ export default function RosterCalendar({ staffList, popups, allPopups, roleFilte
                     {popup.name}
                   </button>
                 ))}
+                {endedCount > 0 && (
+                  <button
+                    onClick={() => setShowEnded(v => !v)}
+                    aria-expanded={showEnded}
+                    className="px-2 py-1.5 border-none bg-transparent text-[12px] font-semibold text-ink-muted cursor-pointer whitespace-nowrap hover:text-ink"
+                  >
+                    {showEnded ? '끝난 팝업 숨기기' : `끝난 팝업 ${endedCount}`}
+                  </button>
+                )}
               </>
             )}
             <span className="ml-auto text-[11px] text-ink-faint">소속 인원 {unitStaff.length}명</span>

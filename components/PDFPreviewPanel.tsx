@@ -113,7 +113,7 @@ function PDFRenderer({ document, title }: { document: ReactElement; title: strin
         <PdfCanvasView url={displayUrl} />
       )}
       {instance.loading && (
-        <div className='absolute top-2 right-2 flex items-center gap-1.5 bg-canvas/90 border border-hairline rounded-full px-2.5 py-1 shadow text-[10px] text-ink-muted'>
+        <div className='absolute top-2 right-2 flex items-center gap-1.5 bg-canvas/90 border border-hairline rounded-full px-2.5 py-1 shadow text-[11px] text-ink-muted'>
           <div className='w-3 h-3 border border-primary-700 border-t-transparent rounded-full animate-spin' />
           갱신 중…
         </div>

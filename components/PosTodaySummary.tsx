@@ -106,8 +106,8 @@ export default function PosTodaySummary({ rows, currentPopupId, totalRevenue, to
         aria-pressed={hidden}
         className="mb-2 flex w-full items-center justify-between bg-transparent border-none p-0 cursor-pointer"
       >
-        <span className="text-[10px] font-bold tracking-[0.12em] uppercase text-ink-faint">오늘 현황</span>
-        <span className="text-[10px] font-semibold text-ink-faint">
+        <span className="text-[11px] font-bold tracking-[0.12em] uppercase text-ink-faint">오늘 현황</span>
+        <span className="text-[11px] font-semibold text-ink-faint">
           {hidden ? '탭해서 보기' : 'POS 결제 기준 · 탭해서 가리기'}
         </span>
       </button>
@@ -130,7 +130,7 @@ export default function PosTodaySummary({ rows, currentPopupId, totalRevenue, to
               { label: '판매 수량', value: menuQuery.isPending ? '…' : `${quantity.toLocaleString('ko-KR')}개` },
             ].map(k => (
               <div key={k.label} className="rounded-lg border border-hairline bg-canvas-soft px-3 py-2 text-center">
-                <div className="mb-0.5 text-[10px] font-medium text-ink-muted">{k.label}</div>
+                <div className="mb-0.5 text-[11px] font-medium text-ink-muted">{k.label}</div>
                 <div className="text-[15px] font-extrabold tabular-nums text-ink-secondary">{k.value}</div>
               </div>
             ))}
@@ -146,9 +146,9 @@ export default function PosTodaySummary({ rows, currentPopupId, totalRevenue, to
 
           <div className="mt-3">
             <div className="mb-1 flex items-baseline justify-between gap-2">
-              <p className="m-0 text-[10px] font-bold text-ink-muted">시간대별 누적</p>
+              <p className="m-0 text-[11px] font-bold text-ink-muted">시간대별 누적</p>
               {compare?.yesterdayHourly && (
-                <span className="flex items-center gap-1 text-[10px] text-ink-faint whitespace-nowrap">
+                <span className="flex items-center gap-1 text-[11px] text-ink-faint whitespace-nowrap">
                   <span className="inline-block h-0 w-3 border-t-2 border-dashed border-hairline-strong" />
                   어제
                 </span>
@@ -163,7 +163,7 @@ export default function PosTodaySummary({ rows, currentPopupId, totalRevenue, to
           </div>
 
           <div className="mt-3">
-            <p className="m-0 mb-1.5 text-[10px] font-bold text-ink-muted">
+            <p className="m-0 mb-1.5 text-[11px] font-bold text-ink-muted">
               판매 품목 {breakdown.length > 0 && <span className="font-semibold text-ink-faint">· {breakdown.length}종</span>}
             </p>
             {menuQuery.isPending ? (
@@ -184,7 +184,7 @@ export default function PosTodaySummary({ rows, currentPopupId, totalRevenue, to
                       className="absolute inset-y-0 left-0 bg-primary-50"
                       style={{ width: `${(item.totalQuantity / maxQty) * 100}%` }}
                     />
-                    <span className="relative w-[16px] shrink-0 text-center text-[10px] font-bold text-ink-faint tabular-nums">
+                    <span className="relative w-[16px] shrink-0 text-center text-[11px] font-bold text-ink-faint tabular-nums">
                       {i + 1}
                     </span>
                     <span className="relative min-w-0 flex-1 truncate text-[12px] font-semibold text-ink">{item.name}</span>

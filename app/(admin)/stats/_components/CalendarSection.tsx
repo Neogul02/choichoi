@@ -217,7 +217,7 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
                       );
                     })}
                     {stripeIds.length > 3 && (
-                      <span className="text-[8px] font-bold leading-none text-ink-faint">+{stripeIds.length - 3}</span>
+                      <span className="text-[10px] font-bold leading-none text-ink-faint">+{stripeIds.length - 3}</span>
                     )}
                   </div>
                 )}
@@ -232,7 +232,7 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
         <div className="mt-3 rounded-xl border border-hairline bg-canvas overflow-hidden">
           <div className="flex items-center justify-between px-3 py-2 border-b border-hairline bg-canvas-soft">
             <span className="text-[12px] font-bold text-ink-secondary">이 달의 팝업 일정</span>
-            <span className="text-[10px] text-ink-faint">POS 결제 기준</span>
+            <span className="text-[11px] text-ink-faint">POS 결제 기준</span>
           </div>
           {monthPopups.map((p) => {
             const t = popupTotals.get(p.id);
@@ -243,7 +243,7 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
                 {/* 이름·기간·수수료는 왼쪽에 쌓고, 금액은 오른쪽에 한 줄로 — 금액이 길어도 줄바꿈되지 않게 */}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[12px] font-bold text-ink">{p.name}</span>
-                  <span className="block text-[10px] text-ink-faint tabular-nums">
+                  <span className="block text-[11px] text-ink-faint tabular-nums">
                     {formatRangeLabel(p.start_date, p.end_date)}
                     {fee != null && <> · 수수료 {fee}%</>}
                   </span>
@@ -253,7 +253,7 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
                     {t ? `₩${formatPrice(t.revenue)}` : '—'}
                   </span>
                   {t && (
-                    <span className="block text-[10px] text-ink-faint">
+                    <span className="block text-[11px] text-ink-faint">
                       {t.orders.toLocaleString('ko-KR')}건
                       {fee != null && <> · 정산 <b className="font-bold text-ink-secondary">₩{formatPrice(afterFee(t.revenue, fee))}</b></>}
                     </span>
@@ -267,11 +267,11 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: UNASSIGNED_POPUP_COLOR }} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[12px] font-bold text-ink-muted">팝업 미지정</span>
-                <span className="block text-[10px] text-ink-faint">주문에 팝업이 안 붙은 건</span>
+                <span className="block text-[11px] text-ink-faint">주문에 팝업이 안 붙은 건</span>
               </span>
               <span className="shrink-0 text-right tabular-nums whitespace-nowrap">
                 <span className="block text-[12px] font-extrabold text-ink-muted">₩{formatPrice(unassigned.revenue)}</span>
-                <span className="block text-[10px] text-ink-faint">{unassigned.orders.toLocaleString('ko-KR')}건</span>
+                <span className="block text-[11px] text-ink-faint">{unassigned.orders.toLocaleString('ko-KR')}건</span>
               </span>
             </div>
           )}
@@ -280,21 +280,21 @@ export default function CalendarSection({ calendarSales, popupEvents, calendarMo
             <div className="flex items-center gap-2 px-3 py-2.5 border-t-2 border-hairline bg-primary-50/60">
               <span className="min-w-0 flex-1">
                 <span className="block text-[12px] font-extrabold text-ink">합계</span>
-                <span className="block text-[10px] text-ink-faint">
+                <span className="block text-[11px] text-ink-faint">
                   팝업 {monthTotals.count}곳
                   {monthTotals.noFee > 0 && <> · 수수료 미설정 {monthTotals.noFee}곳은 정산에서 빠짐</>}
                 </span>
               </span>
               <span className="shrink-0 text-right tabular-nums whitespace-nowrap">
                 <span className="block text-[13px] font-extrabold text-primary-700">₩{formatPrice(monthTotals.revenue)}</span>
-                <span className="block text-[10px] text-ink-faint">
+                <span className="block text-[11px] text-ink-faint">
                   {monthTotals.orders.toLocaleString('ko-KR')}건 · 정산 <b className="font-extrabold text-ink">₩{formatPrice(monthTotals.settlement)}</b>
                 </span>
               </span>
             </div>
           )}
           {hasManualInMonth && (
-            <p className="m-0 border-t border-hairline bg-canvas-soft px-3 py-2 text-[10px] leading-relaxed text-ink-muted">
+            <p className="m-0 border-t border-hairline bg-canvas-soft px-3 py-2 text-[11px] leading-relaxed text-ink-muted">
               수동 정정(<span className="mx-0.5 inline-block h-1.5 w-1.5 translate-y-[1px] rounded-full bg-gold" />)한 날은
               달력 칸 금액이 수동값으로 대체됩니다. 수동 입력은 날짜 단위라 팝업으로 나눌 수 없어, 위 팝업별 금액과 월 매출이 다를 수 있습니다.
             </p>

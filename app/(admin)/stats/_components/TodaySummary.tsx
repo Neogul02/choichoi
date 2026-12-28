@@ -103,12 +103,12 @@ export default function TodaySummary({ summary, isLoading, onRefresh }: Props) {
 
         <div className="mt-4 md:mt-5 grid grid-cols-[auto_1fr] gap-x-5 gap-y-3 items-center">
           <div>
-            <div className="text-[10px] md:text-[11px] font-bold tracking-wider uppercase mb-0.5" style={{ color: tier.labelText }}>주문 수</div>
+            <div className="text-[11px] md:text-[11px] font-bold tracking-wider uppercase mb-0.5" style={{ color: tier.labelText }}>주문 수</div>
             <div className="text-base md:text-lg font-black tabular-nums">{summary.totalOrders}건</div>
           </div>
           <div className="min-w-0">
             <div className="flex items-baseline justify-between mb-1.5">
-              <span className="text-[10px] md:text-[11px] font-bold tracking-wider uppercase" style={{ color: tier.labelText }}>
+              <span className="text-[11px] md:text-[11px] font-bold tracking-wider uppercase" style={{ color: tier.labelText }}>
                 {next ? `${next.name}까지` : '최고 랭크'}
               </span>
               <span className="text-[11px] md:text-xs font-bold tabular-nums" style={{ color: tier.mute }}>

@@ -59,7 +59,7 @@ function PersonalLine({ personal, className = '' }: { personal: StaffPersonal | 
 function SetupBadge() {
   return (
     <span title="가입 때 고른 근무지로 자동 생성됐어요. 시급·스케줄을 넣어 주세요."
-      className="shrink-0 text-[10px] font-bold px-1.5 py-[1px] rounded-full bg-amber-100 text-amber-700 whitespace-nowrap">
+      className="shrink-0 text-[11px] font-bold px-1.5 py-[1px] rounded-full bg-amber-100 text-amber-700 whitespace-nowrap">
       가입 · 시급 필요
     </span>
   );
@@ -98,7 +98,8 @@ function StatusSelect({ status, onStatusChange }: { status: StaffStatus; onStatu
     <select
       value={normalizeStatus(status)}
       onChange={e => onStatusChange(e.target.value as StaffStatus)}
-      className={`text-[11px] font-bold px-1.5 py-1 rounded-md border cursor-pointer appearance-none text-center whitespace-nowrap ${sc.bg} ${sc.text} ${sc.border}`}
+      // compact-select: 배지처럼 쓰는 칸 — 확대 방지용 16px(globals.css)을 빼도 viewport maximum-scale이 확대를 막는다
+      className={`compact-select text-[12px] font-bold px-2 py-1.5 md:px-1.5 md:py-1 rounded-md border cursor-pointer appearance-none text-center whitespace-nowrap ${sc.bg} ${sc.text} ${sc.border}`}
     >
       {MANAGED_STATUSES.map(s => (
         <option key={s} value={s}>{STATUS_LABELS[s]}</option>
