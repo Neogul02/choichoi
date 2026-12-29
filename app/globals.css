@@ -345,7 +345,3 @@ button, a {
 
 /* 내비를 접어 둔 사람의 첫 그림 — layout.tsx 스크립트가 붙인 표식으로 헤더를 바로 숨긴다(React가 깨어나면 상태가 이어받는다) */
 html[data-nav-collapsed] [data-nav-header] { display: none; }
-
-/* 길게 눌러 결제 — 누르는 동안 카드가 왼쪽부터 차오른다. 시간은 MenuCard HOLD_MS */
-@keyframes hold-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.animate-hold-fill { animation: hold-fill linear forwards; }

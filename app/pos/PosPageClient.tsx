@@ -8,7 +8,7 @@ import PosTodaySummary from '@/components/PosTodaySummary'
 import PopupPeriodWarning from '@/components/PopupPeriodWarning'
 import { usePopupEventsAll } from '@/hooks/usePopupDayCompare'
 import { kstToday } from '@/lib/date'
-import { useCallback, useEffect, useRef, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { motion } from 'framer-motion'
@@ -23,8 +23,6 @@ import { postOrder } from '@/lib/orderQueue'
 import { onMenuChanged } from '@/lib/menuBroadcast'
 import { useOrderQueue } from '@/hooks/useOrderQueue'
 import { withRo } from '@/lib/josa'
-import MenuCard from './_components/MenuCard'
-import { Switch } from '@/components/ios'
 import { useWakeLock } from '@/hooks/useWakeLock'
 import PendingOrders from './_components/PendingOrders'
 import { posRead } from '@/lib/posRead'
@@ -39,6 +37,8 @@ import type {
 import {
   formatPrice,
   formatKSTTime,
+  getShortcutBadgeColors,
+  hexWithAlpha,
 } from '@/lib/utils'
 import { getTier } from '@/lib/tiers'
 import { CASHIER_NAME_KEY, POPUP_ID_KEY, setPopupIdCookie } from '@/lib/storage-keys'
@@ -48,13 +48,106 @@ import { ListSkeleton, Skeleton } from '@/components/Skeleton'
 const POS_NOTE_VISIBLE_KEY = 'choichoi_pos_note_visible'
 /** 매출 가림 상태 — 기기마다 기억한다(손님 앞 아이패드는 가린 채, 뒤쪽 기기는 연 채로) */
 const POS_SALES_HIDDEN_KEY = 'choichoi_pos_sales_hidden'
-/** 길게 눌러 바로 결제 — 기기마다 켠다(기본은 꺼짐) */
-const POS_HOLD_PAY_KEY = 'choichoi_pos_hold_pay'
 /** 메뉴 변경 신호(lib/menuBroadcast)를 놓쳤을 때를 위한 주기 조회 */
 const MENU_REFRESH_MS = 3 * 60_000
 
 /** 확인창·근무지 목록이 떠 있는지 — 떠 있는 동안 POS 단축키가 뒤의 주문을 건드리면 안 된다 */
 const isOverlayOpen = () => document.querySelector('[role="alertdialog"], [aria-modal="true"], [role="listbox"]') != null
+
+// 클릭 한 번마다 counts가 바뀌어 부모(PosPageClient) 전체가 리렌더된다 — memo화 없이는
+// 메뉴 20~40개 카드(framer-motion 포함) 전부가 매 클릭마다 다시 그려진다.
+// item(react-query 캐시 참조)·count(해당 항목만 변경)·onIncrease/onDecrease(useCallback로 안정)가
+// 모두 얕은 비교로 안정적이므로, 클릭한 카드만 리렌더되도록 memo 경계를 둔다.
+const MenuCard = memo(function MenuCard({
+  item, count, shortcutNumber, onIncrease, onDecrease,
+}: {
+  item: MenuItem
+  count: number
+  shortcutNumber: number
+  onIncrease: (id: number) => void
+  onDecrease: (id: number) => void
+}) {
+  const hasShortcut = shortcutNumber <= 9
+  const badgeStyle = getShortcutBadgeColors(item.color)
+  return (
+    <motion.article
+      whileTap={{ scale: 0.97 }}
+      onClick={() => onIncrease(item.id)}
+      className={`relative rounded-2xl p-3 md:p-3.5 transition-[background-color,box-shadow] duration-150 cursor-pointer ${
+        count > 0
+          ? 'shadow-none'
+          : 'bg-canvas shadow-level-1 hover:shadow-level-2'
+      }`}
+      style={
+        count > 0
+          ? {
+              backgroundColor: hexWithAlpha(item.color, 0.18),
+              boxShadow: `0 0 0 3px ${hexWithAlpha(item.color, 0.65)}`,
+            }
+          : {}
+      }
+    >
+      {hasShortcut && (
+        <strong
+          className="absolute top-2 right-2 md:right-2.5 min-w-[28px] h-[28px] px-2 rounded-full border border-black/15 text-base font-black leading-[28px] text-center z-10 shadow-[0_1px_4px_rgba(0,0,0,0.16)]"
+          style={badgeStyle}
+          aria-label={`${item.name} 단축키 ${shortcutNumber}번`}
+        >
+          {shortcutNumber}
+        </strong>
+      )}
+      <div className="w-full text-left mb-3">
+        <div className={`flex items-center gap-2.5 mb-2 ${hasShortcut ? 'pr-7' : ''}`}>
+          <span
+            className="w-2.5 h-2.5 md:w-3 md:h-3 rounded-full shrink-0 border-2 border-black/10"
+            style={{ backgroundColor: item.color }}
+          />
+          <h2 className="m-0 min-w-0 text-sm md:text-base font-bold leading-snug [overflow-wrap:anywhere]">
+            {item.name}
+          </h2>
+        </div>
+        <p className="m-0 text-xl md:text-2xl font-extrabold text-ink-secondary">
+          {formatPrice(item.price)}원
+        </p>
+      </div>
+      <div className="flex items-center gap-2">
+        <button
+          className="flex items-center justify-center w-10 h-10 rounded-lg border border-hairline text-xl md:text-2xl font-semibold cursor-pointer bg-canvas-soft transition-all duration-200 hover:bg-canvas-strong hover:border-ink-faint active:scale-95 leading-none"
+          onClick={(e) => {
+            e.stopPropagation()
+            onDecrease(item.id)
+          }}
+          aria-label={`${item.name} 수량 감소`}
+        >
+          −
+        </button>
+        <motion.strong
+          key={count}
+          initial={{ scale: 1.25 }}
+          animate={{ scale: 1 }}
+          transition={{
+            type: 'spring',
+            stiffness: 320,
+            damping: 16,
+          }}
+          className={`flex-1 text-base md:text-lg font-bold text-center ${count > 0 ? 'text-primary-700' : 'text-ink-secondary'}`}
+        >
+          {count}개
+        </motion.strong>
+        <button
+          className="flex items-center justify-center w-10 h-10 rounded-lg border border-hairline text-xl md:text-2xl font-semibold cursor-pointer bg-canvas-soft transition-all duration-200 hover:bg-canvas-strong hover:border-ink-faint active:scale-95 leading-none"
+          onClick={(e) => {
+            e.stopPropagation()
+            onIncrease(item.id)
+          }}
+          aria-label={`${item.name} 수량 증가`}
+        >
+          +
+        </button>
+      </div>
+    </motion.article>
+  )
+})
 
 type CheckoutVars = { items: OrderItemInput[]; totalPrice: number; cashierName?: string; requestId: string; paidAt: string; retry?: boolean }
 
@@ -98,7 +191,6 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
   // 팝업을 바꾸면 직전 결제는 다른 팝업 주문이라 취소 버튼을 치운다
   useEffect(() => { setRecentOrder(null) }, [popupId])
   const [showNote, setShowNote] = useState(true)
-  const [holdPay, setHoldPay] = useState(false)
   useWakeLock()
   const lastPaymentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastPaymentIdRef = useRef(0)
@@ -119,7 +211,6 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
     if (storedPopupId !== initialPopupId) setPopupIdCookie(storedPopupId)
     const savedVisible = localStorage.getItem(POS_NOTE_VISIBLE_KEY)
     if (savedVisible !== null) setShowNote(savedVisible === '1')
-    setHoldPay(localStorage.getItem(POS_HOLD_PAY_KEY) === '1')
     // 저장값이 없으면 기본은 가림 — 처음 켠 기기에서 매출이 손님에게 보이지 않게
     if (localStorage.getItem(POS_SALES_HIDDEN_KEY) === '0') setSalesHidden(false)
   }, [initialPopupId])
@@ -130,11 +221,6 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
       try { localStorage.setItem(POS_SALES_HIDDEN_KEY, next ? '1' : '0') } catch { /* ignore */ }
       return next
     })
-  }
-
-  const changeHoldPay = (next: boolean) => {
-    setHoldPay(next)
-    try { localStorage.setItem(POS_HOLD_PAY_KEY, next ? '1' : '0') } catch { /* ignore */ }
   }
 
   const toggleNote = () => {
@@ -470,8 +556,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
       postOrder({ items, totalPrice, cashierName: name, popupId, requestId }),
     onMutate: (vars) => {
       if (vars.retry) return { previousCounts: null }
-      // 길게 눌러 결제하면 장바구니를 거치지 않는다 — 실패했을 때 되살릴 주문은 보낸 품목에서 만든다
-      const previousCounts: CartCounts = Object.fromEntries(vars.items.map((i) => [i.id, i.count]))
+      const previousCounts = { ...counts }
       resetOrder()
       return { previousCounts }
     },
@@ -604,39 +689,25 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
       setPeriodConfirmOpen(true)
       return
     }
-    submitOrder(orderedItems.map(({ id, name, price }) => ({ id, name, price, count: counts[id] })), totalPrice)
-  }
-
-  const submitOrder = (items: OrderItemInput[], amount: number) => {
-    const cart: CartCounts = Object.fromEntries(items.map((i) => [i.id, i.count]))
+    const items = menuItems
+      .filter((item) => counts[item.id] > 0)
+      .map((item) => ({
+        id: item.id,
+        name: item.name,
+        price: item.price,
+        count: counts[item.id],
+      }))
     // 실패해서 되돌려 둔 주문을 결제 버튼으로 다시 보내는 경우도 '다시 시도'와 같다
-    const failed = failedOrderRef.current && isSameCart(cart, failedOrderRef.current.items) ? failedOrderRef.current : null
+    const failed = failedOrderRef.current && isSameCart(counts, failedOrderRef.current.items) ? failedOrderRef.current : null
     if (failed) toast.dismiss('checkout-error')
     checkoutMutation.mutate({
       items,
-      totalPrice: amount,
+      totalPrice,
       cashierName: cashierName ?? undefined,
       requestId: failed?.requestId ?? crypto.randomUUID(),
       paidAt: new Date().toISOString(),
     })
   }
-
-  // 길게 누르면 그 메뉴 1개를 바로 결제한다. 이미 담은 게 있으면 섞이지 않게 담기만 한다
-  const handleHold = (id: number) => {
-    const item = menuItemsRef.current.find((m) => m.id === id)
-    if (!item || isOverlayOpen()) return
-    const blockedByPeriod = outOfPeriodPopup != null && !periodAcceptedRef.current
-    if (!isCartEmpty(countsRef.current) || item.price <= 0 || checkoutMutation.isPending || blockedByPeriod) {
-      increase(id)
-      if (blockedByPeriod && isCartEmpty(countsRef.current)) setPeriodConfirmOpen(true)
-      return
-    }
-    navigator.vibrate?.(30)
-    submitOrder([{ id, name: item.name, price: item.price, count: 1 }], item.price)
-  }
-  const holdFnRef = useRef(handleHold)
-  // 카드가 매번 다시 그려지지 않게 콜백은 고정하고 최신 함수를 부른다
-  const onHold = useCallback((id: number) => holdFnRef.current(id), [])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -683,7 +754,6 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
 
   useEffect(() => {
     checkoutFnRef.current = handleCheckout
-    holdFnRef.current = handleHold
   })
 
   return (
@@ -697,7 +767,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, ease: 'easeOut' }}
-          className="relative flex min-h-[52px] items-center gap-2 rounded-2xl pl-3.5 pr-2 py-1.5 mb-2.5 bg-[#fff5f5] border border-rose-200 shadow-level-1"
+          className="relative rounded-2xl p-3.5 md:p-4 mb-3 bg-[#fff5f5] border border-rose-200 shadow-level-1"
         >
           <button
             onClick={toggleNote}
@@ -717,30 +787,38 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
               <line x1="9" y1="17" x2="13" y2="17" />
             </svg>
           </button>
-          <span className="shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500 text-white">결제 대기</span>
-          <span className="shrink-0 text-[13px] font-semibold text-ink-muted tabular-nums">{totalCount}개</span>
-          <motion.span
+          <div className="flex items-center justify-between mb-1.5">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-bold tracking-[0.04em] px-2 py-0.5 rounded-full bg-rose-500 text-white">
+                결제 대기
+              </span>
+              <span className="text-[12px] font-semibold text-ink-faint">
+                {totalCount}개
+              </span>
+            </div>
+            <button
+              className="text-[12px] font-bold text-rose-400 border border-rose-200 rounded-lg px-2.5 py-1 bg-canvas cursor-pointer transition-all duration-200 hover:bg-rose-50 active:scale-95 disabled:opacity-40 disabled:cursor-default"
+              disabled={totalCount === 0}
+              onClick={() => setResetConfirmOpen(true)}
+            >
+              초기화
+            </button>
+          </div>
+          <motion.div
             key={totalPrice}
             initial={{ opacity: 0.4, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.18, ease: 'easeOut' }}
-            className="ml-auto min-w-0 truncate text-[24px] md:text-[28px] font-black text-rose-500 leading-none tabular-nums"
+            className="text-[clamp(22px,6vw,36px)] font-black text-rose-500 leading-[1.1]"
           >
             {formatPrice(totalPrice)}원
-          </motion.span>
-          <button
-            className="shrink-0 min-h-10 text-[13px] font-bold text-rose-500 border border-rose-200 rounded-xl px-3 bg-canvas cursor-pointer transition-all duration-200 hover:bg-rose-50 active:scale-95 disabled:opacity-40 disabled:cursor-default"
-            disabled={totalCount === 0}
-            onClick={() => setResetConfirmOpen(true)}
-          >
-            초기화
-          </button>
+          </motion.div>
         </motion.header>
 
         <div>
           {/* 메뉴 그리드 */}
           <section
-            className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-2.5 mb-3"
+            className="grid grid-cols-2 md:grid-cols-3 gap-2 md:gap-2.5 mb-4"
             aria-label="메뉴 목록"
           >
             {menuQuery.isError && menuItems.length === 0 ? (
@@ -756,8 +834,8 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
               </p>
             ) : (menuQuery.isLoading || menuPending) && menuItems.length === 0 ? (
               <>
-                {Array.from({ length: 12 }).map((_, i) => (
-                  <div key={i} aria-hidden className="rounded-2xl p-3 bg-canvas shadow-level-1 h-[92px]">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div key={i} aria-hidden className="rounded-2xl p-3 md:p-3.5 bg-canvas shadow-level-1 h-[92px]">
                     <Skeleton className="h-4 w-3/5 mb-2" />
                     <Skeleton className="h-3 w-2/5" />
                   </div>
@@ -772,18 +850,9 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
                 shortcutNumber={index + 1}
                 onIncrease={increase}
                 onDecrease={decrease}
-                onHold={holdPay ? onHold : null}
               />
             ))}
           </section>
-
-          <div className="mb-4 flex items-center justify-between gap-3 px-1">
-            <p className="m-0 text-[13px] text-ink-secondary break-keep">
-              <span className="font-semibold">길게 눌러 바로 결제</span>
-              <span className="block text-[12px] text-ink-muted">{holdPay ? '메뉴를 길게 누르면 1개가 바로 결제돼요. 5분 안에는 취소할 수 있어요.' : '켜면 하나만 사는 손님을 한 번에 결제할 수 있어요.'}</span>
-            </p>
-            <Switch checked={holdPay} onChange={changeHoldPay} label="길게 눌러 바로 결제" />
-          </div>
 
           {/* 최근 주문 */}
           <section
