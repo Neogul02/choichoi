@@ -148,7 +148,7 @@ app/actions/
 **이유:** `order_items.menu_item_id`는 `menu_items.id`를 FK로 참조함. 하드 딜리트 시 과거 주문의 FK가 깨져 통계 집계 불가. 소프트 딜리트로 주문 이력·매출 정합성을 영구 보존.
 
 ### 매출 정정 — 우선순위 규칙은 DB 한 곳에
-**결정:** 하루 매출은 *팝업 정정(`popup_daily_sales`) > 그 팝업의 POS 일별 집계(`sales_daily`)*, 날짜 전체 정정(`daily_sales`)은 팝업 합보다 우선한다. 이 규칙은 SQL 함수 `get_popup_day_sales` / `get_day_sales`에만 있고, 달력·누적 합계·팝업 통계·오늘 영역이 전부 이 함수를 부른다.
+**결정:** 하루 매출은 *팝업 정정(`popup_daily_sales`) > 그 팝업의 POS 일별 집계(`sales_daily`)*, 날짜 전체 정정(`daily_sales`)은 팝업 합보다 우선한다. 이 규칙은 SQL 함수 `get_popup_day_sales` / `get_day_sales`에만 있고, 달력·누적 합계·팝업 통계·오늘 영역·POS 오늘 매출 배너가 전부 이 함수를 부른다.
 **이유:** 백화점 팝업은 매장 전산값으로 정산하는데 POS와 조금씩 다르다. 같은 규칙이 네 군데 따로 구현돼 있던 시절엔 같은 날 매출이 화면마다 달랐다.
 
 ### 출근부가 근무표를 실측 시간으로 덮어쓴다

@@ -9,7 +9,7 @@ export interface ApiResponse<T = unknown> {
 export interface TodaysSales {
   totalOrders: number;
   totalRevenue: number;
-  /** 전산에서 가져와 입력한 값이 섞였는지 — 통계 화면에서만 채운다 */
+  /** 전산에서 가져와 입력한 값이 섞였는지 — 통계 화면과 POS 오늘 매출이 채운다 */
   corrected?: boolean;
 }
 

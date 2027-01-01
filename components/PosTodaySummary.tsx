@@ -21,6 +21,8 @@ interface Props {
   /** 위 배너가 보여주는 오늘 합계 — 객단가를 배너 숫자와 맞추려고 같은 값을 쓴다 */
   totalRevenue: number;
   totalOrders: number;
+  /** 위 합계가 전산(정산) 매출인지 — 품목·시간대는 그래도 POS 기준이라 머리말에 밝힌다 */
+  corrected?: boolean;
   /** 오늘 매출 배너와 같은 블라인드 상태를 공유한다 */
   hidden: boolean;
   onToggle: () => void;
@@ -41,7 +43,7 @@ const MINE_COLOR = '#084431'; // primary-700 — 배틀 칸에서 내 팝업에 
  *
  * 비교(어제·지난주)는 통계탭과 같은 규칙 — 같은 시각까지의 누적끼리, orders 테이블만 본다.
  */
-export default function PosTodaySummary({ rows, currentPopupId, totalRevenue, totalOrders, hidden, onToggle }: Props) {
+export default function PosTodaySummary({ rows, currentPopupId, totalRevenue, totalOrders, corrected, hidden, onToggle }: Props) {
   const { hour: nowHour, minute: nowMinute } = useKstTime();
 
   const popupKey = currentPopupId == null ? null : String(currentPopupId);
@@ -108,7 +110,7 @@ export default function PosTodaySummary({ rows, currentPopupId, totalRevenue, to
       >
         <span className="text-[11px] font-bold tracking-[0.12em] uppercase text-ink-faint">오늘 현황</span>
         <span className="text-[11px] font-semibold text-ink-faint">
-          {hidden ? '탭해서 보기' : 'POS 결제 기준 · 탭해서 가리기'}
+          {hidden ? '탭해서 보기' : `${corrected ? '품목·시간대는 POS 기준' : 'POS 결제 기준'} · 탭해서 가리기`}
         </span>
       </button>
 

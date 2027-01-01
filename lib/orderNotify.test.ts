@@ -60,4 +60,22 @@ describe('주문 디스코드 알림', () => {
     expect(await save()).toMatchObject({ success: true, orderId: 5, dailyOrderNumber: 3 })
     expect(h.notify).not.toHaveBeenCalled()
   })
+
+  it('전산 매출을 입력한 날은 화면 합계만 그 값이고, 주문 번호와 알림은 POS 기준이다', async () => {
+    h.results = {
+      orders: [{ data: { id: 5 }, error: null }],
+      get_todays_sales_totals: [totals],
+      get_popup_day_sales: [{ data: [{ popup_key: 37, revenue: '5295000', orders: '407', corrected: true }], error: null }],
+    }
+    expect(await save()).toMatchObject({ dailyOrderNumber: 3, sales: { totalRevenue: 5295000, totalOrders: 407, corrected: true } })
+    expect(h.notify.mock.calls[0][1]).toBe('🧾 오늘 3번째 주문')
+  })
+
+  it('전산 매출이 없으면 POS 합계, 조회에 실패하면 합계를 비워 화면이 다시 조회하게 한다', async () => {
+    const base = () => ({ orders: [{ data: { id: 5 }, error: null }], get_todays_sales_totals: [totals] })
+    h.results = { ...base(), get_popup_day_sales: [{ data: [{ popup_key: 37, revenue: 9000, orders: 3, corrected: false }], error: null }] }
+    expect((await save()).sales).toEqual({ totalRevenue: 9000, totalOrders: 3 })
+    h.results = { ...base(), get_popup_day_sales: [fail] }
+    expect(await save()).toMatchObject({ success: true, dailyOrderNumber: 3, sales: undefined })
+  })
 })
