@@ -3,7 +3,8 @@
 import { selectAllRows, dedupeById } from '@/lib/selectAllRows';
 import { z } from 'zod';
 import { wrap, requireAdmin } from './_base';
-import { supabaseAdmin } from '@/lib/supabase-admin-client';
+import { supabaseAdmin } from '@/lib/supabase-admin-client'
+import { getPopupDaySales, type PopupDayRow } from '@/lib/popupDaySales';
 import { getKSTDateBounds, kstToday } from '@/lib/date';
 import { getMenuSalesByPeriod, getPopupMenuPrices } from '@/lib/menuSales';
 import { popupMenuPrice } from '@/lib/popupMenuPrice';
@@ -502,21 +503,11 @@ export async function fetchLifetimeSalesTotals(): Promise<ApiResponse<LifetimeSa
 // ── 통계탭 "오늘" 영역 — POS 집계에 수기 정정을 덮는다 ──────────────────────────────
 // 정정 우선순위는 DB 함수 get_day_sales / get_popup_day_sales 한 곳에 있다(달력·누적 합계와 같은 함수). 여기서는
 // 그 결과에 POS 시간대 곡선(또는 하루 시간대 수기 입력)만 붙인다. 예전엔 같은 규칙을 이 파일에서 다시 구현했다.
-// POS 화면용 fetchTodaysSales는 그대로 둔다 — saveOrder가 그 건수를 "오늘 N번째 주문" 번호로 쓴다.
+// POS 화면의 오늘 매출 배너도 같은 정정을 쓴다(app/actions/orders의 getTodaysSalesForScreen).
 
 function unwrap<T>(res: ApiResponse<T>): T {
   if (!res.success || res.data === undefined) throw new Error(res.error || '오늘 매출 조회 실패')
   return res.data
-}
-
-type PopupDayRow = { sale_date: string; popup_key: number; revenue: number | string; orders: number | string; corrected: boolean }
-
-async function getPopupDaySales(startDate: string, endDate: string, popupId?: number): Promise<PopupDayRow[]> {
-  let query = supabaseAdmin.rpc('get_popup_day_sales', { p_start: startDate, p_end: endDate })
-  if (popupId != null) query = query.eq('popup_key', popupId)
-  const { data, error } = await query
-  if (error) throw error
-  return (data ?? []) as PopupDayRow[]
 }
 
 async function getDailyHourlyByPopup(date: string): Promise<Map<number, { hour: number; revenue: number }[]>> {
