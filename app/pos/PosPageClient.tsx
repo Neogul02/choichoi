@@ -1033,6 +1033,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
         <SalesBanner
           totalRevenue={todaySales.totalRevenue}
           totalOrders={todaySales.totalOrders}
+          corrected={todaySales.corrected}
           flashKey={flashKey}
           lastPayment={lastPayment}
           hidden={salesHidden}
@@ -1051,6 +1052,7 @@ export default function PosPageClient({ initialPopupId, initialMenu, initialSale
           currentPopupId={popupId && popupId !== '0' ? Number(popupId) : null}
           totalRevenue={todaySales.totalRevenue}
           totalOrders={todaySales.totalOrders}
+          corrected={todaySales.corrected}
           hidden={salesHidden}
           onToggle={toggleSalesHidden}
         />

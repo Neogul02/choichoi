@@ -5,7 +5,8 @@ import { after } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin-client'
 import { z } from 'zod';
 import { wrap, extractErrorMessage, requireAdmin, requireAuth, isNextInternalControlFlowError } from './_base';
-import { getKSTDateBounds } from '@/lib/date';
+import { getKSTDateBounds, kstToday } from '@/lib/date';
+import { getPopupDaySales } from '@/lib/popupDaySales';
 import { getMenuSalesByPeriod } from '@/lib/menuSales';
 import { isAcceptablePaidAt } from '@/lib/orderQueue';
 import { withinCancelWindow } from '@/lib/orderCancel';
@@ -40,6 +41,7 @@ const SaveOrderSchema = z.object({
  * 주문 저장 + 오늘 합계를 함께 돌려준다. 합계는 orders만 보므로 주문 행이 생긴 뒤 order_items 삽입과
  * 동시에 조회한다(결제마다 DB 왕복 1회 절약).
  * 합계 조회만 실패하면 sales는 null — 이미 저장된 주문을 실패로 알리면 '다시 시도'가 중복으로 처리돼 알림이 빠진다.
+ * sales는 POS 합계(주문 번호·알림), screenSales는 전산 정정을 덮은 값(POS 배너)이다.
  * requestId가 이미 저장된 주문이면(응답만 잃고 '다시 시도') 새로 넣지 않고 그 주문을 돌려준다.
  */
 async function createOrder(
@@ -49,7 +51,7 @@ async function createOrder(
   popupId?: string | number | null,
   requestId?: string,
   paidAt?: string,
-): Promise<{ order: Order; sales: TodaysSales | null; duplicate?: boolean }> {
+): Promise<{ order: Order; sales: TodaysSales | null; screenSales: TodaysSales | null; duplicate?: boolean }> {
   const { data: order, error: orderError } = await supabaseAdmin
     .from('orders')
     .insert([
@@ -75,7 +77,7 @@ async function createOrder(
         .eq('client_request_id', requestId)
         .maybeSingle()
       if (findError) throw findError
-      if (existing) return { order: existing as Order, sales: await getTodaysSales(popupId).catch(logSalesError), duplicate: true }
+      if (existing) return { order: existing as Order, ...(await getSalesAfterSave(popupId)), duplicate: true }
     }
     throw orderError
   }
@@ -90,11 +92,11 @@ async function createOrder(
       subtotal: item.price * item.count,
     }))
 
-  const [{ error: itemsError }, sales] = await Promise.all([
+  const [{ error: itemsError }, salesAfter] = await Promise.all([
     orderItems.length > 0
       ? supabaseAdmin.from('order_items').insert(orderItems)
       : Promise.resolve({ error: null }),
-    getTodaysSales(popupId).catch(logSalesError),
+    getSalesAfterSave(popupId),
   ])
   if (itemsError) {
     // orders와 order_items 삽입이 한 트랜잭션이 아니라, 여기서 실패하면 항목 없는 유령 주문이
@@ -103,7 +105,16 @@ async function createOrder(
     throw itemsError
   }
 
-  return { order: order as Order, sales }
+  return { order: order as Order, ...salesAfter }
+}
+
+async function getSalesAfterSave(popupId?: string | number | null): Promise<{ sales: TodaysSales | null; screenSales: TodaysSales | null }> {
+  // 정정 조회만 실패하면 screenSales만 비운다 — 화면이 다시 조회한다(POS 값을 정산 매출인 척 보여주지 않는다)
+  const [sales, correction] = await Promise.all([
+    getTodaysSales(popupId).catch(logSalesError),
+    getTodaysCorrection(popupId).catch((err) => { logSalesError(err); return undefined }),
+  ])
+  return { sales, screenSales: correction === undefined ? null : correction ?? sales }
 }
 
 function logSalesError(err: unknown): null {
@@ -140,6 +151,20 @@ async function getTodaysSales(popupId?: string | number | null): Promise<TodaysS
     totalOrders: Number(row?.total_orders ?? 0),
     totalRevenue: Number(row?.total_revenue ?? 0),
   }
+}
+
+/** 오늘 이 팝업에 입력한 전산(정산) 매출 — 없으면 null. 팝업을 고르지 않은 POS(전체)는 정정하지 않는다 */
+async function getTodaysCorrection(popupId?: string | number | null): Promise<TodaysSales | null> {
+  if (!popupId || popupId === '0') return null
+  const today = kstToday()
+  const row = (await getPopupDaySales(today, today, Number(popupId))).find((r) => r.corrected)
+  return row ? { totalRevenue: Number(row.revenue), totalOrders: Number(row.orders), corrected: true } : null
+}
+
+/** POS 화면의 오늘 매출 — 전산 매출을 입력한 날은 그 값, 아니면 POS 합계 */
+async function getTodaysSalesForScreen(popupId?: string | number | null): Promise<TodaysSales> {
+  const [sales, correction] = await Promise.all([getTodaysSales(popupId), getTodaysCorrection(popupId)])
+  return correction ?? sales
 }
 
 /**
@@ -310,7 +335,7 @@ export async function saveOrder(items: OrderItemInput[], totalPrice: number, cas
 
   try {
     // 메뉴 재고 차감은 2026-11 재고 기능을 없애며 뺐다(팝업별 판매 on/off로 대체) — 결제마다 쓰기 1회 절약
-    const { order, sales, duplicate } = await createOrder(items, totalPrice, cashierName, popupId, requestId, paidAt);
+    const { order, sales, screenSales, duplicate } = await createOrder(items, totalPrice, cashierName, popupId, requestId, paidAt);
 
     // 주문 완료 알림 — 응답 반환 후 실행 (서버리스에서도 완료가 보장됨)
     // '다시 시도'로 이미 저장된 주문을 돌려받은 경우는 알림도 이미 갔다 — 두 번 보내지 않는다
@@ -337,7 +362,7 @@ export async function saveOrder(items: OrderItemInput[], totalPrice: number, cas
       }
     });
 
-    return { success: true, orderId: order.id, dailyOrderNumber: sales?.totalOrders, sales: sales ?? undefined };
+    return { success: true, orderId: order.id, dailyOrderNumber: sales?.totalOrders, sales: screenSales ?? undefined };
   } catch (error) {
     const msg = extractErrorMessage(error);
     console.error('[saveOrder] Critical failure:', msg);
@@ -348,7 +373,7 @@ export async function saveOrder(items: OrderItemInput[], totalPrice: number, cas
 }
 
 // 매출·주문·캐셔 이름이 담긴 조회는 전부 로그인을 요구한다 — 'use server' export는 공개 엔드포인트다
-export async function fetchTodaysSales(popupId?: string | null): Promise<FetchTodaysSalesResponse> { return wrap(async () => { await requireAuth(); return getTodaysSales(popupId); }); }
+export async function fetchTodaysSales(popupId?: string | null): Promise<FetchTodaysSalesResponse> { return wrap(async () => { await requireAuth(); return getTodaysSalesForScreen(popupId); }); }
 export async function fetchTodaysOrders(popupId?: string | null): Promise<FetchOrdersResponse> { return wrap(async () => { await requireAuth(); return getTodaysOrderList(popupId); }); }
 /** 오늘 매출이 난 팝업별 집계 — POS 매출 배틀. 자기 팝업 밖 숫자를 돌려주므로 로그인은 요구한다 */
 export async function fetchTodaysSalesByPopup(): Promise<FetchTodayPopupSalesResponse> {
@@ -406,7 +431,8 @@ export async function cancelRecentOrder(orderId: number, popupId?: string | null
       throw expected('결제 후 5분이 지나 취소할 수 없어요. 관리자에게 요청해 주세요.');
     }
     await deleteOrder(orderId);
-    const sales = await getTodaysSales(popupId);
+    // 이미 지운 뒤라 정정 조회가 실패해도 취소는 성공으로 알린다
+    const [sales, correction] = await Promise.all([getTodaysSales(popupId), getTodaysCorrection(popupId).catch(() => null)]);
     after(async () => {
       try {
         const popupName = order.popup_id ? await getPopupEventName(Number(order.popup_id)) : null;
@@ -417,6 +443,6 @@ export async function cancelRecentOrder(orderId: number, popupId?: string | null
         ], '/stats');
       } catch { /* 알림 실패는 무시 */ }
     });
-    return sales;
+    return correction ?? sales;
   });
 }

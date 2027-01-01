@@ -148,7 +148,7 @@ app/actions/
 **Why:** `order_items.menu_item_id` references `menu_items.id` as a foreign key. A hard delete would break that FK for past orders, making sales aggregation impossible. Soft delete permanently preserves order history and revenue integrity.
 
 ### Sales corrections — one precedence rule, in the database
-**Decision:** Daily figures follow *pop-up correction (`popup_daily_sales`) > that pop-up's POS rollup (`sales_daily`)*, and a whole-day correction (`daily_sales`) overrides the sum of pop-ups. The rule lives only in the SQL functions `get_popup_day_sales` / `get_day_sales`; every screen (calendar, lifetime totals, pop-up stats, today) calls them.
+**Decision:** Daily figures follow *pop-up correction (`popup_daily_sales`) > that pop-up's POS rollup (`sales_daily`)*, and a whole-day correction (`daily_sales`) overrides the sum of pop-ups. The rule lives only in the SQL functions `get_popup_day_sales` / `get_day_sales`; every screen (calendar, lifetime totals, pop-up stats, today, POS banner) calls them.
 **Why:** Pop-ups inside department stores are settled on the store's official figures, which differ slightly from the POS. The same rule used to be re-implemented in four places, and one day's revenue showed different numbers on different screens.
 
 ### Attendance overwrites the roster with actual times

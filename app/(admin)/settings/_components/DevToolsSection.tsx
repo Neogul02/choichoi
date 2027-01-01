@@ -47,7 +47,7 @@ const API_ACTIONS: { label: string; desc: string; fn: () => Promise<unknown> }[]
   { label: 'fetchPopupMenuHidden', desc: '팝업별로 끈 메뉴 목록', fn: fetchPopupMenuHidden },
   { label: 'fetchPopupMenuPrices', desc: '팝업별로 따로 정한 가격 목록', fn: fetchPopupMenuPrices },
   { label: 'fetchPopupEvents', desc: '팝업 목록 — 기간·활성·수수료(fee_percent)', fn: fetchPopupEvents },
-  { label: 'fetchTodaysSales', desc: 'POS 오늘 합계 — 결제 번호에 쓰는 원본(정정 미반영)', fn: () => fetchTodaysSales() },
+  { label: 'fetchTodaysSales', desc: 'POS 오늘 합계 — 팝업 미지정이라 정정 미반영', fn: () => fetchTodaysSales() },
   { label: 'fetchTodaysSalesForStats', desc: '통계 오늘 합계 — 수기 정정 반영(get_day_sales)', fn: fetchTodaysSalesForStats },
   { label: 'fetchTodaysSalesByPopupForStats', desc: '통계 오늘 팝업별 시간대 매출', fn: fetchTodaysSalesByPopupForStats },
   { label: 'fetchHourlySalesByPopup(어제)', desc: '어제 팝업별 시간대 매출 — 어제·지난주·지난 팝업 비교 원본', fn: () => { const d = new Date(Date.now() + 9 * 3600e3 - 86400e3).toISOString().slice(0, 10); const b = kstDayISO(d); return fetchHourlySalesByPopup(b.start, b.end); } },

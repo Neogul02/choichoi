@@ -8,6 +8,8 @@ import AnimatedCounter from '@/components/AnimatedNumber';
 interface Props {
   totalRevenue: number;
   totalOrders: number;
+  /** 전산(정산) 매출을 입력해 그 값을 보여주는 중인지 */
+  corrected?: boolean;
   flashKey: number;
   lastPayment: { amount: number; id: number } | null;
   /** 블라인드 상태는 부모(PosPageClient)가 들고 있다 — 바로 아래 매출 배틀 칸과 함께 열고 닫기 위함 */
@@ -21,7 +23,7 @@ const UNRANKED_LABEL = '#6ee7b7';
 const HIDDEN_BG = 'linear-gradient(135deg, #1f2a26 0%, #2f3d36 55%, #3d4a43 100%)';
 const HIDDEN_SHADOW = '0 6px 28px rgba(30,40,35,0.35)';
 
-export default function SalesBanner({ totalRevenue, totalOrders, flashKey, lastPayment, hidden, onToggle }: Props) {
+export default function SalesBanner({ totalRevenue, totalOrders, corrected, flashKey, lastPayment, hidden, onToggle }: Props) {
   const [bannerScope, animateBanner] = useAnimate();
   const [revenueScope, animateRevenue] = useAnimate();
   const isFirst = useRef(true);
@@ -70,7 +72,7 @@ export default function SalesBanner({ totalRevenue, totalOrders, flashKey, lastP
       <div className="relative flex items-center justify-between">
         <div>
           <p className="m-0 text-[11px] font-bold tracking-[0.12em] uppercase mb-1.5 transition-colors duration-500" style={{ color: labelColor }}>
-            오늘 매출
+            오늘 매출{corrected && ' · 전산 입력'}
           </p>
           <div ref={revenueScope} className="text-[clamp(28px,7vw,46px)] font-black leading-none tabular-nums">
             {hidden ? (
