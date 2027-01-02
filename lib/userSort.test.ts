@@ -17,13 +17,13 @@ describe('sortUsers', () => {
     expect(sortUsers(users, 'oldest').map((x) => x.name)).toEqual(['다현', '가영', '라온', '나리'])
   })
 
-  it('최근 접속순 — 로그인 기록 없는 계정은 맨 뒤, 같은 시각은 이름순', () => {
+  it('최근 접속순 — 접속 기록 없는 계정은 맨 뒤, 같은 시각은 이름순', () => {
     const logins = [
-      { name: '다현', created_at: null, last_sign_in_at: '2026-12-01T00:00:00Z' },
-      { name: '가영', created_at: null, last_sign_in_at: null },
-      { name: '나리', created_at: null, last_sign_in_at: '2026-12-10T00:00:00Z' },
+      { name: '다현', created_at: null, last_seen_at: '2026-12-01T00:00:00Z' },
+      { name: '가영', created_at: null, last_seen_at: null },
+      { name: '나리', created_at: null, last_seen_at: '2026-12-10T00:00:00Z' },
       { name: '라온', created_at: null },
-      { name: '마루', created_at: null, last_sign_in_at: '2026-12-01T00:00:00Z' },
+      { name: '마루', created_at: null, last_seen_at: '2026-12-01T00:00:00Z' },
     ]
     expect(sortUsers(logins, 'recent_login').map((x) => x.name)).toEqual(['나리', '다현', '마루', '가영', '라온'])
   })

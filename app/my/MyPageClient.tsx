@@ -5,7 +5,7 @@ import { startKakao } from '@/lib/kakaoClient'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { formatBankAccountInput, normalizeBankAccount, isValidBankAccount, BANK_ACCOUNT_MAX_DIGITS, BANK_ACCOUNT_RULE_MESSAGE } from '@/lib/bank'
 import { toast } from 'sonner'
-import { getWorkerTier, TIER_DOT_COLORS, TIER_TEXT_COLORS, WORKER_TIERS } from '@/lib/tiers'
+import { getWorkerTier, getWorkerTierBarPercent, TIER_DOT_COLORS, TIER_TEXT_COLORS, WORKER_TIERS } from '@/lib/tiers'
 import { DAY_NAMES } from '@/lib/staffing'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import NavBar from '@/components/NavBar'
@@ -506,11 +506,8 @@ export default function MyPageClient({ initial }: { initial: InitialMyData | nul
               return `${d.getMonth() + 1}월 ${d.getDate()}일 (${DAY_NAMES[d.getDay()]}) ${hhmm(nextShift.start_time)}–${hhmm(nextShift.end_time)}`
             })() : null
             const toNext = tier?.next ? Math.round((tier.next.threshold - workedHours) * 10) / 10 : null
-            const progress = tier?.next
-              ? Math.min(100, ((workedHours - tier.current.threshold) / (tier.next.threshold - tier.current.threshold)) * 100)
-              : 100
             return (<>
-              {tier && <TierCard tier={tier} hours={workedHours} progress={progress} toNext={toNext} />}
+              {tier && <TierCard tier={tier} hours={workedHours} toNext={toNext} />}
               {(myShifts !== null || (monthSummary && monthSummary.days > 0)) && <Group header='근무'>
                 {myShifts !== null && (
                   <Row
@@ -901,7 +898,7 @@ function TierMedal({ idx, size, muted }: { idx: number; size: number; muted?: bo
   )
 }
 
-function TierCard({ tier, hours, progress, toNext }: { tier: WorkerTier; hours: number; progress: number; toNext: number | null }) {
+function TierCard({ tier, hours, toNext }: { tier: WorkerTier; hours: number; toNext: number | null }) {
   const color = TIER_DOT_COLORS[tier.idx]
   const nextColor = tier.next ? TIER_DOT_COLORS[tier.idx + 1] : color
   return (
@@ -915,14 +912,15 @@ function TierCard({ tier, hours, progress, toNext }: { tier: WorkerTier; hours: 
       </div>
       <div className='px-4 pb-4'>
         <div className='h-2 overflow-hidden rounded-full bg-fill'>
-          <div className='h-full rounded-full' style={{ width: `${progress}%`, background: tier.current.bar ?? `linear-gradient(90deg, ${color}, ${nextColor})` }} />
+          <div className='h-full rounded-full' style={{ width: `${getWorkerTierBarPercent(hours)}%`, background: tier.current.bar ?? `linear-gradient(90deg, ${color}, ${nextColor})` }} />
         </div>
-        {/* 전체 등급 단계 — 지나온 등급은 제 색, 남은 등급은 회색 */}
-        <ol className='m-0 mt-3 flex list-none justify-between p-0' aria-label='등급 단계'>
+        {/* 전체 등급 단계 — 지나온 등급은 제 색, 남은 등급은 회색.
+            같은 너비 칸이어야 막대 끝(getWorkerTierBarPercent)과 메달 위치가 맞는다 */}
+        <ol className='m-0 mt-3 grid list-none grid-cols-7 p-0' aria-label='등급 단계'>
           {WORKER_TIERS.map((t, i) => (
-            <li key={t.name} className='flex flex-col items-center gap-1' aria-current={i === tier.idx ? 'step' : undefined}>
+            <li key={t.name} className='flex min-w-0 flex-col items-center gap-1 whitespace-nowrap' aria-current={i === tier.idx ? 'step' : undefined}>
               <span className='flex h-[22px] items-center'><TierMedal idx={i} size={i === tier.idx ? 22 : 16} muted={i > tier.idx} /></span>
-              <span className={`text-[11px] ${i === tier.idx ? 'font-semibold' : 'text-label-3'}`} style={i === tier.idx ? { color: TIER_TEXT_COLORS[i] } : undefined}>{t.ko}</span>
+              <span className={`text-[11px] max-[359px]:text-[10px] ${i === tier.idx ? 'font-semibold' : 'text-label-3'}`} style={i === tier.idx ? { color: TIER_TEXT_COLORS[i] } : undefined}>{t.ko}</span>
             </li>
           ))}
         </ol>

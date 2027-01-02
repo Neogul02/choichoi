@@ -12,7 +12,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import { formatPhoneNumber } from '@/lib/utils'
 import { utcToKstDateStr } from '@/lib/date'
 import ConfirmDialog from '@/components/ConfirmDialog'
-import CopyText from '@/components/CopyText'
+import CopyText, { copyToClipboard } from '@/components/CopyText'
 import { ListSkeleton } from '@/components/Skeleton'
 import { Group, Row, Segmented } from '@/components/ios'
 import SettingsSheet from './SettingsSheet'
@@ -45,14 +45,14 @@ function shortDateLabel(iso: string | null | undefined): string {
 
 /** 이름 아래 작은 줄 — 최근 접속순일 땐 접속일, 그 외엔 가입일 */
 function subLabel(u: UserProfile, sortKey: UserSortKey): string {
-  if (sortKey === 'recent_login') return u.last_sign_in_at ? `${shortDateLabel(u.last_sign_in_at)} 접속` : '접속 기록 없음'
+  if (sortKey === 'recent_login') return u.last_seen_at ? `${shortDateLabel(u.last_seen_at)} 접속` : '접속 기록 없음'
   return u.created_at ? `${shortDateLabel(u.created_at)} 가입` : '가입일 미상'
 }
 
 function subTitle(u: UserProfile): string | undefined {
   const parts = [
     u.created_at ? `가입 ${utcToKstDateStr(u.created_at)}` : null,
-    u.last_sign_in_at ? `최근 접속 ${utcToKstDateStr(u.last_sign_in_at)}` : null,
+    u.last_seen_at ? `최근 접속 ${utcToKstDateStr(u.last_seen_at)}` : null,
   ].filter(Boolean)
   return parts.length ? parts.join(' · ') : undefined
 }
@@ -70,6 +70,7 @@ export default function UserManagementSection() {
   const [revealed, setRevealed] = useState<{ id: string; value: string } | null>(null)
   const [revealingId, setRevealingId] = useState<string | null>(null)
   const [resetTarget, setResetTarget] = useState<UserProfile | null>(null)
+  const [tempPw, setTempPw] = useState<{ name: string; tempPassword: string } | null>(null)
   const [isResetting, setIsResetting] = useState(false)
   // 줄을 누르면 여는 상세 시트 — 폰에서 한 줄에 버튼 7개가 넘치던 걸 여기로 옮겼다
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -138,13 +139,19 @@ export default function UserManagementSection() {
     }
   }
 
+  async function copyTempPw() {
+    if (!tempPw) return
+    if (await copyToClipboard(tempPw.tempPassword)) { toast.success('임시 비밀번호를 복사했어요'); setTempPw(null) }
+    else toast.error('복사하지 못했어요. 화면의 비밀번호를 직접 적어 주세요.')
+  }
+
   async function handleResetConfirm() {
     if (!resetTarget) return
     setIsResetting(true)
     const res = await resetWorkerPassword(resetTarget.id)
     setIsResetting(false)
-    if (res.success) {
-      toast.success(`${resetTarget.name} 님의 비밀번호가 초기화됐습니다 (전화번호로 로그인 가능)`)
+    if (res.success && res.data) {
+      setTempPw(res.data)
       setResetTarget(null)
     } else {
       toast.error(`초기화 실패: ${res.error}`)
@@ -306,10 +313,8 @@ export default function UserManagementSection() {
             </div>
           </Group>
 
-          <Group footer={!selected.phone ? '전화번호가 없어 비밀번호를 초기화할 수 없어요.' : '비밀번호가 전화번호로 돌아가요. 다음 로그인 때 본인이 새로 만들어요.'}>
-            {selected.phone
-              ? <Row label="비밀번호 초기화" tone="tint" onClick={() => setResetTarget(selected)} chevron={false} />
-              : <Row label={<span className="text-label-3">비밀번호 초기화</span>} />}
+          <Group footer="임시 비밀번호를 만들어 보여 드려요. 직원이 그걸로 로그인하면 새 비밀번호를 만들어요.">
+            <Row label="비밀번호 초기화" tone="tint" onClick={() => setResetTarget(selected)} chevron={false} />
             {!selectedIsMe && <Row label="계정 탈퇴시키기" tone="danger" onClick={() => setDeleteTarget(selected)} chevron={false} />}
           </Group>
         </SettingsSheet>
@@ -318,12 +323,23 @@ export default function UserManagementSection() {
       <ConfirmDialog
         open={resetTarget !== null}
         title={`"${resetTarget?.name}" 님의 비밀번호를 초기화할까요?`}
-        description={`비밀번호가 가입 시 초기값(전화번호: ${resetTarget?.phone ?? ''})으로 재설정됩니다. 다음 로그인 때 본인이 새 비밀번호를 만들어요.`}
+        description="지금 비밀번호는 못 쓰게 되고 임시 비밀번호가 만들어져요. 다음 화면에서 복사해 본인에게만 보내 주세요."
         confirmLabel="초기화"
         danger
         busy={isResetting}
         onConfirm={handleResetConfirm}
         onClose={() => setResetTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={tempPw !== null}
+        title={`임시 비밀번호: ${tempPw?.tempPassword ?? ''}`}
+        description={`${tempPw?.name ?? ''} 님에게만 보내 주세요. 이 창을 닫으면 다시 볼 수 없어요(다시 초기화하면 새로 만들어져요).`}
+        confirmLabel="복사하고 닫기"
+        cancelLabel="닫기"
+        dismissOnBackdrop={false}
+        onConfirm={copyTempPw}
+        onClose={() => setTempPw(null)}
       />
 
       <ConfirmDialog

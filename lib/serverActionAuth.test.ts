@@ -14,7 +14,7 @@ const PUBLIC_ACTIONS: Record<string, string> = {
   'error-report.ts:reportClientError': '클라이언트 오류 보고 — 로그인 전 화면에서도 난다',
   'menu.ts:fetchMenuItems': '메뉴·가격 — 고객 화면(/display)이 로그인 없이 쓴다',
   'schedule.ts:fetchActivePopupEvents': '진행 중 팝업 이름 — 로그인 화면의 근무지 선택',
-  'workers.ts:resolveLoginEmail': '이름으로 로그인 — 로그인 전 이메일 확인',
+  'workers.ts:loginWithPassword': '이메일·이름 로그인 — 비밀번호 확인 전에는 아무 정보도 돌려주지 않는다',
   'workers.ts:createWorkerAccount': '회원가입 — 초대 코드로 내부에서 검사',
   'kakao.ts:getKakaoPending': '카카오 연결 대기 — 서명된 kakao_pending 쿠키로만 동작',
   'kakao.ts:cancelKakaoPending': '카카오 연결 취소 — pending 쿠키만 지운다',
