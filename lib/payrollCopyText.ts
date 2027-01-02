@@ -1,5 +1,5 @@
 // 급여 상세 '급여 내역 복사' 문구 — 직원에게 카톡·문자로 보내는 글.
-// 받는 사람이 먼저 보는 건 '얼마 받나'와 '왜 빠졌나'라서 지급액 → 기본급 → 공제(합계와 기본급 대비 %) → 근무 일자 순으로 짧게 쓴다.
+// 받는 사람이 먼저 보는 건 '얼마 받나'와 '왜 빠졌나'라서 지급액 → 입금 계좌 → 기본급 → 공제(합계와 기본급 대비 %) → 근무 일자 순으로 짧게 쓴다.
 
 export interface CopyAdjustment { label: string; amount: number }
 export interface CopyDay {
@@ -55,11 +55,18 @@ export function buildPayrollCopyText(p: {
   finalPay: number | null;
   /** '4대보험 가입 대상' 같은 한 줄 안내(없으면 생략) */
   insuranceNote?: string | null;
+  /** 지급 계좌 — 계좌번호가 없으면 줄을 넣지 않는다 */
+  bankName?: string | null;
+  bankAccount?: string | null;
 }): string {
   const { deductions, additions, deductTotal, addTotal, deductPct } = deductionSummary(p.basePay, p.adjustments);
   const lines: string[] = [`📋 ${p.name} 님 ${p.periodLabel} 급여`, ''];
 
-  if (p.finalPay != null) lines.push(`💰 지급액 ${won(p.finalPay)}`, '');
+  const account = p.bankAccount?.trim();
+  const accountLine = account ? `🏦 입금 계좌 ${[p.bankName?.trim(), account].filter(Boolean).join(' ')}` : null;
+  if (p.finalPay != null) lines.push(`💰 지급액 ${won(p.finalPay)}`);
+  if (accountLine) lines.push(accountLine);
+  if (p.finalPay != null || accountLine) lines.push('');
 
   lines.push(`근무 ${p.days.length}일 · ${p.totalHours}시간${p.breakHours > 0 ? ` (휴게 ${p.breakHours}시간 제외)` : ''}`);
   if (p.rateText) lines.push(`시급 ${p.rateText}`);

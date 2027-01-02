@@ -47,4 +47,26 @@ describe('payrollCopyText', () => {
     expect(text.indexOf('지급액')).toBeLessThan(text.indexOf('기본급'));
     expect(text.indexOf('공제')).toBeLessThan(text.indexOf('[ 근무 일자 ]'));
   });
+
+  describe('지급 계좌', () => {
+    const base = {
+      name: '홍길동', periodLabel: '테스트 팝업', days: [], totalHours: 10, breakHours: 0,
+      rateText: '12,500원', basePay: 125000, adjustments: [], finalPay: 125000,
+    };
+
+    it('지급액 바로 아래에 은행과 계좌번호', () => {
+      expect(buildPayrollCopyText({ ...base, bankName: '테스트은행', bankAccount: '0000000000' }))
+        .toContain('💰 지급액 125,000원\n🏦 입금 계좌 테스트은행 0000000000\n\n근무');
+    });
+
+    it('은행명이 없으면 계좌번호만', () => {
+      expect(buildPayrollCopyText({ ...base, bankName: null, bankAccount: '0000000000' })).toContain('🏦 입금 계좌 0000000000\n');
+    });
+
+    it('계좌번호가 없으면 줄을 넣지 않는다', () => {
+      const text = buildPayrollCopyText({ ...base, bankName: '테스트은행', bankAccount: null });
+      expect(text).not.toContain('입금 계좌');
+      expect(text).toContain('💰 지급액 125,000원\n\n근무');
+    });
+  });
 });
