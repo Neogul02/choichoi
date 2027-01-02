@@ -45,14 +45,14 @@ function shortDateLabel(iso: string | null | undefined): string {
 
 /** 이름 아래 작은 줄 — 최근 접속순일 땐 접속일, 그 외엔 가입일 */
 function subLabel(u: UserProfile, sortKey: UserSortKey): string {
-  if (sortKey === 'recent_login') return u.last_sign_in_at ? `${shortDateLabel(u.last_sign_in_at)} 접속` : '접속 기록 없음'
+  if (sortKey === 'recent_login') return u.last_seen_at ? `${shortDateLabel(u.last_seen_at)} 접속` : '접속 기록 없음'
   return u.created_at ? `${shortDateLabel(u.created_at)} 가입` : '가입일 미상'
 }
 
 function subTitle(u: UserProfile): string | undefined {
   const parts = [
     u.created_at ? `가입 ${utcToKstDateStr(u.created_at)}` : null,
-    u.last_sign_in_at ? `최근 접속 ${utcToKstDateStr(u.last_sign_in_at)}` : null,
+    u.last_seen_at ? `최근 접속 ${utcToKstDateStr(u.last_seen_at)}` : null,
   ].filter(Boolean)
   return parts.length ? parts.join(' · ') : undefined
 }
