@@ -7,7 +7,7 @@ export const FEATURES = {
   inventory: false,
   /** 고객 화면(/, /display) — 분기 페이지 없이 바로 POS로 */
   customerDisplay: false,
-  /** 국민연금·건강보험 자동 판정·공제·안내 — 2026-11부터 전원 3.3% 정산이라 끔. 4대보험으로 돌아가면 true */
+  /** 국민연금·건강보험 자동 판정·공제·안내 — 2026-11부터 전원 원천징수 정산이라 끔. 4대보험으로 돌아가면 true */
   socialInsuranceAuto: false,
 } as const;
 
@@ -15,5 +15,5 @@ export const FEATURES = {
 export const DISABLED_FEATURE_LABELS: Record<keyof typeof FEATURES, string> = {
   inventory: '재고 탭 (/inventory → /pos)',
   customerDisplay: '고객 화면 (/, /display → /pos)',
-  socialInsuranceAuto: '국민연금·건강보험 자동 공제·안내 (전원 3.3% 정산)',
+  socialInsuranceAuto: '국민연금·건강보험 자동 공제·안내 (전원 원천징수 정산)',
 };

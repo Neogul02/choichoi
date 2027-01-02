@@ -200,7 +200,7 @@ export default function ScheduleClient({ initial, staffPicker }: { initial: Init
       {/* 데스크톱: 왼쪽 급여·기록, 오른쪽 달력 */}
       <div className="flex flex-col gap-7 lg:grid lg:grid-cols-[380px_1fr] lg:gap-8 lg:items-start">
         <div className="flex flex-col gap-7">
-          {/* key — 직원·달을 바꾸면 3.3% 스위치를 그 사람의 기본 공제로 다시 맞춘다 */}
+          {/* key — 직원·달을 바꾸면 원천징수 스위치를 그 사람의 기본 공제로 다시 맞춘다 */}
           <PayEstimate key={`${viewingId}-${cursor.y}-${cursor.m}`} year={cursor.y} month={cursor.m} name={staffName} details={details} payInfo={payInfo} isLoading={isLoading} byRoster={viewingRole === 'cashier'} />
           {!isLoading && <>
             <WorkDetailList kind="upcoming" details={details.filter(d => !ended(d))}
@@ -313,7 +313,7 @@ function StaffPicker({ staffPicker, ownStaffId, viewingId, onPick }: {
 // ── 이달 예상 급여 ─────────────────────────────────────────────────────────────
 // 급여정산 상세(PayrollDetailModal)와 같은 식: 유급 시간 × 시급 = 기본급, 여기에 그 달 조정 항목을 더한다.
 // 출근부로 퇴근을 찍으면 그날 배정이 실측 시간으로 바뀌므로, 이 금액은 찍힌 근무를 따라간다.
-// 근무자도 정산 내역을 그대로 볼 수 있게 공개한다(2026-10-31) — 3.3% 공제 체크로 공제 후 금액을 직접 확인한다.
+// 근무자도 정산 내역을 그대로 볼 수 있게 공개한다(2026-10-31) — 원천징수 공제 체크로 공제 후 금액을 직접 확인한다.
 
 function PayEstimate({ year, month, name, details, payInfo, isLoading, byRoster }: {
   year: number
@@ -325,14 +325,14 @@ function PayEstimate({ year, month, name, details, payInfo, isLoading, byRoster 
   /** 캐셔는 출퇴근을 찍지 않는다 — 배정된 근무표로 계산한 금액이다 */
   byRoster: boolean
 }) {
-  // 관리자가 이미 3.3%를 넣었으면 확정값이라 끌 수 없다. 아니면 직원 기본 공제가 3.3%일 때 켜진 채로 시작한다
+  // 관리자가 이미 원천징수를 넣었으면 확정값이라 끌 수 없다. 아니면 직원 기본 공제가 원천징수일 때 켜진 채로 시작한다
   const [withholdingOn, setWithholdingOn] = useState(payInfo?.defaultDeduction === 'withholding33')
   // payInfo가 늦게 도착해도(포커스 재조회 등) 기본값을 따라가도록, 사용자가 건드리기 전까지는 기본 공제를 쓴다
   const [touched, setTouched] = useState(false)
   const switchOn = touched ? withholdingOn : payInfo?.defaultDeduction === 'withholding33'
   // 계산은 급여명세서와 공유한다(lib/payslip.ts) — 화면과 PDF 숫자가 어긋나지 않게
-  const slip = useMemo(() => computePayslip(details, payInfo, switchOn), [details, payInfo, switchOn])
-  const { withholdingSaved, rawMinutes: rawSum, breakMinutes: breakSum, totalHours, basePay, rateFormula, insuranceEligible, paid } = slip
+  const slip = useMemo(() => computePayslip(details, payInfo, switchOn, year, month), [details, payInfo, switchOn, year, month])
+  const { withholdingSaved, withholdingLabel, rawMinutes: rawSum, breakMinutes: breakSum, totalHours, basePay, rateFormula, insuranceEligible, paid } = slip
   const checked = withholdingSaved || switchOn
   const estimate = slip.finalPay != null ? { lines: slip.lines, finalPay: slip.finalPay } : null
   const [showSlip, setShowSlip] = useState(false)
@@ -375,9 +375,9 @@ function PayEstimate({ year, month, name, details, payInfo, isLoading, byRoster 
               />
             ))}
             <Row
-              label="3.3% 공제"
+              label={withholdingLabel}
               sub={withholdingSaved ? '정산에 반영됨' : '켜면 공제 후 금액을 볼 수 있어요'}
-              value={<Switch checked={checked} disabled={withholdingSaved} onChange={v => { setTouched(true); setWithholdingOn(v) }} label="3.3% 공제 적용" />}
+              value={<Switch checked={checked} disabled={withholdingSaved} onChange={v => { setTouched(true); setWithholdingOn(v) }} label={`${withholdingLabel} 적용`} />}
             />
             {estimate.lines.length > 0 && (
               <Row label={<span className="font-semibold">{paid ? '지급액' : '예상 지급액'}</span>} value={<span className="font-semibold text-label">{won(estimate.finalPay)}</span>} />
@@ -392,7 +392,7 @@ function PayEstimate({ year, month, name, details, payInfo, isLoading, byRoster 
             />
           )}
           {checked && insuranceEligible && (
-            <p className="m-0 mt-2 px-4 text-[13px] text-warn">4대보험 가입자는 보통 3.3%를 떼지 않아요. 실제 공제는 관리자 정산을 따라요.</p>
+            <p className="m-0 mt-2 px-4 text-[13px] text-warn">4대보험 가입자는 보통 원천징수를 떼지 않아요. 실제 공제는 관리자 정산을 따라요.</p>
           )}
           {payInfo?.pension && payInfo.pension.status !== 'none' && (
             <p className="m-0 mt-2 px-4 text-[13px] text-label-2">

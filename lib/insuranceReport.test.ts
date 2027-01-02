@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { continuousStartDate, averageDailyHours, isDefaultReportTarget, formatResidentId, groupByRole, businessIncomeLine, businessPaidYearMonth } from './insuranceReport'
+import { continuousStartDate, averageDailyHours, isDefaultReportTarget, formatResidentId, groupByRole, businessIncomeLine, businessPaidYearMonth, expectedPayDate } from './insuranceReport'
 
 describe('continuousStartDate', () => {
   it('이번 달에 처음 왔으면 이번 달 첫 근무일', () => {
@@ -60,13 +60,19 @@ describe('groupByRole', () => {
 
 describe('businessIncomeLine (사업소득 간이지급명세서)', () => {
   it('3% 소득세·지방세 10원 절사, 주민번호 하이픈', () => {
-    const l = businessIncomeLine({ name: '가', residentId: '9001011234567', pay: 1190000 })
+    const l = businessIncomeLine({ name: '가', residentId: '9001011234567', pay: 1190000 }, 3)
     expect(l).toEqual({ name: '가', residentId: '900101-1234567', pay: 1190000, incomeTax: 35700, localTax: 3570, netPay: 1150730 })
   })
   it('주민번호 없으면 빈칸', () => {
-    const l = businessIncomeLine({ name: '나', residentId: null, pay: 1043750 })
+    const l = businessIncomeLine({ name: '나', residentId: null, pay: 1043750 }, 3)
     expect(l.residentId).toBe('')
     expect(l.incomeTax + l.localTax).toBe(34440)
+  })
+  it('2027년 지급분은 소득세 2%', () => {
+    const l = businessIncomeLine({ name: '다', residentId: null, pay: 1190000 }, 2)
+    expect([l.incomeTax, l.localTax, l.netPay]).toEqual([23800, 2380, 1163820])
+    expect(expectedPayDate(2026, 10)).toBe('2026-12-25')
+    expect(expectedPayDate(2026, 11)).toBe('2027-01-25')
   })
   it('지급연월은 다음 달, 12월분은 다음 해 1월', () => {
     expect(businessPaidYearMonth(2026, 10)).toEqual({ year: 2026, month: 12 })
