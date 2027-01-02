@@ -2,6 +2,9 @@ import { normalizePhone } from '@/lib/phone'
 
 export const MIN_PASSWORD_LENGTH = 8
 
+/** app_metadata 표시 — 관리자가 준 임시 비밀번호라 로그인하면 새로 만들어야 한다 */
+export const TEMP_PASSWORD_FLAG = 'temp_password'
+
 /** 비밀번호가 아직 초기값(가입 전화번호) 그대로인지 — 이메일과 전화번호만 알면 누구나 들어올 수 있는 상태 */
 export function isPhonePassword(password: string, phone: string | null | undefined): boolean {
   if (!phone || !password) return false

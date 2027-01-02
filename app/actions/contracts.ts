@@ -2,7 +2,8 @@
 
 import { after } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin-client'
-import { wrap, requireAuth, requireAdmin } from './_base'
+import { ExpectedError, wrap, requireAuth, requireAdmin } from './_base'
+import { isSignatureImage } from '@/lib/signatureImage'
 import { kstToday } from '@/lib/date'
 import { createHash } from 'crypto'
 import React from 'react'
@@ -267,6 +268,8 @@ export async function signContract(
 ): Promise<ApiResponse<{ url: string }>> {
   return wrap(async () => {
     const user = await requireAuth()
+    if (!isSignatureImage(workerSignatureBase64)) throw new ExpectedError('서명을 다시 그려 주세요.')
+    if (typeof workerAddress !== 'string' || !workerAddress.trim() || workerAddress.length > 200) throw new ExpectedError('주소를 확인해 주세요.')
 
     const admin = getAdminClient()
 

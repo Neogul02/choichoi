@@ -10,8 +10,8 @@ import { formatBankAccountInput, isValidBankAccount, normalizeBankAccount, BANK_
 import { usePathname } from 'next/navigation'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import { fetchActivePopupEvents } from '@/app/actions/schedule'
-import { createWorkerAccount, resolveLoginEmail, checkAdminLoginCode, checkPopupAccess, updateMyProfile, uploadMyAvatar, changeMyPassword, fetchSwitchablePopups } from '@/app/actions/workers'
-import { isPhonePassword, newPasswordProblem, MIN_PASSWORD_LENGTH } from '@/lib/passwordPolicy'
+import { createWorkerAccount, loginWithPassword, checkAdminLoginCode, checkPopupAccess, updateMyProfile, uploadMyAvatar, changeMyPassword, fetchSwitchablePopups } from '@/app/actions/workers'
+import { isPhonePassword, newPasswordProblem, MIN_PASSWORD_LENGTH, TEMP_PASSWORD_FLAG } from '@/lib/passwordPolicy'
 import { getKakaoPending, linkKakaoWithPassword, cancelKakaoPending, type KakaoPendingInfo } from '@/app/actions/kakao'
 import { isValidResidentRegistrationNumber } from '@/lib/resident-id'
 import { SIGNUP_PHONE_TAKEN } from '@/lib/signup'
@@ -102,7 +102,9 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
   const [loginEmail, setLoginEmail] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
 
-  // 회원가입 필드 (비번 없음 — 초기 비번 = 전화번호)
+  // 회원가입 필드
+  const [signupPw, setSignupPw] = useState('')
+  const [signupPwConfirm, setSignupPwConfirm] = useState('')
   const [signupName, setSignupName] = useState('')
   const [signupEmail, setSignupEmail] = useState('')
   const [signupPhone, setSignupPhone] = useState('')
@@ -284,7 +286,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
     }
   }
 
-  // 비밀번호까지 확인된 뒤 — 초기 비밀번호(전화번호) 그대로면 새 비밀번호부터 만들게 하고, 아니면 바로 들어간다
+  // 비밀번호까지 확인된 뒤 — 전화번호 비밀번호(옛 가입자)나 관리자가 준 임시 비밀번호면 새 비밀번호부터 만들게 하고, 아니면 바로 들어간다
   // popup: 방금 고른 근무지 — 근무지 버튼으로 다시 로그인하면 화면 상태가 아직 옛 값일 수 있어 직접 넘긴다
   const afterVerified = async (user: AuthUser, email: string, password: string | null, popup?: number | 'kitchen') => {
     if (password) {
@@ -294,7 +296,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
         '프로필 조회',
       )
       const phone = (me as { phone: string | null } | null)?.phone ?? null
-      if (isPhonePassword(password, phone)) {
+      if (isPhonePassword(password, phone) || user.app_metadata?.[TEMP_PASSWORD_FLAG] === true) {
         setPwChange({ user, email, current: password, phone })
         setNewPw(''); setNewPwConfirm(''); setError('')
         setView('set-password')
@@ -539,28 +541,19 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
     setIsSubmitting(true)
 
     try {
-      const resolved = await withTimeout(resolveLoginEmail(loginEmail.trim()), 8000, '계정 조회')
-      if (!resolved.success || !resolved.data) {
-        setError(resolved.error ?? '계정을 찾지 못했어요.')
+      // 이름 → 이메일 확인과 비밀번호 검사는 서버가 함께 하고 세션 쿠키도 서버가 심는다
+      const login = await withTimeout(loginWithPassword(loginEmail.trim(), loginPassword), 10000, '로그인')
+      if (!login.success || !login.data) {
+        setError(login.error ?? '로그인하지 못했어요. 다시 해 주세요.')
         return
       }
-
+      const loginUser = login.data
       const supabase = createSupabaseBrowserClient()
-      const { data, error: authError } = await withTimeout(
-        supabase.auth.signInWithPassword({ email: resolved.data.email, password: loginPassword }),
-        8000,
-        '로그인',
-      )
-
-      if (authError || !data.user) {
-        setError('아이디 또는 비밀번호가 맞지 않아요.')
-        return
-      }
 
       // 고른 근무지에 배정된 사람인지 먼저 확인한다 — 인사탭 배정이 곧 접근 권한이다.
       // 주방은 제한이 없어 null로 보낸다.
       //
-      // signInWithPassword 직후에는 세션 쿠키가 아직 서버 액션 요청에 실리지 않는 순간이 있을 수
+      // 로그인 직후에는 세션 쿠키가 아직 서버 액션 요청에 실리지 않는 순간이 있을 수
       // 있다. 그때 "로그인이 필요합니다"로 떨어지면 멀쩡한 사람이 못 들어오므로 한 번만 다시 묻는다.
       // 로그인은 영업 중 가장 치명적인 경로라 이 한 번이 보험 역할을 한다.
       const askAccess = () =>
@@ -592,14 +585,14 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
         return
       }
       if (gate.data.required && !gate.data.verified) {
-        setPendingAuth({ user: data.user, email: resolved.data.email })
+        setPendingAuth({ user: loginUser, email: loginUser.email })
         setAdminCode('')
         setError('')
         setView('admin-code')
         return
       }
 
-      await afterVerified(data.user, resolved.data.email, loginPassword, selectedPopupId)
+      await afterVerified(loginUser, loginUser.email, loginPassword, selectedPopupId)
     } catch (err) {
       setError(err instanceof Error ? err.message : '로그인하지 못했어요. 다시 해 주세요.')
     } finally {
@@ -658,8 +651,11 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
     if (!signupInviteCode.trim()) return fail('초대 코드를 넣어 주세요.', 'signupInviteCode')
     if (!signupName.trim()) return fail('이름을 넣어 주세요.', 'signupName')
     if (!signupEmail.trim()) return fail('이메일을 넣어 주세요.', 'signupEmail')
-    if (!signupPhone.trim()) return fail(kakaoSignup ? '전화번호를 넣어 주세요.' : '전화번호를 넣어 주세요. 처음 비밀번호가 돼요.', 'signupPhone')
+    if (!signupPhone.trim()) return fail('전화번호를 넣어 주세요.', 'signupPhone')
     if (!isValidKoreanPhone(signupPhone)) return fail('전화번호를 확인해 주세요. 예: 010-1234-5678', 'signupPhone')
+    // 카카오 가입은 비밀번호를 쓰지 않는다
+    const pwProblem = kakaoSignup ? null : newPasswordProblem(signupPw, signupPwConfirm, normalizePhone(signupPhone))
+    if (pwProblem) return fail(pwProblem, 'signupPassword')
     const residentFront = signupResidentFront.trim()
     const residentBack = signupResidentBack.trim()
     if (!isValidResidentRegistrationNumber(residentFront, residentBack)) {
@@ -673,15 +669,15 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
     setIsSubmitting(true)
 
     const email = signupEmail.trim()
-    // DB·비밀번호에는 항상 하이픈 없는 숫자만 넣는다 — 표시 포맷과 저장 포맷이 섞이면 로그인이 안 된다
+    // DB에는 항상 하이픈 없는 숫자만 넣는다 — 표시 포맷과 저장 포맷이 섞이면 로그인이 안 된다
     const phone = normalizePhone(signupPhone)
-    const password = phone
+    const password = signupPw
 
     // 서버 액션: 초대코드 검증 + 계정 생성 + 프로필 INSERT (이메일 발송 없음)
-    // 초기 비밀번호는 서버가 전화번호에서 파생하므로 여기서 넘기지 않는다
     const result = await createWorkerAccount({
       inviteCode: signupInviteCode,
       email,
+      password: kakaoSignup ? undefined : password,
       name: signupName.trim(),
       phone,
       bankName: signupBankName.trim() || undefined,
@@ -699,7 +695,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
     }
 
     const supabase = createSupabaseBrowserClient()
-    // 가입 직후 자동 로그인 (방금 만든 계정 이메일 + 초기 비밀번호로 즉시 세션 발급)
+    // 가입 직후 자동 로그인 (방금 만든 계정 이메일 + 비밀번호로 즉시 세션 발급)
     // 카카오 가입은 서버가 세션 쿠키를 이미 만들었다 — 비밀번호 로그인 대신 그 세션을 읽는다
     const { data, error: authError } = kakaoSignup
       ? await supabase.auth.getUser().then(r => ({ data: { user: r.data.user }, error: r.error }))
@@ -709,7 +705,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
 
     if (authError || !data.user) {
       // 자동 로그인만 실패한 경우 — 계정은 이미 생성됐으므로 로그인 화면으로 안내
-      setInfo(`${kakaoSignup ? '가입 완료! 카카오로 로그인해 주세요.' : `가입 완료! 초기 비밀번호는 전화번호(${password})입니다. 로그인해주세요.`}${signupHealthCert || signupAvatar ? ' 보건증·프로필 사진은 로그인 후 MY에서 올려주세요.' : ''}`)
+      setInfo(`${kakaoSignup ? '가입 완료! 카카오로 로그인해 주세요.' : '가입 완료! 방금 만든 비밀번호로 로그인해 주세요.'}${signupHealthCert || signupAvatar ? ' 보건증·프로필 사진은 로그인 후 MY에서 올려주세요.' : ''}`)
       setKakaoSignup(false)
       setView('login')
       setSignupName(''); setSignupEmail(''); setSignupPhone('')
@@ -738,10 +734,10 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
       if (!saved.success) console.error('[signup] 프로필 사진 저장 실패:', saved.error)
     }
 
-    // 가입 직후 비밀번호는 전화번호 — 바로 새 비밀번호를 만들게 한다
     await afterVerified(data.user, email, kakaoSignup ? null : password)
     setKakaoSignup(false)
     setSignupName(''); setSignupEmail(''); setSignupPhone('')
+    setSignupPw(''); setSignupPwConfirm('')
     setSignupBankName(''); setSignupBankAccount(''); setSignupHealthCert(null); clearSignupAvatar(); setSignupInviteCode(''); setSignupConsent(false)
   }
 
@@ -851,7 +847,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
               </h1>
               {view !== 'kakao-link' && (
                 <p className='m-0 mt-1 text-[15px] text-label-2'>
-                  {view === 'kakao-choice' ? '이 카카오와 연결된 계정이 아직 없어요.' : view === 'signup' || view === 'signup-choice' ? '초대 코드가 있어야 가입할 수 있어요.' : view === 'admin-code' ? '관리자 코드를 넣으면 로그인이 끝나요.' : view === 'kakao-popup' ? '카카오 로그인은 됐어요. 오늘 일할 곳만 고르면 돼요.' : '처음 비밀번호(전화번호)는 남도 알기 쉬워요.'}
+                  {view === 'kakao-choice' ? '이 카카오와 연결된 계정이 아직 없어요.' : view === 'signup' || view === 'signup-choice' ? '초대 코드가 있어야 가입할 수 있어요.' : view === 'admin-code' ? '관리자 코드를 넣으면 로그인이 끝나요.' : view === 'kakao-popup' ? '카카오 로그인은 됐어요. 오늘 일할 곳만 고르면 돼요.' : '나만 아는 비밀번호로 바꿔야 들어갈 수 있어요.'}
                 </p>
               )}
             </div>
@@ -974,7 +970,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
               </Group>
               {selectedPopupId && (
               <div className='login-reveal flex flex-col gap-6'>
-              <Group footer={error ? errorFooter : '처음 비밀번호는 가입할 때 쓴 전화번호예요.'}>
+              <Group footer={error ? errorFooter : undefined}>
                 <FieldRow label='아이디'>
                   <input type='text' className={fieldInputCls} value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)} onKeyDown={nextOnEnter('loginPassword')}
@@ -1026,7 +1022,7 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
                 </FieldRow>
               </Group>
 
-              <Group header='기본 정보' footer={kakaoSignup ? undefined : '전화번호가 처음 비밀번호가 돼요. 로그인한 뒤 MY › 계정에서 바꿀 수 있어요.'}>
+              <Group header='기본 정보'>
                 <FieldRow label='이름'>
                   <input name='signupName' type='text' className={fieldInputCls} value={signupName} onChange={(e) => setSignupName(e.target.value)}
                     onKeyDown={nextOnEnter('signupEmail')} placeholder='홍길동' autoComplete='name' enterKeyHint='next' />
@@ -1038,9 +1034,24 @@ export default function PasswordGate({ children, initial, kakao = false }: { chi
                 </FieldRow>
                 <FieldRow label='전화번호'>
                   <input ref={signupPhoneRef} name='signupPhone' type='tel' className={fieldInputCls} value={signupPhone} onChange={(e) => setSignupPhone(formatPhoneInput(e.target.value))}
-                    onKeyDown={nextOnEnter('signupResidentFront')} placeholder='010-0000-0000' autoComplete='tel' maxLength={13} enterKeyHint='next' />
+                    onKeyDown={nextOnEnter(kakaoSignup ? 'signupResidentFront' : 'signupPassword')} placeholder='010-0000-0000' autoComplete='tel' maxLength={13} enterKeyHint='next' />
                 </FieldRow>
               </Group>
+
+              {!kakaoSignup && (
+                <Group header='비밀번호' footer={`${MIN_PASSWORD_LENGTH}자 이상, 영문과 숫자를 섞어 주세요.`}>
+                  <FieldRow label='비밀번호'>
+                    <PasswordInput className={fieldInputCls} value={signupPw} name='signupPassword'
+                      onChange={(e) => setSignupPw(e.target.value)} onKeyDown={nextOnEnter('signupPasswordConfirm')}
+                      placeholder={`${MIN_PASSWORD_LENGTH}자 이상`} autoComplete='new-password' enterKeyHint='next' />
+                  </FieldRow>
+                  <FieldRow label='한 번 더'>
+                    <PasswordInput className={fieldInputCls} value={signupPwConfirm} name='signupPasswordConfirm'
+                      onChange={(e) => setSignupPwConfirm(e.target.value)} onKeyDown={nextOnEnter('signupResidentFront')}
+                      placeholder='같은 비밀번호' autoComplete='new-password' enterKeyHint='next' />
+                  </FieldRow>
+                </Group>
+              )}
 
               <Group header='주민등록번호' footer='고용·산재보험 신고에만 쓰고 암호화해서 보관해요. 관리자만 볼 수 있어요.'>
                 <FieldRow label='앞자리'>
