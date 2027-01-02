@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from 'react'
 import { formatPrice } from '@/lib/utils'
-import { HEALTH_EMPLOYEE_PERCENT, LONG_TERM_CARE_PERCENT_OF_HEALTH, PENSION_EMPLOYEE_PERCENT, withholding33 } from '@/lib/payroll-deductions'
+import { businessWithholding, deductionLabels, insuranceRatesOn, withholdingIncomePercent } from '@/lib/payroll-deductions'
+import { kstToday } from '@/lib/date'
 
 interface Deduction {
   key: string
@@ -18,12 +19,17 @@ interface CustomDeduction {
   rate: number // 급여액(gross) 대비 비율 — 항상 gross 기준
 }
 
+// 요율은 급여정산 공제와 한 곳(lib/payroll-deductions)에서 — 오늘 기준
+const TODAY = kstToday()
+const RATES = insuranceRatesOn(TODAY)
+const INCOME_PERCENT = withholdingIncomePercent(TODAY)
+const WITHHOLDING_LABEL = deductionLabels(TODAY, TODAY).withholding
+
 const DEDUCTIONS: Deduction[] = [
-  { key: 'employment', label: '고용보험', rate: 0.009, defaultChecked: true, base: 'gross' },
-  // 국민연금 요율은 급여정산 공제와 한 곳(lib/payroll-deductions)에서 — 2026년 9.5%의 근로자 몫 4.75%
-  { key: 'pension', label: '국민연금', rate: PENSION_EMPLOYEE_PERCENT / 100, defaultChecked: false, base: 'gross' },
-  { key: 'health', label: '건강보험', rate: HEALTH_EMPLOYEE_PERCENT / 100, defaultChecked: false, base: 'gross' },
-  { key: 'longTermCare', label: '장기요양보험', rate: LONG_TERM_CARE_PERCENT_OF_HEALTH / 100, defaultChecked: false, base: 'healthInsurance' },
+  { key: 'employment', label: '고용보험', rate: RATES.employment / 100, defaultChecked: true, base: 'gross' },
+  { key: 'pension', label: '국민연금', rate: RATES.pension / 100, defaultChecked: false, base: 'gross' },
+  { key: 'health', label: '건강보험', rate: RATES.health / 100, defaultChecked: false, base: 'gross' },
+  { key: 'longTermCare', label: '장기요양보험', rate: RATES.longTermCare / 100, defaultChecked: false, base: 'healthInsurance' },
 ]
 
 let nextCustomId = 1
@@ -33,7 +39,7 @@ export default function DeductionCalculator() {
   const [checked, setChecked] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(DEDUCTIONS.map(d => [d.key, d.defaultChecked])),
   )
-  // 3.3%는 사업소득(프리랜서) 원천징수라 4대보험과 같이 떼지 않는다 — 한쪽을 켜면 다른 쪽을 끈다
+  // 원천징수는 사업소득(프리랜서) 원천징수라 4대보험과 같이 떼지 않는다 — 한쪽을 켜면 다른 쪽을 끈다
   const [withholdingOn, setWithholdingOn] = useState(false)
   const [customDeductions, setCustomDeductions] = useState<CustomDeduction[]>([])
   const [newCustomLabel, setNewCustomLabel] = useState('')
@@ -54,7 +60,7 @@ export default function DeductionCalculator() {
     amount: Math.round(gross * (d.rate / 100)),
   })), [customDeductions, gross])
 
-  const withholding = withholdingOn ? withholding33(gross) : null
+  const withholding = withholdingOn ? businessWithholding(gross, INCOME_PERCENT) : null
 
   const totalDeduction = rows.reduce((s, r) => s + r.amount, 0)
     + customRows.reduce((s, r) => s + r.amount, 0)
@@ -97,7 +103,7 @@ export default function DeductionCalculator() {
       lines.push(`- ${r.label} (${(r.rate * 100).toLocaleString('ko-KR', { maximumFractionDigits: 4 })}%): -${formatPrice(r.amount)}원`)
     }
     if (withholding) {
-      lines.push(`- 원천징수 3.3% (소득세 ${formatPrice(withholding.incomeTax)}원 + 지방소득세 ${formatPrice(withholding.localTax)}원): -${formatPrice(withholding.total)}원`)
+      lines.push(`- ${WITHHOLDING_LABEL} (소득세 ${formatPrice(withholding.incomeTax)}원 + 지방소득세 ${formatPrice(withholding.localTax)}원): -${formatPrice(withholding.total)}원`)
     }
     for (const r of customRows) {
       lines.push(`- ${r.label} (${r.rate}%): -${formatPrice(r.amount)}원`)
@@ -163,7 +169,7 @@ export default function DeductionCalculator() {
                 className="w-4 h-4 accent-primary-700 cursor-pointer"
               />
               <span className="text-[13px] font-semibold text-ink">원천징수</span>
-              <span className="text-[11px] text-ink-faint">3.3% · 프리랜서</span>
+              <span className="text-[11px] text-ink-faint">{WITHHOLDING_LABEL.replace('원천징수 ', '')} · 프리랜서</span>
             </span>
             <span className={`text-[13px] font-bold ${withholdingOn ? 'text-ink' : 'text-ink-faint'}`}>
               {withholding ? `-${formatPrice(withholding.total)}원` : '—'}
@@ -171,7 +177,7 @@ export default function DeductionCalculator() {
           </label>
           {withholding && (
             <p className="m-0 -mt-1 px-3 text-[11px] text-ink-faint">
-              소득세 3% {formatPrice(withholding.incomeTax)}원 + 지방소득세 0.3% {formatPrice(withholding.localTax)}원 (각 10원 미만 절사)
+              소득세 {INCOME_PERCENT}% {formatPrice(withholding.incomeTax)}원 + 지방소득세 {INCOME_PERCENT / 10}% {formatPrice(withholding.localTax)}원 (각 10원 미만 절사)
             </p>
           )}
 
@@ -232,7 +238,7 @@ export default function DeductionCalculator() {
         </div>
 
         <p className="text-[11px] text-ink-faint leading-relaxed m-0">
-          4대보험 요율 기준 간이 계산입니다. 3.3% 원천징수는 4대보험 대신 적용하는 사업소득 공제라 함께 선택되지 않습니다. 근로소득세는 커스텀 항목으로 직접 추가하세요. 실제 공제액은 소득 구간·부양가족 수 등에 따라 달라질 수 있습니다.
+          4대보험 요율 기준 간이 계산입니다. 원천징수는 4대보험 대신 적용하는 사업소득 공제라 함께 선택되지 않습니다. 근로소득세는 커스텀 항목으로 직접 추가하세요. 실제 공제액은 소득 구간·부양가족 수 등에 따라 달라질 수 있습니다.
         </p>
 
         <button

@@ -7,7 +7,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import dynamic from 'next/dynamic'
 import type { InsuranceReportRow } from '@/app/actions/payroll'
-import { businessIncomeLine, formatResidentId, groupByRole, isDefaultReportTarget, LABOR_REPORT_MIN_PAY, REPORT_ROLE_LABEL } from '@/lib/insuranceReport'
+import { businessIncomeLine, expectedPayDate, formatResidentId, groupByRole, isDefaultReportTarget, LABOR_REPORT_MIN_PAY, REPORT_ROLE_LABEL } from '@/lib/insuranceReport'
+import { withholdingIncomePercent } from '@/lib/payroll-deductions'
 import { kstToday } from '@/lib/date'
 import { DAY_NAMES } from '@/lib/staffing'
 import { showMsg } from '@/lib/toast'
@@ -116,7 +117,7 @@ export default function InsuranceExportModal({ kind, rows, year, month, onClose 
           <div className="flex items-center justify-between px-4 py-3 border-b border-hairline bg-canvas-soft">
             <div>
               <h3 className="m-0 text-[15px] font-bold text-ink">{TITLE[kind]}</h3>
-              <p className="m-0 text-[11px] text-ink-muted">{year}년 {month + 1}월분 · {kind === 'business' ? '한 시트에 3.3% 원천징수 명세' : `주방·캐셔 ${kind === 'pdf' ? '장을 나눠' : '시트를 나눠'} 만듭니다`}</p>
+              <p className="m-0 text-[11px] text-ink-muted">{year}년 {month + 1}월분 · {kind === 'business' ? `한 시트에 원천징수 명세 · 소득세 ${withholdingIncomePercent(expectedPayDate(year, month))}%` : `주방·캐셔 ${kind === 'pdf' ? '장을 나눠' : '시트를 나눠'} 만듭니다`}</p>
             </div>
             <button onClick={onClose} aria-label="닫기" className="bg-transparent border-none text-ink-faint text-[22px] cursor-pointer hover:text-ink leading-none w-8 h-8">×</button>
           </div>
@@ -213,7 +214,7 @@ export default function InsuranceExportModal({ kind, rows, year, month, onClose 
             : kind === 'pdf'
               ? <PdfPreview document={previewDoc} title="근로내용 확인신고서 미리보기" />
               : kind === 'business'
-                ? <BusinessPreview rows={chosen} />
+                ? <BusinessPreview rows={chosen} incomePercent={withholdingIncomePercent(expectedPayDate(year, month))} />
                 : <ExcelPreview rows={chosen} year={year} month={month} />}
         </div>
       </div>
@@ -270,8 +271,8 @@ function ExcelPreview({ rows, year, month }: { rows: InsuranceReportRow[]; year:
 }
 
 /** 간이지급명세서 미리보기 — 실제 파일과 같은 금액(주민번호 매칭 여부를 바로 보이게) */
-function BusinessPreview({ rows }: { rows: InsuranceReportRow[] }) {
-  const lines = groupByRole(rows).flatMap(g => g.rows).filter(r => r.pay > 0).map(businessIncomeLine)
+function BusinessPreview({ rows, incomePercent }: { rows: InsuranceReportRow[]; incomePercent: number }) {
+  const lines = groupByRole(rows).flatMap(g => g.rows).filter(r => r.pay > 0).map(r => businessIncomeLine(r, incomePercent))
   const won = (n: number) => n.toLocaleString('ko-KR')
   const total = (k: 'pay' | 'incomeTax' | 'localTax' | 'netPay') => lines.reduce((s, l) => s + l[k], 0)
   return (

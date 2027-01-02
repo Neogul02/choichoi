@@ -1,6 +1,9 @@
 // 세무사에게 보내는 월별 4대보험 자료(근로내용 확인신고서 일용근로자용 + 가입 대상자 명단)의 계산 규칙.
 // 엑셀 만들기는 화면(PayrollPanel), 데이터 모으기는 app/actions/payroll.ts fetchInsuranceReport가 한다.
 
+import { ymdToDateStr } from './date'
+import { businessWithholding } from './payroll-deductions'
+
 /** 사업장 정보 — 근로내용 확인신고서(2026.9월분) 그대로 */
 export const BUSINESS_INFO = {
   name: '초이초이 (Choi Choi)',
@@ -73,17 +76,22 @@ export interface BusinessIncomeLine {
 }
 
 /**
- * 간이지급명세서(거주자의 사업소득) 한 줄 — 지급액 × 3% 소득세 + 그 10% 지방소득세(각 10원 미만 절사, withholding33과 같은 규칙).
+ * 간이지급명세서(거주자의 사업소득) 한 줄 — 지급액 × 소득세율(지급일 기준 3% 또는 2%) + 그 10% 지방소득세, 각 10원 미만 절사.
  * 주민번호는 화면이 등록해 둔 값(복호화)을 그대로 'YYMMDD-NNNNNNN'으로 — 없으면 빈칸(신고 전에 채워야 한다).
  */
-export function businessIncomeLine(r: { name: string; residentId: string | null; pay: number }): BusinessIncomeLine {
+export function businessIncomeLine(r: { name: string; residentId: string | null; pay: number }, incomePercent: number): BusinessIncomeLine {
   const pay = Math.max(0, r.pay)
-  const incomeTax = Math.floor((pay * 3) / 100 / 10) * 10
-  const localTax = Math.floor(incomeTax / 10 / 10) * 10
+  const { incomeTax, localTax } = businessWithholding(pay, incomePercent)
   return { name: r.name, residentId: formatResidentId(r.residentId), pay, incomeTax, localTax, netPay: pay - incomeTax - localTax }
 }
 
 /** 지급연월 — 그 달 근무분은 다음 달 25일에 준다(계약서 임금지급일). 0-indexed month → { year, month(1~12) } */
 export function businessPaidYearMonth(year: number, month: number): { year: number; month: number } {
   return month === 11 ? { year: year + 1, month: 1 } : { year, month: month + 2 }
+}
+
+/** 그 달 근무분의 급여일(다음 달 25일) YYYY-MM-DD — 실제 지급일을 모를 때 원천징수 세율을 고르는 기준 */
+export function expectedPayDate(year: number, month: number): string {
+  const p = businessPaidYearMonth(year, month)
+  return ymdToDateStr(p.year, p.month - 1, 25)
 }

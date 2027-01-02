@@ -4,10 +4,10 @@ import { supabaseAdmin } from '@/lib/supabase-admin-client'
 import type { ApiResponse } from '@/types/api'
 import type { StaffRole } from '@/types/database'
 import { paidMinutes, shiftRawMinutes, minutesToHours, resolveBreakMinutes, formatTimeRange } from '@/lib/workhours'
-import { kstToday } from '@/lib/date'
+import { kstToday, utcToKstDateStr, ymdToDateStr } from '@/lib/date'
 import { DAY_NAMES as DAY_KO } from '@/lib/staffing'
 import { decryptResidentId } from '@/lib/pii-crypto'
-import { isDefaultDeduction, splitSocialInsurance, type DefaultDeduction } from '@/lib/payroll-deductions'
+import { deductionLabels, isDefaultDeduction, splitSocialInsurance, type DefaultDeduction } from '@/lib/payroll-deductions'
 import { evaluatePension, type PensionResult } from '@/lib/nationalPension'
 import { FEATURES } from '@/lib/features'
 import { averageDailyHours, continuousStartDate, JOB_CODE } from '@/lib/insuranceReport'
@@ -428,12 +428,14 @@ async function computePensionStatusUnchecked(year: number, month: number, onlySt
   }
   for (const a of cur) persons.get(personOf(a.staff_id))?.dates.add(a.work_date)
 
+  // 4대보험 요율은 근무한 달이 정한다 — 지급일은 원천징수에만 쓰여 여기서는 상관없다
+  const labels = deductionLabels(kstToday(), ymdToDateStr(year, month, 1))
   const out: Record<number, PensionRow> = {}
   for (const [key, p] of persons) {
     const hours = minutesToHours(p.minutes)
     const pay = p.profiles.reduce((s, x) => s + x.pay, 0)
     const result = evaluatePension({ days: p.dates.size, hours, pay, workedPrevMonth: prevPersons.has(key) })
-    const split = result.status === 'eligible' ? splitSocialInsurance(p.profiles) : {}
+    const split = result.status === 'eligible' ? splitSocialInsurance(p.profiles, labels) : {}
     for (const { staffId } of p.profiles) out[staffId] = { ...result, days: p.dates.size, hours, pay, deductions: split[staffId] ?? [] }
   }
   return out
@@ -642,6 +644,8 @@ export interface PayrollAdjustment {
 
 export interface PayrollSettlement {
   paidStaffIds: number[]
+  /** staffId → 지급 완료로 표시한 날(KST YYYY-MM-DD) — 원천징수 세율을 고르는 지급일로 쓴다 */
+  paidOn: Record<number, string>
   /** staffId → 조정 항목 목록 */
   adjustments: Record<number, PayrollAdjustment[]>
 }
@@ -659,7 +663,7 @@ export async function fetchPayrollSettlement(periodKey: PayrollPeriodKey): Promi
     assertPeriodKey(periodKey)
 
     const [paidRes, adjRes] = await Promise.all([
-      supabaseAdmin.from('payroll_payments').select('staff_id').eq('period_key', periodKey),
+      supabaseAdmin.from('payroll_payments').select('staff_id, paid_at').eq('period_key', periodKey),
       supabaseAdmin.from('payroll_adjustments').select('id, staff_id, label, amount').eq('period_key', periodKey).order('id'),
     ])
     if (paidRes.error) throw new Error(paidRes.error.message)
@@ -669,7 +673,11 @@ export async function fetchPayrollSettlement(periodKey: PayrollPeriodKey): Promi
     for (const a of adjRes.data ?? []) {
       (adjustments[a.staff_id] ??= []).push({ id: a.id, label: a.label, amount: a.amount })
     }
-    return { paidStaffIds: (paidRes.data ?? []).map(p => p.staff_id), adjustments }
+    return {
+      paidStaffIds: (paidRes.data ?? []).map(p => p.staff_id),
+      paidOn: Object.fromEntries((paidRes.data ?? []).map(p => [p.staff_id, utcToKstDateStr(p.paid_at)])),
+      adjustments,
+    }
   })
 }
 
@@ -729,6 +737,8 @@ export interface StaffPayEstimateInfo {
   defaultDeduction: DefaultDeduction | null
   /** 관리자가 급여정산에서 이 달 지급 완료로 체크했는지 */
   paid: boolean
+  /** 지급 완료로 표시한 날(KST) — 지급 전이면 null */
+  paidOn: string | null
   /** 이 달 국민연금 판정(lib/nationalPension) — 대상이면 예상 급여에 국민연금 공제를 미리 넣는다 */
   pension: PensionRow | null
 }
@@ -762,7 +772,7 @@ export async function fetchStaffPayEstimateInfo(
     if (staffError) throw new Error(staffError.message)
     if (!staff) throw new Error('권한이 없습니다.')
 
-    const [{ data: adj, error: adjError }, { count: paidCount, error: paidError }, pensionMap] = await Promise.all([
+    const [{ data: adj, error: adjError }, { data: payment, error: paidError }, pensionMap] = await Promise.all([
       supabaseAdmin
         .from('payroll_adjustments')
         .select('id, label, amount')
@@ -771,10 +781,11 @@ export async function fetchStaffPayEstimateInfo(
         .order('id'),
       supabaseAdmin
         .from('payroll_payments')
-        .select('staff_id', { count: 'exact', head: true })
+        .select('paid_at')
         .eq('period_key', periodKey)
-        .eq('staff_id', staffId),
-      // 3.3% 정산 기간(lib/features)에는 근무자 화면에 국민연금·건강보험 예상 공제·안내를 내지 않는다
+        .eq('staff_id', staffId)
+        .maybeSingle(),
+      // 원천징수 정산 기간(lib/features)에는 근무자 화면에 국민연금·건강보험 예상 공제·안내를 내지 않는다
       FEATURES.socialInsuranceAuto
         ? personStaffIds(staffId).then(ids => computePensionStatusUnchecked(year, month, ids))
         : Promise.resolve({} as Record<number, PensionRow>),
@@ -786,7 +797,8 @@ export async function fetchStaffPayEstimateInfo(
       hourlyRate: staff.hourly_rate,
       adjustments: (adj ?? []) as PayrollAdjustment[],
       defaultDeduction: isDefaultDeduction(staff.default_deduction) ? staff.default_deduction : null,
-      paid: (paidCount ?? 0) > 0,
+      paid: payment != null,
+      paidOn: payment ? utcToKstDateStr(payment.paid_at) : null,
       pension: pensionMap[staffId] ?? null,
     }
   })

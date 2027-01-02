@@ -18,8 +18,9 @@ import { formatPhoneNumber } from '@/lib/utils'
 import { minutesToHours, formatTimeRange } from '@/lib/workhours'
 import { basePayByDate, formatAppliedRates } from '@/lib/wagePolicy'
 import { DAY_NAMES as DAY_KO } from '@/lib/staffing'
+import { kstToday, ymdToDateStr } from '@/lib/date'
 import {
-  DEFAULT_DEDUCTIONS, EMPLOYMENT_INSURANCE_LABEL, HEALTH_LABEL, LONG_TERM_CARE_LABEL, PENSION_LABEL, SOCIAL_INSURANCE_LABELS, WITHHOLDING_LABEL,
+  DEFAULT_DEDUCTION_KINDS, defaultDeductionLabel, deductionLabels, socialInsuranceLabels,
   deductionKind, isSameDeduction, isDefaultDeduction, percentDeduction, quickDeductionAmount,
   type DefaultDeduction,
 } from '@/lib/payroll-deductions'
@@ -46,6 +47,8 @@ interface Props {
   /** 직원별 기본 공제 — 급여정산의 '기본 공제 일괄 적용'이 이 값을 쓴다 */
   defaultDeduction: DefaultDeduction | null
   onDefaultDeductionChanged: () => void
+  /** 지급 완료로 표시한 날(YYYY-MM-DD), 지급 전이면 null — 원천징수 세율은 지급일이 정한다 */
+  paidOn: string | null
   /** 근무표엔 있는데 출근을 안 찍은 날(주방 월별 정산만) — 이 날들은 계획 시간 그대로 급여에 들어가 있다 */
   missingClockIns?: MissingClockIn[]
   /** 이 달 국민연금 판정(월별 정산만) — 대상이면 공제 안내를 띄우고 카톡 복사 문구에 상태를 적는다 */
@@ -65,8 +68,12 @@ function formatDate(dateStr: string) {
 
 export default function PayrollDetailModal({
   staffId, periodKey, initialAdjustments, onAdjustmentsChanged,
-  name, phone, bankName, bankAccount, hourlyRate, period, defaultDeduction, onDefaultDeductionChanged, missingClockIns = [], pension = null, onPrev = null, onNext = null, positionLabel, onClose,
+  name, phone, bankName, bankAccount, hourlyRate, period, defaultDeduction, onDefaultDeductionChanged, paidOn, missingClockIns = [], pension = null, onPrev = null, onNext = null, positionLabel, onClose,
 }: Props) {
+  // 원천징수는 지급일(지급 전이면 오늘), 4대보험은 근무한 달(팝업은 끝나는 날)의 요율
+  const labels = deductionLabels(paidOn ?? kstToday(), period.type === 'month' ? ymdToDateStr(period.year, period.month, 1) : period.endDate)
+  const socialLabels = socialInsuranceLabels(labels)
+  const quickLabels = [labels.withholding, labels.employment, ...socialLabels]
   const missingDates = new Set(missingClockIns.map(m => m.workDate))
   useBodyScrollLock()
   const panelRef = useRef<HTMLDivElement>(null)
@@ -105,7 +112,7 @@ export default function PayrollDetailModal({
     setDefaultDed(value)
     const res = await setStaffDefaultDeduction(staffId, value)
     if (!res.success) { setDefaultDed(prev); showMsg(`오류: ${res.error}`); return }
-    showMsg(value ? `${name}님 기본 공제: ${DEFAULT_DEDUCTIONS[value]}` : `${name}님 기본 공제를 해제했습니다`)
+    showMsg(value ? `${name}님 기본 공제: ${defaultDeductionLabel(value, labels)}` : `${name}님 기본 공제를 해제했습니다`)
     onDefaultDeductionChanged()
   }
 
@@ -193,15 +200,16 @@ export default function PayrollDetailModal({
   }
   const addQuickDeduction = (label: string) => { void addQuickDeductionAsync(label) }
 
-  // 근무가 바뀌어 기본급이 달라지면 저장된 공제 금액이 어긋난다 — 지우고 현재 기본급으로 다시 넣는다
-  const recalcQuickDeduction = async (a: PayrollAdjustment) => {
+  // 근무가 바뀌어 기본급이 달라지면 저장된 공제 금액이 어긋난다 — 지우고 현재 기본급으로 다시 넣는다.
+  // label을 주면 요율까지 바꾼다(지급 전 3.3% → 2.2%). 안 주면 저장된 요율 그대로다.
+  const recalcQuickDeduction = async (a: PayrollAdjustment, label = a.label) => {
     if (basePay == null) return
-    const amount = quickAmount(a.label)
+    const amount = quickAmount(label)
     if (amount == null) return
     const res = await removePayrollAdjustment(a.id)
     if (!res.success) { showMsg(`오류: ${res.error}`); return }
     setAdjustments(p => p.filter(x => x.id !== a.id))
-    void addAdjustment(a.label, amount, false)
+    void addAdjustment(label, amount, false)
   }
 
   const submitPercentDeduction = async () => {
@@ -420,10 +428,10 @@ export default function PayrollDetailModal({
             )}
           </div>
 
-          {/* 국민연금·건강보험 — 가입 대상인데 공제가 아직 없으면 바로 넣을 수 있게. 3.3%(사업소득)와는 같이 쓰지 않는다 */}
+          {/* 국민연금·건강보험 — 가입 대상인데 공제가 아직 없으면 바로 넣을 수 있게. 원천징수(사업소득)와는 같이 쓰지 않는다 */}
           {pension && pension.status !== 'none' && (() => {
-            const missing = SOCIAL_INSURANCE_LABELS.filter(l => !adjustments.some(a => isSameDeduction(a.label, l)))
-            const withholdingSaved = adjustments.some(a => isSameDeduction(a.label, WITHHOLDING_LABEL))
+            const missing = socialLabels.filter(l => !adjustments.some(a => isSameDeduction(a.label, l)))
+            const withholdingSaved = adjustments.some(a => deductionKind(a.label) === 'withholding')
             const amount = basePay != null ? missing.reduce((s, l) => s + (quickAmount(l) ?? 0), 0) : null
             return (
               <div className={`rounded-lg border px-3 py-2.5 ${pension.status === 'eligible' ? 'border-indigo-200 bg-indigo-50/60' : 'border-hairline bg-canvas-soft'}`}>
@@ -442,12 +450,12 @@ export default function PayrollDetailModal({
                     disabled={savingAdj}
                     className="mt-2 px-2.5 py-1 rounded-full border border-indigo-300 bg-canvas text-indigo-700 text-[11px] font-bold cursor-pointer hover:bg-indigo-50 transition disabled:opacity-50"
                   >
-                    {missing.length === SOCIAL_INSURANCE_LABELS.length ? '국민연금·건강보험' : missing.join('·')} 공제 넣기 ({amount.toLocaleString('ko-KR')}원)
+                    {missing.length === socialLabels.length ? '국민연금·건강보험' : missing.join('·')} 공제 넣기 ({amount.toLocaleString('ko-KR')}원)
                   </button>
                 )}
                 {pension.status === 'eligible' && withholdingSaved && (
                   <p className="m-0 mt-1.5 text-[11px] font-semibold text-amber-700">
-                    3.3%(사업소득)가 들어가 있어요 — 국민연금 가입자는 근로소득(4대보험)으로 처리하는 게 원칙이라 세무 처리를 확인하세요.
+                    원천징수(사업소득)가 들어가 있어요 — 국민연금 가입자는 근로소득(4대보험)으로 처리하는 게 원칙이라 세무 처리를 확인하세요.
                   </p>
                 )}
               </div>
@@ -476,11 +484,22 @@ export default function PayrollDetailModal({
               {/* 조정 항목 목록 */}
               {adjustments.map(a => {
                 const expected = basePay != null ? quickAmount(a.label) : null
+                // 지급 전인데 지금과 다른 요율로 넣은 공제 — 지급을 마친 공제는 바꾸라고 하지 않는다
+                const current = paidOn == null && basePay != null ? quickLabels.find(l => l !== a.label && isSameDeduction(l, a.label)) ?? null : null
                 return (
                 <div key={a.id} className="flex justify-between items-center px-3 py-2 border-b border-hairline group">
                   <span className="text-[12px] text-ink">
                     {a.label}
-                    {expected != null && expected !== a.amount && (
+                    {current != null ? (
+                      <button
+                        onClick={() => recalcQuickDeduction(a, current)}
+                        disabled={savingAdj}
+                        title="지급일 기준 요율과 달라요"
+                        className="ml-2 px-1.5 py-0.5 rounded border border-amber-300 bg-amber-50 text-amber-700 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        {current}로 바꾸기 ({(quickAmount(current) ?? 0).toLocaleString('ko-KR')}원)
+                      </button>
+                    ) : expected != null && expected !== a.amount && (
                       <button
                         onClick={() => recalcQuickDeduction(a)}
                         disabled={savingAdj}
@@ -509,7 +528,7 @@ export default function PayrollDetailModal({
                 <div className="px-3 py-2 border-b border-hairline">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-[11px] font-semibold text-ink-muted mr-0.5">바로 공제</span>
-                    {[WITHHOLDING_LABEL, EMPLOYMENT_INSURANCE_LABEL, PENSION_LABEL, HEALTH_LABEL, LONG_TERM_CARE_LABEL].map(label => {
+                    {quickLabels.map(label => {
                       const amount = quickAmount(label) ?? 0
                       const added = adjustments.some(a => isSameDeduction(a.label, label))
                       return (
@@ -534,8 +553,8 @@ export default function PayrollDetailModal({
                         className="px-1.5 py-1 border border-hairline rounded-lg text-[11px] bg-canvas cursor-pointer focus:outline-none focus:border-primary-700"
                       >
                         <option value="">없음</option>
-                        {(Object.keys(DEFAULT_DEDUCTIONS) as DefaultDeduction[]).map(k => (
-                          <option key={k} value={k}>{DEFAULT_DEDUCTIONS[k]}</option>
+                        {DEFAULT_DEDUCTION_KINDS.map(k => (
+                          <option key={k} value={k}>{defaultDeductionLabel(k, labels)}</option>
                         ))}
                       </select>
                     </label>

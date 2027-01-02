@@ -16,10 +16,11 @@ import { showMsg } from '@/lib/toast'
 import { formatPhoneNumber } from '@/lib/utils'
 import { phoneMatches } from '@/lib/phone'
 import { DAY_NAMES } from '@/lib/staffing'
+import { kstToday, ymdToDateStr } from '@/lib/date'
 import { pensionReportDeadline } from '@/lib/nationalPension'
 import { FEATURES } from '@/lib/features'
 import ConfirmDialog from '@/components/ConfirmDialog'
-import { DEFAULT_DEDUCTIONS, isSameDeduction, quickDeductionAmount, type DefaultDeduction } from '@/lib/payroll-deductions'
+import { deductionKind, deductionLabels, defaultDeductionLabel, isSameDeduction, quickDeductionAmount, type DefaultDeduction } from '@/lib/payroll-deductions'
 import CopyText, { copyToClipboard } from '@/components/CopyText'
 import { ROLE_LABELS } from './constants'
 import SlideTabs from '@/components/SlideTabs'
@@ -77,7 +78,7 @@ export default function PayrollPanel({ defaultRole, initialPopupId, onRetire }: 
     queryKey: ['payroll-settlement', periodKey],
     queryFn: async () => {
       const res = await fetchPayrollSettlement(periodKey!)
-      return res.success && res.data ? res.data : { paidStaffIds: [], adjustments: {} }
+      return res.success && res.data ? res.data : { paidStaffIds: [], paidOn: {}, adjustments: {} }
     },
     enabled: periodKey != null,
   })
@@ -116,12 +117,13 @@ export default function PayrollPanel({ defaultRole, initialPopupId, onRetire }: 
     const prev = queryClient.getQueryData<PayrollSettlement>(key)
     // 낙관적 반영 — 체크 반응이 서버 왕복을 기다리지 않게
     queryClient.setQueryData<PayrollSettlement>(key, old => {
-      const base = old ?? { paidStaffIds: [], adjustments: {} }
+      const base = old ?? { paidStaffIds: [], paidOn: {}, adjustments: {} }
       return {
         ...base,
         paidStaffIds: paid
           ? [...new Set([...base.paidStaffIds, staffId])]
           : base.paidStaffIds.filter(id => id !== staffId),
+        paidOn: { ...base.paidOn, [staffId]: kstToday() },
       }
     })
     const res = await setPayrollPaid(periodKey, staffId, paid)
@@ -203,7 +205,7 @@ export default function PayrollPanel({ defaultRole, initialPopupId, onRetire }: 
       if (!res.success) throw new Error(res.error || '국민연금 판정 조회 실패')
       return res.data ?? {}
     },
-    // 3.3% 정산 기간에는 판정을 아예 하지 않는다 — 배너·배지·자동 공제·상세 안내가 모두 사라진다(lib/features)
+    // 원천징수 정산 기간에는 판정을 아예 하지 않는다 — 배너·배지·자동 공제·상세 안내가 모두 사라진다(lib/features)
     enabled: FEATURES.socialInsuranceAuto && mode === 'month' && cursor != null,
   })
   const pension = FEATURES.socialInsuranceAuto && mode === 'month' ? pensionQuery.data ?? null : null
@@ -270,6 +272,16 @@ export default function PayrollPanel({ defaultRole, initialPopupId, onRetire }: 
 
   const finalPayOf = (r: PayrollRow) => r.totalPay == null ? null : r.totalPay + (adjustTotals.get(r.staffId) ?? 0)
 
+  // 새로 넣는 공제의 요율 — 원천징수는 지급일(지급 전이므로 오늘), 4대보험은 근무한 달(팝업은 끝나는 날)
+  const popupEnd = popupQuery.data?.popup.endDate
+  const workDate = mode === 'month'
+    ? (cursor ? ymdToDateStr(cursor.y, cursor.m, 1) : kstToday())
+    : (popupEnd ?? kstToday())
+  const labels = deductionLabels(kstToday(), workDate)
+  // 지급 전인데 예전 세율(3.3%)로 넣어 둔 사람 — 자동으로 바꾸지 않고 상세에서 바꾸도록 알린다
+  const staleWithholding = allRows.filter(r => !paidIds.has(r.staffId)
+    && (settlement?.adjustments[r.staffId] ?? []).some(a => deductionKind(a.label) === 'withholding' && a.label !== labels.withholding))
+
   // 기본 공제를 정해둔 직원 중 이번 구간에 아직 안 넣었고 지급 전인 사람 — 기본급(시간×시급) 기준으로 한 번에 넣는다
   // 직원 기본 공제 + 이 달 국민연금·건강보험 가입 대상이면 국민연금·건강보험·장기요양 — 이미 넣은 항목(같은 종류)·지급 완료한 직원은 건너뛴다.
   // 4대보험은 서버가 사람 단위(주방·캐셔 합산)로 한 번 계산해 프로필별로 나눈 금액을 쓴다(fetchPensionStatus deductions).
@@ -278,7 +290,7 @@ export default function PayrollPanel({ defaultRole, initialPopupId, onRetire }: 
     const saved = settlement?.adjustments[r.staffId] ?? []
     const items: { label: string; amount: number }[] = []
     if (defaults[r.staffId]) {
-      const label = DEFAULT_DEDUCTIONS[defaults[r.staffId]]
+      const label = defaultDeductionLabel(defaults[r.staffId], labels)
       items.push({ label, amount: quickDeductionAmount(label, r.totalPay)! })
     }
     if (pension?.[r.staffId]?.status === 'eligible') items.push(...pension[r.staffId].deductions)
@@ -347,8 +359,11 @@ export default function PayrollPanel({ defaultRole, initialPopupId, onRetire }: 
     { label: '확인', detail: checks.length > 0 ? checks.join(', ') : '빠진 기록이 없어요', done: checks.length === 0 },
     {
       label: '공제',
-      detail: pendingDefaults.length > 0 ? `넣을 기본 공제 ${pendingDefaults.length}건` : '넣을 기본 공제가 없어요',
-      done: pendingDefaults.length === 0,
+      detail: [
+        pendingDefaults.length > 0 ? `넣을 기본 공제 ${pendingDefaults.length}건` : null,
+        staleWithholding.length > 0 ? `${labels.withholding}로 바꿀 사람 ${staleWithholding.length}명 (${staleWithholding.slice(0, 3).map(r => r.name).join(', ')}${staleWithholding.length > 3 ? ' 외' : ''})` : null,
+      ].filter(Boolean).join(' · ') || '넣을 기본 공제가 없어요',
+      done: pendingDefaults.length === 0 && staleWithholding.length === 0,
       action: pendingDefaults.length > 0 && (
         <button
           type="button"
@@ -467,7 +482,7 @@ export default function PayrollPanel({ defaultRole, initialPopupId, onRetire }: 
               ...(mode === 'month' ? [
                 { key: 'excel', label: '4대보험 자료(엑셀)', sub: '세무사 전달용. 이 달 일한 모든 직원, 주민번호 포함', onSelect: () => handleExportInsurance('excel') },
                 { key: 'pdf', label: '근로내용 확인신고서(PDF)', sub: '고용·산재 일용근로자 서식, 주민번호 포함', onSelect: () => handleExportInsurance('pdf') },
-                { key: 'business', label: '사업소득 간이지급명세서(엑셀)', sub: '3.3% 원천징수 신고용 홈택스 항목', onSelect: () => handleExportInsurance('business') },
+                { key: 'business', label: '사업소득 간이지급명세서(엑셀)', sub: '원천징수 신고용 홈택스 항목', onSelect: () => handleExportInsurance('business') },
               ] : []),
             ]}
           />
@@ -582,7 +597,7 @@ export default function PayrollPanel({ defaultRole, initialPopupId, onRetire }: 
                       </div>
                       {defaults[row.staffId] && (
                         <span className="mt-0.5 mr-1 inline-block text-[11px] font-semibold px-1.5 py-0.5 rounded-full border bg-primary-50 text-primary-700 border-primary-700/30">
-                          {DEFAULT_DEDUCTIONS[defaults[row.staffId]]}
+                          {defaultDeductionLabel(defaults[row.staffId], labels)}
                         </span>
                       )}
                       {pension?.[row.staffId] && pension[row.staffId].status !== 'none' && (
@@ -700,6 +715,7 @@ export default function PayrollPanel({ defaultRole, initialPopupId, onRetire }: 
           hourlyRate={detailTarget.hourlyRate}
           period={detailPeriod}
           defaultDeduction={defaults[detailTarget.staffId] ?? null}
+          paidOn={paidIds.has(detailTarget.staffId) ? settlement?.paidOn[detailTarget.staffId] ?? kstToday() : null}
           missingClockIns={missingByStaff.get(detailTarget.staffId) ?? []}
           pension={pension?.[detailTarget.staffId] ?? null}
           onDefaultDeductionChanged={() => queryClient.invalidateQueries({ queryKey: ['payroll-default-deductions'] })}

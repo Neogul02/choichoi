@@ -34,7 +34,7 @@ function today() { return new Date().toISOString().slice(0, 10) }
 
 export default function HrContractModal({ staff, onClose, onComplete }: Props) {
   useBodyScrollLock()
-  // 계약서 양식 — 4대보험 근무자는 기존 단시간 양식, 3.3% 정산 근무자는 표준(일반) 양식
+  // 계약서 양식 — 4대보험 근무자는 기존 단시간 양식, 원천징수 정산 근무자는 표준(일반) 양식
   const [contractType, setContractType] = useState<ContractType>(staff.wants_insurance ? 'part_time' : 'standard')
   // 사업주 정보
   const [employerName, setEmployerName] = useState('초이초이 - (히요리산도)')
@@ -226,7 +226,7 @@ export default function HrContractModal({ staff, onClose, onComplete }: Props) {
               <p className="m-0 mb-1.5 text-[11px] font-bold text-ink-muted uppercase tracking-wide">계약서 양식</p>
               <div className="flex gap-1.5 flex-wrap">
                 <button type="button" onClick={() => setContractType('part_time')} className={chipCls(contractType === 'part_time')}>단시간근로자</button>
-                <button type="button" onClick={() => setContractType('standard')} className={chipCls(contractType === 'standard')}>표준(일반) · 3.3%</button>
+                <button type="button" onClick={() => setContractType('standard')} className={chipCls(contractType === 'standard')}>표준(일반) · 원천징수</button>
               </div>
               <p className="m-0 mt-1 text-[11px] text-ink-faint">
                 {contractType === 'part_time' ? '기존 양식 — 근로일별 근로시간·가산임금률·연차 비례' : '2025 고용노동부 표준근로계약서(기간의 정함이 있는 경우)'} · 서명 방식은 동일
