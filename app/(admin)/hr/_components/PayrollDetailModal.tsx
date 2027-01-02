@@ -234,7 +234,7 @@ export default function PayrollDetailModal({
     await removeAdjustmentPreset(id)
   }
 
-  // 직원에게 보내는 문구 — 지급액 → 기본급 → 공제(합계·기본급 대비 %) → 근무 일자 (lib/payrollCopyText)
+  // 직원에게 보내는 문구 — 지급액 → 입금 계좌 → 기본급 → 공제(합계·기본급 대비 %) → 근무 일자 (lib/payrollCopyText)
   const shareText = buildPayrollCopyText({
     name,
     periodLabel,
@@ -245,6 +245,8 @@ export default function PayrollDetailModal({
     basePay,
     adjustments,
     finalPay,
+    bankName,
+    bankAccount,
     insuranceNote: pension?.status === 'eligible'
       ? `국민연금·건강보험 가입 대상 (${pension.reasons.join(', ')})`
       : pension?.status === 'first-month' ? '국민연금·건강보험: 첫 달이라 이번 달은 제외' : null,
