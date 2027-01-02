@@ -80,6 +80,15 @@ export function getWorkerTier(hours: number) {
   }
 }
 
+/** 근무 등급 막대를 채울 비율(%). 아래 등급 단계는 같은 너비 칸의 가운데에 메달이 놓이므로,
+ *  현재 메달과 다음 메달 사이를 등급 안 진행률만큼 채운다 — 막대 끝이 메달 위치와 어긋나지 않게. */
+export function getWorkerTierBarPercent(hours: number) {
+  const { current, next, idx } = getWorkerTier(hours)
+  if (!next) return 100
+  const inTier = Math.max(0, (hours - current.threshold) / (next.threshold - current.threshold))
+  return ((idx + 0.5 + inTier) / WORKER_TIERS.length) * 100
+}
+
 export function getTier(revenue: number): { tier: Tier | null; next: Tier | null } {
   let current: Tier | null = null;
   let next: Tier | null = null;
