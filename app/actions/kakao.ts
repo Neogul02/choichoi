@@ -57,7 +57,7 @@ export async function linkKakaoWithPassword(identifier: string | null, password:
     const pending = await readPending()
     if (!pending) throw expected('카카오 확인 시간이 지났어요. 카카오로 다시 시작해 주세요.')
     const userId = identifier ? await resolveIdentifier(identifier) : pending.suggestUserId
-    if (!userId) throw expected(identifier ? '아이디(이메일 또는 이름)를 찾을 수 없어요.' : '연결할 계정을 찾을 수 없어요.')
+    if (!userId) throw expected(identifier ? '아이디 또는 비밀번호가 맞지 않아요.' : '연결할 계정을 찾을 수 없어요.')
     if (await isKioskUser(userId)) throw expected('이 계정은 카카오로 연결할 수 없어요.')
 
     const { data: row } = await supabaseAdmin.from('kakao_link_attempts').select('failed_count, locked_until').eq('user_id', userId).maybeSingle()
@@ -76,7 +76,7 @@ export async function linkKakaoWithPassword(identifier: string | null, password:
         user_id: userId, failed_count: next.failedCount,
         locked_until: next.lockedUntilMs ? new Date(next.lockedUntilMs).toISOString() : null, updated_at: new Date().toISOString(),
       })
-      throw expected(next.lockedUntilMs ? '비밀번호를 여러 번 틀려서 15분 동안 잠겼어요.' : '비밀번호가 맞지 않아요.')
+      throw expected(next.lockedUntilMs ? '비밀번호를 여러 번 틀려서 15분 동안 잠겼어요.' : identifier ? '아이디 또는 비밀번호가 맞지 않아요.' : '비밀번호가 맞지 않아요.')
     }
     await supabaseAdmin.from('kakao_link_attempts').delete().eq('user_id', userId)
 

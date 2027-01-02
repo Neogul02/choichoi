@@ -4,6 +4,9 @@ import { useRef, useState } from 'react';
 import type { StaffProfile, StaffStatus, PopupEvent } from '@/types/database';
 import { formatPhoneNumber } from '@/lib/utils';
 import CopyText from '@/components/CopyText';
+import { getResidentIdForInsurance } from '@/app/actions/workers';
+import { formatResidentId } from '@/lib/resident-id';
+import { showMsg } from '@/lib/toast';
 import { needsSetup } from './useStaffFilters';
 import { STATUS_LABELS, STATUS_COLORS, MANAGED_STATUSES, normalizeStatus } from './constants';
 
@@ -12,8 +15,10 @@ import { STATUS_LABELS, STATUS_COLORS, MANAGED_STATUSES, normalizeStatus } from 
  * 생년월일은 주민번호 앞 6자리와 같은 정보라 따로 들지 않고 번호 한 줄로만 보여준다.
  */
 export interface StaffPersonal {
-  /** `990101-1234567` — 복호화 실패 시 마스킹값, 아예 미등록이면 null */
-  residentId: string | null;
+  /** 연결된 계정 id — 뒷자리를 불러올 때 쓴다 */
+  userId: string;
+  /** `990101-1******` — 미등록이면 null */
+  maskedId: string | null;
   /** 주민번호에서 계산한 만 나이 — 미등록이면 null */
   age: number | null;
 }
@@ -35,17 +40,41 @@ interface RowProps {
 /**
  * 주민번호 한 줄 — 앞 6자리가 곧 생년월일이라 날짜를 따로 적지 않는다(같은 값을 두 번 쓰게 된다).
  * 실무에서 번호에서 바로 안 읽히는 건 나이뿐이라 그것만 뒤에 붙인다.
+ * 뒷자리는 '보기'를 눌렀을 때만 그 사람 것만 받아 온다 — 목록을 여는 것만으로 전 직원 번호가 기기에 실리지 않게.
  */
 function PersonalLine({ personal, className = '' }: { personal: StaffPersonal | null; className?: string }) {
+  const [full, setFull] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const toggle = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (full) { setFull(null); return; }
+    if (!personal) return;
+    setLoading(true);
+    try {
+      const res = await getResidentIdForInsurance(personal.userId);
+      if (res.success && res.data) setFull(formatResidentId(res.data.residentId));
+      else showMsg(res.error ?? '주민번호를 불러오지 못했어요');
+    } catch {
+      showMsg('주민번호를 불러오지 못했어요');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className={`text-[11px] font-mono select-text leading-tight ${className}`}>
       {!personal ? (
         <span className="font-sans text-ink-faint">계정 미연결</span>
-      ) : personal.residentId ? (
+      ) : personal.maskedId ? (
         <>
           <span className="text-ink-muted">
-            <CopyText value={personal.residentId} label="주민등록번호">{personal.residentId}</CopyText>
+            {full ? <CopyText value={full} label="주민등록번호">{full}</CopyText> : personal.maskedId}
           </span>
+          <button type="button" onClick={toggle} disabled={loading} aria-label={full ? '주민번호 뒷자리 가리기' : '주민번호 뒷자리 보기'}
+            className="ml-1 px-1 font-sans text-[11px] text-primary-700 bg-transparent border-none cursor-pointer hover:underline disabled:opacity-50">
+            {loading ? '…' : full ? '가리기' : '보기'}
+          </button>
           {personal.age !== null && <span className="text-ink-faint"> · {personal.age}세</span>}
         </>
       ) : (

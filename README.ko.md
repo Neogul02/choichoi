@@ -113,7 +113,7 @@ app/actions/
 
 ### 임시 비밀번호·토큰 인증 → Supabase Auth 단일 시스템 전환
 **결정:** 직원용 env 비밀번호 + localStorage 토큰 방식을 폐기하고, 전 직원·관리자를 Supabase Auth(이메일+비밀번호) 계정으로 통일, `admin > manager > user` 3단계 역할 도입
-**이유:** 기존 방식은 인원이 늘어날수록 비밀번호 공유 운영이 번거롭고, 누가 로그인했는지 서버에서 식별할 수 없었음. Supabase Auth로 전환하면서 역할 원본은 `user_profiles.worker_role`에 두고 DB 트리거가 같은 트랜잭션에서 Auth `app_metadata.role`에 반영(`user_metadata`와 달리 본인이 바꿀 수 없음). 회원가입은 초대 코드로만 제한. 초기 비밀번호를 전화번호로 설정해 별도 안내 비용 없이 온보딩하고, 비밀번호를 잊으면 관리자가 설정 탭에서 초기값으로 즉시 리셋 가능.
+**이유:** 기존 방식은 인원이 늘어날수록 비밀번호 공유 운영이 번거롭고, 누가 로그인했는지 서버에서 식별할 수 없었음. Supabase Auth로 전환하면서 역할 원본은 `user_profiles.worker_role`에 두고 DB 트리거가 같은 트랜잭션에서 Auth `app_metadata.role`에 반영(`user_metadata`와 달리 본인이 바꿀 수 없음). 회원가입은 초대 코드로만 제한. 비밀번호는 가입할 때 본인이 정하고, 잊으면 관리자가 설정 탭에서 한 번 쓰는 임시 비밀번호를 만들어 준다(다음 로그인 때 새로 만든다).
 
 ### POS 조회는 서버 액션이 아니라 GET 경로로
 **결정:** POS 화면의 조회(메뉴·오늘 매출·최근 주문·팝업별 매출·비교)는 `GET /api/pos/read`(`lib/posRead.ts`)로 하고, 서버 액션은 `saveOrder`만 남긴다.
@@ -201,7 +201,7 @@ app/password-gate.tsx (클라이언트, 전체 페이지 wrap)
           → admin은 ADMIN_LOGIN_CODE 입력(서버 검증, 세션별 httpOnly 증명 쿠키 —
             없으면 proxy·서버 액션이 일반 user로 판정)
   회원가입: createWorkerAccount() 서버 액션 — 초대 코드 검증 후
-            Auth 계정 생성 + user_profiles INSERT, 초기 비밀번호 = 전화번호
+            Auth 계정 생성 + user_profiles INSERT, 비밀번호는 본인이 정함
             (카카오 가입은 아무도 모르는 랜덤 비밀번호). 인사에 같은 사람이 없으면
             고른 근무지로 staff_profiles를 만든다(auto_created) — 바로 로그인 가능
 

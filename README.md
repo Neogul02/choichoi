@@ -113,7 +113,7 @@ app/actions/
 
 ### Migrating from a temporary password/token scheme to a unified Supabase Auth system
 **Decision:** Retire the env-based staff password + localStorage token scheme in favor of unifying all staff and admins under Supabase Auth (email + password) accounts, introducing a 3-tier role system (`admin > manager > user`).
-**Why:** The old scheme became more cumbersome to operate as headcount grew (shared passwords), and the server had no way to identify who was actually logged in. After the switch to Supabase Auth, the source of truth for roles lives in `user_profiles.worker_role` and a database trigger mirrors it into the Auth `app_metadata.role` claim in the same transaction (users cannot edit `app_metadata`, unlike `user_metadata`). Signup is gated by invite code only. Initial passwords are set to the worker's phone number so onboarding requires no separate instructions, and if forgotten, an admin can instantly reset it to that default from the Settings tab.
+**Why:** The old scheme became more cumbersome to operate as headcount grew (shared passwords), and the server had no way to identify who was actually logged in. After the switch to Supabase Auth, the source of truth for roles lives in `user_profiles.worker_role` and a database trigger mirrors it into the Auth `app_metadata.role` claim in the same transaction (users cannot edit `app_metadata`, unlike `user_metadata`). Signup is gated by invite code only. Workers choose their own password at signup; if they forget it, an admin generates a one-time temporary password from the Settings tab and the worker sets a new one at the next login.
 
 ### POS reads through a GET route, not Server Actions
 **Decision:** The POS screen's data loads (menu, today's sales, recent orders, per-pop-up sales, comparisons) go through `GET /api/pos/read` (`lib/posRead.ts`); only `saveOrder` stays a Server Action.
@@ -203,8 +203,8 @@ app/password-gate.tsx (client, wraps the whole app)
          → admins must enter ADMIN_LOGIN_CODE (verified server-side, stored as an
            httpOnly per-session proof cookie; without it proxy/actions treat them as user)
   Signup: createWorkerAccount() Server Action — after invite-code verification,
-          creates the Auth account + inserts into user_profiles; initial
-          password = phone number (Kakao signups get a random password nobody knows).
+          creates the Auth account + inserts into user_profiles; the worker
+          chooses the password (Kakao signups get a random password nobody knows).
           If HR has no matching person, a staff_profiles row is created at the
           chosen workplace (auto_created) so the new member can log in
 

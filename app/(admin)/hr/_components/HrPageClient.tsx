@@ -32,7 +32,7 @@ import { STATUS_FILTERS } from './useStaffFilters';
 import type { RoleFilter, StatusFilter } from './useStaffFilters';
 import { STATUS_LABELS, ROLE_LABELS } from './constants';
 import { useModal } from '@/lib/useModal';
-import { birthFromMasked, birthFromResidentId, formatResidentId } from '@/lib/resident-id';
+import { birthFromMasked } from '@/lib/resident-id';
 
 const HrContractModal = dynamic(() => import('./HrContractModal'), { ssr: false });
 const StaffContractsListModal = dynamic(() => import('./StaffContractsListModal'), { ssr: false });
@@ -57,7 +57,6 @@ interface Props {
   initialContractedIds: ContractedPair[];
   initialStaffPopupAssignments: StaffPopupAssignment[];
   /** user_profiles.id → 주민등록번호 13자리 원문 (admin 전용 경로에서만 내려온다) */
-  initialResidentIds: Record<string, string>;
   initialRoster: InitialRoster | null;
   /** 처음 열 오른쪽 탭 — 모르는 값이면 근무 배정 */
   initialTab?: string;
@@ -74,7 +73,7 @@ const RIGHT_TABS: { key: RightTab; label: string }[] = [
 
 // 초기 데이터는 서버 컴포넌트(page.tsx)가 렌더 시점에 병렬 조회해 props로 내려준다
 // — 클라이언트 마운트 후 서버 액션 직렬 워터폴(6회 왕복)을 없애기 위함
-export default function HrPageClient({ initialStaff, initialUserProfiles, initialPopups, initialShifts, initialContractedIds, initialStaffPopupAssignments, initialResidentIds, initialRoster, initialTab, initialPayrollPopupId }: Props) {
+export default function HrPageClient({ initialStaff, initialUserProfiles, initialPopups, initialShifts, initialContractedIds, initialStaffPopupAssignments, initialRoster, initialTab, initialPayrollPopupId }: Props) {
   // 달력·급여 패널과 등록 모달은 구체 역할만 받으므로, '전체' 뷰에서도 마지막 선택 역할을 유지
   const [concreteRole, setConcreteRole] = useState<StaffRole>('cashier');
   // 스케줄 달력·캐셔 단위 필터에는 활성 팝업만 노출
@@ -91,19 +90,16 @@ export default function HrPageClient({ initialStaff, initialUserProfiles, initia
     for (const s of initialStaff) {
       const profile = s.user_profile_id ? byProfileId.get(s.user_profile_id) : undefined;
       if (!profile) continue;
-      const raw = initialResidentIds[profile.id] ?? null;
-      const birth = raw
-        ? birthFromResidentId(raw.slice(0, 6), raw[6])
-        : birthFromMasked(profile.resident_reg_no_masked);
       // 계정만 연결되고 주민번호는 미등록일 수 있다 — 이때도 map에 넣어야 '계정 미연결'로 잘못 표시되지 않는다.
-      // 복호화가 한 건 실패해도 마스킹값으로 떨어뜨려 '미등록'과 구분한다.
+      // 뒷자리는 목록에 싣지 않는다 — 필요한 사람만 '보기'로 하나씩 불러온다(StaffList).
       map.set(s.id, {
-        residentId: raw ? formatResidentId(raw) : profile.resident_reg_no_masked,
-        age: birth?.age ?? null,
+        userId: profile.id,
+        maskedId: profile.resident_reg_no_masked,
+        age: birthFromMasked(profile.resident_reg_no_masked)?.age ?? null,
       });
     }
     return map;
-  }, [initialStaff, initialUserProfiles, initialResidentIds]);
+  }, [initialStaff, initialUserProfiles]);
 
   // 팝업 필터 — 인사 탭 진입 시 항상 전체 기준으로 시작 (로그인 시 선택한 팝업으로 미리 좁혀두면
   // 다른 팝업 근무자가 안 보여 혼동을 준다는 피드백으로 편의 기본값 제거, 필요 시 직접 선택)
