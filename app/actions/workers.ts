@@ -52,8 +52,8 @@ export interface UserProfile {
   kakao_linked_at?: string | null
   /** 로그인 이메일(auth.users) — 관리자 조회에서만 채운다 */
   email?: string | null
-  /** 마지막 로그인 시각(auth.users) — 관리자 조회에서만 채운다, 유저관리의 최근 접속순 정렬에 쓴다 */
-  last_sign_in_at?: string | null
+  /** 마지막 접속 시각(로그인·세션 연장 중 늦은 쪽) — 관리자 조회에서만 채운다, 유저관리의 최근 접속순 정렬에 쓴다 */
+  last_seen_at?: string | null
   /** 가입 때 자동 생성된 인사 프로필에 아직 시급이 없다 — MY에 '근무 준비 중' 안내 (본인 조회에서만 채운다) */
   awaiting_setup?: boolean
 }
@@ -826,7 +826,7 @@ export async function resetWorkerPassword(userId: string): Promise<ApiResponse<{
   })
 }
 
-/** auth.users의 id → 이메일 (페이지를 끝까지 넘긴다) */
+/** auth.users의 id → 이메일·마지막 로그인 (페이지를 끝까지 넘긴다) */
 async function fetchAuthInfo(): Promise<Map<string, { email: string | null; last_sign_in_at: string | null }>> {
   const out = new Map<string, { email: string | null; last_sign_in_at: string | null }>()
   for (let page = 1; page <= 50; page++) {
@@ -839,6 +839,20 @@ async function fetchAuthInfo(): Promise<Map<string, { email: string | null; last
   return out
 }
 
+/**
+ * id → 마지막 접속 시각. 로그인 시각만 보면 자동 로그인으로 계속 쓰는 사람이 뒤로 밀려서 세션 연장 시각까지 본다.
+ * 못 읽어도 유저관리 화면은 열려야 하므로 빈 Map을 주고, 부르는 쪽이 로그인 시각으로 대신한다.
+ */
+async function fetchLastSeen(): Promise<Map<string, string>> {
+  const { data, error } = await supabaseAdmin.rpc('list_user_last_seen')
+  if (error) {
+    console.error('[fetchLastSeen]', error.message)
+    return new Map()
+  }
+  const rows = (data ?? []) as { user_id: string; last_seen_at: string | null }[]
+  return new Map(rows.flatMap(r => (r.last_seen_at ? [[r.user_id, new Date(r.last_seen_at).toISOString()] as const] : [])))
+}
+
 export async function fetchAllUserProfiles(): Promise<ApiResponse<UserProfile[]>> {
   return wrap(async () => {
     await requireAdmin()
@@ -849,13 +863,14 @@ export async function fetchAllUserProfiles(): Promise<ApiResponse<UserProfile[]>
     if (error) throw new Error(error.message)
     const rows = (data ?? []) as UserProfile[]
     // 보건증은 비공개 버킷 — 목록 전체를 요청 하나로 서명
-    const [certUrls, authInfo] = await Promise.all([
+    const [certUrls, authInfo, lastSeen] = await Promise.all([
       signStoragePaths(HEALTH_CERT_BUCKET, rows.map(r => healthCertPath(r.health_cert_url)).filter((p): p is string => !!p)),
       fetchAuthInfo(),
+      fetchLastSeen(),
     ])
     return rows.map(r => {
       const path = healthCertPath(r.health_cert_url)
-      return { ...r, health_cert_url: path ? certUrls.get(path) ?? null : null, kakao_id: undefined, kakao_linked: !!r.kakao_id, email: authInfo.get(r.id)?.email ?? null, last_sign_in_at: authInfo.get(r.id)?.last_sign_in_at ?? null }
+      return { ...r, health_cert_url: path ? certUrls.get(path) ?? null : null, kakao_id: undefined, kakao_linked: !!r.kakao_id, email: authInfo.get(r.id)?.email ?? null, last_seen_at: lastSeen.get(r.id) ?? authInfo.get(r.id)?.last_sign_in_at ?? null }
     })
   })
 }

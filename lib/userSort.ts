@@ -19,19 +19,19 @@ export function isUserSortKey(value: unknown): value is UserSortKey {
   return value === 'name' || value === 'newest' || value === 'oldest' || value === 'recent_login'
 }
 
-type Sortable = { name: string; created_at: string | null; last_sign_in_at?: string | null }
+type Sortable = { name: string; created_at: string | null; last_seen_at?: string | null }
 
 /**
  * 이름순은 ko 로케일 비교라 ㄱㄴㄷ 순으로 정렬된다.
- * 시각이 없는 계정(옛 계정의 가입일, 한 번도 로그인 안 한 계정의 접속일)은 뒤로 보내고,
+ * 시각이 없는 계정(옛 계정의 가입일, 한 번도 접속 안 한 계정의 접속일)은 뒤로 보내고,
  * 같은 시각이면 이름으로 안정 정렬한다.
  */
 export function sortUsers<T extends Sortable>(users: T[], key: UserSortKey): T[] {
   const byName = (a: T, b: T) => a.name.localeCompare(b.name, 'ko')
   return [...users].sort((a, b) => {
     if (key === 'name') return byName(a, b)
-    const av = key === 'recent_login' ? a.last_sign_in_at ?? null : a.created_at
-    const bv = key === 'recent_login' ? b.last_sign_in_at ?? null : b.created_at
+    const av = key === 'recent_login' ? a.last_seen_at ?? null : a.created_at
+    const bv = key === 'recent_login' ? b.last_seen_at ?? null : b.created_at
     if (!av || !bv) return av ? -1 : bv ? 1 : byName(a, b)
     const cmp = av.localeCompare(bv)
     if (cmp === 0) return byName(a, b)
