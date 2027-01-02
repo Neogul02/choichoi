@@ -368,10 +368,10 @@ export default function StaffFormModal({
               </div>
             </div>
             <div className="flex flex-col gap-1">
-              {/* 3.3%를 고르면 급여 기본 공제도 3.3%로, 계약서 기본 양식은 표준(일반)으로 맞춰진다 */}
+              {/* 원천징수를 고르면 급여 기본 공제도 원천징수로, 계약서 기본 양식은 표준(일반)으로 맞춰진다 */}
               <label className={labelCls}>정산 방식</label>
               <div className="flex gap-1.5">
-                <button type="button" className={chipCls(!wantsInsurance)} onClick={() => setWantsInsurance(false)}>3.3%</button>
+                <button type="button" className={chipCls(!wantsInsurance)} onClick={() => setWantsInsurance(false)}>원천징수</button>
                 <button type="button" className={chipCls(wantsInsurance)} onClick={() => setWantsInsurance(true)}>4대보험</button>
               </div>
             </div>
