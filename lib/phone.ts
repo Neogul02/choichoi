@@ -28,7 +28,7 @@ export function isValidKoreanPhone(value: string): boolean {
 /**
  * 저장·인증용 표준형 — 숫자만 남긴다.
  * DB에는 항상 이 형태로만 들어가야 한다 (표시할 때만 formatPhoneNumber로 하이픈을 붙인다).
- * 가입 초기 비밀번호가 전화번호이므로, 하이픈 유무가 섞이면 로그인이 안 되는 사고로 이어진다.
+ * 출근부와 중복 가입 확인이 전화번호로 사람을 찾으므로, 하이픈 유무가 섞이면 같은 사람을 못 찾는다.
  * "+82 10-1234-5678" 같은 국제표기는 0으로 시작하는 국내표기로 바꾼다.
  */
 export function normalizePhone(value: string): string {

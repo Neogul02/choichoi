@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { getWorkerTier, getTier, TIERS, WORKER_TIERS, WORKER_TIER_HOUR_THRESHOLDS } from './tiers'
+import { getWorkerTier, getWorkerTierBarPercent, getTier, TIERS, WORKER_TIERS, WORKER_TIER_HOUR_THRESHOLDS } from './tiers'
 
 describe('getWorkerTier', () => {
   it('0시간이면 BRONZE', () => {
@@ -32,6 +32,26 @@ describe('getWorkerTier', () => {
 
   it('WORKER_TIER_HOUR_THRESHOLDS는 7단계 오름차순 배열이다', () => {
     expect(WORKER_TIER_HOUR_THRESHOLDS).toEqual([0, 40, 100, 200, 400, 800, 1500])
+  })
+})
+
+describe('getWorkerTierBarPercent', () => {
+  const medal = (i: number) => ((i + 0.5) / WORKER_TIERS.length) * 100
+
+  it('등급에 막 오르면 막대 끝이 그 등급 메달 위치다', () => {
+    WORKER_TIER_HOUR_THRESHOLDS.slice(0, -1).forEach((h, i) => {
+      expect(getWorkerTierBarPercent(h)).toBeCloseTo(medal(i))
+    })
+  })
+
+  it('357.4시간이면 플래티넘과 다이아 사이 78.7% 지점이다', () => {
+    const between = (getWorkerTierBarPercent(357.4) - medal(3)) / (medal(4) - medal(3))
+    expect(between).toBeCloseTo(0.787)
+  })
+
+  it('최고 등급이면 가득 찬다', () => {
+    expect(getWorkerTierBarPercent(1500)).toBe(100)
+    expect(getWorkerTierBarPercent(9999)).toBe(100)
   })
 })
 

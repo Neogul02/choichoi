@@ -10,11 +10,12 @@ import { supabaseAdmin } from '@/lib/supabase-admin-client'
 import { AVATAR_BUCKET, signAvatarPath } from '@/lib/avatar-server'
 import { signStoragePath, signStoragePaths } from '@/lib/storage-sign'
 import { HEALTH_CERT_BUCKET, healthCertPath } from '@/lib/healthCert'
-import { newPasswordProblem } from '@/lib/passwordPolicy'
+import { newPasswordProblem, TEMP_PASSWORD_FLAG } from '@/lib/passwordPolicy'
+import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { clearPending, findUserIdByKakaoId, issueSessionForUser, readPending } from '@/lib/kakao-server'
 import { kakaoEnabled } from '@/lib/kakao'
-import { randomBytes } from 'crypto'
-import { getAuthUser, isNextInternalControlFlowError, requireAdmin, requireAuth, wrap } from './_base'
+import { randomBytes, randomInt } from 'crypto'
+import { ExpectedError, getAuthUser, isNextInternalControlFlowError, requireAdmin, requireAuth, wrap } from './_base'
 import { ADMIN_CODE_COOKIE, adminCodeProof } from '@/lib/auth-role'
 import { afterFailure, codeMatches, lockedMinutesLeft } from '@/lib/adminCodeLock'
 import { bucketOrderStats, type MyOrderStats } from '@/lib/orderStats'
@@ -254,8 +255,21 @@ export async function updateMyProfile(input: UpdateProfileInput): Promise<ApiRes
     const user = await getAuthUser()
     if (!user) return { success: false, error: '로그인이 필요합니다.' }
 
+    const { data: before, error: beforeError } = await supabaseAdmin
+      .from('user_profiles').select('name, phone, bank_name, bank_account').eq('id', user.id).maybeSingle()
+    if (beforeError) return { success: false, error: beforeError.message }
+
     const updates: Record<string, string | null> = {}
-    if (input.name !== undefined) updates.name = input.name || null
+    if (input.name !== undefined) {
+      const name = input.name.trim()
+      // 이름은 로그인 아이디이자 판매 통계의 기준이다 — 다른 직원의 이름으로 바꾸면 그 사람의 로그인을 막고 통계를 볼 수 있다
+      if (name && name !== before?.name) {
+        const { data: same, error: sameError } = await supabaseAdmin.from('user_profiles').select('id').eq('name', name).neq('id', user.id).limit(1)
+        if (sameError) return { success: false, error: sameError.message }
+        if (same.length > 0) return { success: false, error: '같은 이름을 쓰는 직원이 있어요. 관리자에게 문의해 주세요.' }
+      }
+      updates.name = name || null
+    }
     if (input.phone !== undefined) {
       const phone = normalizePhone(input.phone)
       if (phone && !isValidKoreanPhone(phone)) return { success: false, error: '전화번호 형식이 올바르지 않습니다. (예: 010-1234-5678)' }
@@ -280,6 +294,18 @@ export async function updateMyProfile(input: UpdateProfileInput): Promise<ApiRes
       .eq('id', user.id)
 
     if (error) return { success: false, error: error.message }
+
+    // 급여 계좌·전화번호가 바뀌면 관리자에게 알린다 — 남이 계정에 들어와 계좌를 바꿔도 바로 눈에 띄게. 값은 보내지 않는다
+    const changed = [
+      ('bank_name' in updates && updates.bank_name !== before?.bank_name) || ('bank_account' in updates && updates.bank_account !== before?.bank_account) ? '급여 계좌' : null,
+      'phone' in updates && updates.phone !== before?.phone ? '전화번호' : null,
+    ].filter(Boolean)
+    if (changed.length > 0) {
+      after(async () => {
+        const { notifyDiscord } = await import('@/lib/discord')
+        await notifyDiscord('edit', '📝 직원 정보 변경', `**${before?.name ?? '직원'}** 님이 MY에서 ${changed.join('·')} 정보를 바꿨어요. 본인이 한 게 맞는지 확인해 주세요.`, undefined, '/hr')
+      })
+    }
 
     // Auth 업데이트 (이름, 이메일)
     const authUpdates: { email?: string; user_metadata?: Record<string, unknown> } = {}
@@ -314,8 +340,11 @@ export async function changeMyPassword(currentPassword: string, newPassword: str
     const { error: signInError } = await verify.auth.signInWithPassword({ email: user.email, password: currentPassword })
     if (signInError) return { success: false, error: '현재 비밀번호가 틀렸습니다.' }
 
-    const { error } = await supabaseAdmin.auth.admin.updateUserById(user.id, { password: newPassword })
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(user.id, { password: newPassword, app_metadata: { [TEMP_PASSWORD_FLAG]: false } })
     if (error) return { success: false, error: error.message }
+    // 비밀번호를 바꾸는 이유가 '누가 내 계정을 쓰는 것 같아서'일 수 있다 — 다른 기기는 로그아웃시킨다(실패해도 변경은 끝났다)
+    const { error: signOutError } = await (await createSupabaseServerClient()).auth.signOut({ scope: 'others' })
+    if (signOutError) console.error('[changeMyPassword] 다른 기기 로그아웃 실패:', signOutError.message)
     return { success: true }
   } catch (err) {
     if (isNextInternalControlFlowError(err)) throw err
@@ -323,36 +352,52 @@ export async function changeMyPassword(currentPassword: string, newPassword: str
   }
 }
 
-export async function resolveLoginEmail(identifier: string): Promise<ApiResponse<{ email: string }>> {
-  try {
-    const trimmed = identifier.trim()
-    if (!trimmed) return { success: false, error: '아이디를 넣어 주세요.' }
-    if (trimmed.includes('@')) return { success: true, data: { email: trimmed } }
+/** 로그인한 사람의 정보 — 화면이 다음 단계(근무지·관리자 코드·비밀번호 바꾸기)를 고르는 데 쓴다 */
+export interface LoginUser {
+  id: string
+  email: string
+  user_metadata: { name?: string }
+  app_metadata: Record<string, unknown>
+}
 
-    const { data: profiles, error } = await supabaseAdmin
-      .from('user_profiles')
-      .select('id')
-      .eq('name', trimmed)
+const LOGIN_FAILED = '아이디 또는 비밀번호가 맞지 않아요.'
 
-    if (error) return { success: false, error: error.message }
+/**
+ * 이메일 또는 이름 + 비밀번호 로그인. 이름을 이메일로 바꾸는 일과 비밀번호 확인을 서버에서 함께 한다 —
+ * 로그인하지 않은 사람에게 직원의 이메일을 돌려주지 않는다. 세션 쿠키도 여기서 심는다.
+ */
+export async function loginWithPassword(identifier: string, password: string): Promise<ApiResponse<LoginUser>> {
+  return wrap(async () => {
+    const id = String(identifier ?? '').trim()
+    if (!id || typeof password !== 'string' || !password) throw new ExpectedError('아이디와 비밀번호를 넣어 주세요.')
+    let email: string | null = id
+    if (!id.includes('@')) {
+      const { data: profiles, error } = await supabaseAdmin.from('user_profiles').select('id').eq('name', id).limit(2)
+      if (error) throw new Error(error.message)
+      if (profiles.length > 1) throw new ExpectedError('같은 이름이 여러 명이에요. 이메일로 로그인해 주세요.')
+      email = profiles.length === 1 ? (await supabaseAdmin.auth.admin.getUserById(profiles[0].id)).data.user?.email ?? null : null
+    }
     // 없는 이름도 틀린 비밀번호와 같은 문구 — 그 이름의 계정이 있는지 드러내지 않는다
-    if (!profiles || profiles.length === 0) return { success: false, error: '아이디 또는 비밀번호가 맞지 않아요.' }
-    if (profiles.length > 1) return { success: false, error: '같은 이름이 여러 명이에요. 이메일로 로그인해 주세요.' }
-
-    const { data: userData, error: userError } = await supabaseAdmin.auth.admin.getUserById(profiles[0].id)
-    if (userError || !userData.user?.email) return { success: false, error: '계정 정보를 불러올 수 없습니다.' }
-
-    return { success: true, data: { email: userData.user.email } }
-  } catch (err) {
-    if (isNextInternalControlFlowError(err)) throw err
-    return { success: false, error: String(err) }
-  }
+    if (!email) throw new ExpectedError(LOGIN_FAILED)
+    const supabase = await createSupabaseServerClient()
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error?.status === 429) throw new ExpectedError('로그인 시도가 많아요. 잠시 뒤 다시 해 주세요.')
+    if (error && (error.status === undefined || error.status === 0 || error.status >= 500)) throw new Error(`로그인 서버 오류: ${error.message}`)
+    if (error || !data.user) throw new ExpectedError(LOGIN_FAILED)
+    return {
+      id: data.user.id,
+      email,
+      user_metadata: { name: data.user.user_metadata?.name as string | undefined },
+      app_metadata: data.user.app_metadata,
+    }
+  })
 }
 
 export interface CreateWorkerAccountInput {
   inviteCode: string
   email: string
-  /** 초기 비밀번호는 받지 않는다 — 서버가 정규화한 전화번호에서 직접 파생한다 */
+  /** 본인이 정한 비밀번호 — 카카오 가입이면 쓰지 않는다 */
+  password?: string
   name: string
   phone: string
   bankName?: string
@@ -552,8 +597,7 @@ export async function createWorkerAccount(
       return { success: false, error: '주민등록번호가 올바르지 않습니다.' }
     }
 
-    // 1-2. 전화번호 정규화 강제 — 초기 비밀번호가 곧 전화번호이므로 저장 형식이 흔들리면 로그인 불능이 된다.
-    //      클라이언트를 우회해 직접 호출하더라도 여기서 막힌다.
+    // 1-2. 전화번호 정규화 강제 — 출근부와 중복 가입 확인이 이 형식에 기댄다. 직접 호출하더라도 여기서 막힌다.
     const phone = normalizePhone(input.phone)
     if (!isValidKoreanPhone(phone)) {
       return { success: false, error: '전화번호 형식이 올바르지 않습니다. 0으로 시작하는 국내 번호를 입력해주세요. (예: 010-1234-5678)' }
@@ -564,12 +608,13 @@ export async function createWorkerAccount(
     if (phoneError) return { success: false, error: '가입 정보를 확인하지 못했어요. 다시 해 주세요.' }
     if (samePhone.length > 0) return { success: false, error: SIGNUP_PHONE_TAKEN }
 
-    // 비밀번호는 클라이언트가 보낸 값이 아니라 정규화된 전화번호로 고정한다.
-    // 카카오 가입은 카카오로만 들어오므로 아무도 모르는 랜덤 비밀번호(전화번호로 남이 로그인하는 길을 막음)
+    // 카카오 가입은 카카오로만 들어오므로 아무도 모르는 랜덤 비밀번호, 아니면 본인이 정한 비밀번호(규칙은 서버가 최종 판정)
     const kakaoPending = input.kakao ? await readPending() : null
     if (input.kakao && !kakaoPending) return { success: false, error: '카카오 확인 시간이 지났어요. 카카오로 다시 시작해 주세요.' }
     if (kakaoPending && await findUserIdByKakaoId(kakaoPending.kakaoId)) return { success: false, error: '이 카카오 계정은 이미 다른 직원 계정에 연결돼 있어요.' }
-    const password = kakaoPending ? randomBytes(32).toString('base64url') : phone
+    const password = kakaoPending ? randomBytes(32).toString('base64url') : String(input.password ?? '')
+    const passwordProblem = kakaoPending ? null : newPasswordProblem(password, password, phone)
+    if (passwordProblem) return { success: false, error: passwordProblem }
     // 카카오가 인증한 이메일이 있으면 그걸 쓴다(화면에서 바꿔 보내도 무시)
     const email = kakaoPending?.email && kakaoPending.emailVerified ? kakaoPending.email : input.email.trim()
 
@@ -797,21 +842,24 @@ export async function adminDeleteUserAccount(userId: string): Promise<ApiRespons
   }
 }
 
-/** 관리자가 직원 비밀번호를 가입 시 초기값(전화번호)으로 되돌린다 — 대시보드 수동 처리 대신 인사/설정 탭에서 처리 */
-export async function resetWorkerPassword(userId: string): Promise<ApiResponse<{ name: string }>> {
+// 헷갈리는 글자(0·o, 1·l·i)를 뺀 임시 비밀번호 — 말로 불러 주거나 카톡으로 보내 한 번만 쓴다
+const TEMP_LETTERS = 'abcdefghjkmnpqrstuvwxyz'
+const TEMP_DIGITS = '23456789'
+function makeTempPassword(): string {
+  const pick = (set: string, n: number) => Array.from({ length: n }, () => set[randomInt(set.length)]).join('')
+  return `${pick(TEMP_LETTERS, 4)}${pick(TEMP_DIGITS, 4)}${pick(TEMP_LETTERS, 2)}`
+}
+
+/** 관리자가 직원 비밀번호를 무작위 임시 비밀번호로 바꾼다 — 관리자에게 한 번만 보여 주고 저장하지 않는다. 다음 로그인 때 본인이 새로 만든다 */
+export async function resetWorkerPassword(userId: string): Promise<ApiResponse<{ name: string; tempPassword: string }>> {
   return wrap(async () => {
     await requireAdmin()
 
-    const { data: profile } = await supabaseAdmin.from('user_profiles').select('name, phone').eq('id', userId).maybeSingle()
+    const { data: profile } = await supabaseAdmin.from('user_profiles').select('name').eq('id', userId).maybeSingle()
     if (!profile) throw new Error('사용자를 찾을 수 없습니다.')
-    if (!profile.phone) throw new Error('전화번호가 등록되어 있지 않아 초기화할 수 없습니다.')
 
-    // 저장된 값이 과거 형식(하이픈 포함)이더라도 초기 비밀번호는 항상 숫자만으로 통일한다
-    const phone = normalizePhone(profile.phone)
-    if (!isValidKoreanPhone(phone)) throw new Error('전화번호 형식이 올바르지 않아 초기화할 수 없습니다.')
-    if (phone !== profile.phone) await supabaseAdmin.from('user_profiles').update({ phone }).eq('id', userId)
-
-    const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, { password: phone })
+    const tempPassword = makeTempPassword()
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, { password: tempPassword, app_metadata: { [TEMP_PASSWORD_FLAG]: true } })
     if (error) throw new Error(error.message)
     // 카카오로 가입한 계정도 이제 비밀번호로 들어온다 — 표시를 풀어야 MY에서 비밀번호를 바꾸고 카카오를 다시 연결할 수 있다
     const { error: flagError } = await supabaseAdmin.from('user_profiles').update({ kakao_only: false }).eq('id', userId).eq('kakao_only', true)
@@ -819,10 +867,10 @@ export async function resetWorkerPassword(userId: string): Promise<ApiResponse<{
 
     after(async () => {
       const { notifyDiscord } = await import('@/lib/discord')
-      await notifyDiscord('edit', '🔑 비밀번호 초기화', `**${profile.name}** 님의 비밀번호를 처음 값(전화번호)으로 되돌렸어요. 다음 로그인 때 새 비밀번호를 만들어요.`, undefined, '/settings')
+      await notifyDiscord('edit', '🔑 비밀번호 초기화', `**${profile.name}** 님의 비밀번호를 임시 비밀번호로 바꿨어요. 다음 로그인 때 새 비밀번호를 만들어요.`, undefined, '/settings')
     })
 
-    return { name: profile.name }
+    return { name: profile.name, tempPassword }
   })
 }
 
@@ -891,33 +939,6 @@ export async function getResidentIdForInsurance(userId: string): Promise<ApiResp
     const residentId = decryptResidentId(data.resident_reg_no_enc)
 
     return { success: true, data: { residentId } }
-  } catch (err) {
-    if (isNextInternalControlFlowError(err)) throw err
-    return { success: false, error: String(err) }
-  }
-}
-
-/**
- * 인사탭 목록에 곧바로 띄우기 위한 전체 주민등록번호 일괄 복호화 — { userProfileId: 13자리 } 맵.
- * 인사탭은 미들웨어(proxy.ts)와 (admin)/layout.tsx가 이중으로 admin만 통과시키는 경로다.
- */
-export async function fetchResidentIdsForHr(): Promise<ApiResponse<Record<string, string>>> {
-  try {
-    await requireAdmin()
-
-    const { data, error } = await supabaseAdmin
-      .from('user_profiles')
-      .select('id, resident_reg_no_enc')
-      .not('resident_reg_no_enc', 'is', null)
-    if (error) return { success: false, error: error.message }
-
-    const map: Record<string, string> = {}
-    for (const row of data ?? []) {
-      // 키 교체 등으로 한 건이 깨져도 나머지 목록까지 비우지 않는다
-      try { map[row.id] = decryptResidentId(row.resident_reg_no_enc!) } catch { /* 해당 건만 미표시 */ }
-    }
-
-    return { success: true, data: map }
   } catch (err) {
     if (isNextInternalControlFlowError(err)) throw err
     return { success: false, error: String(err) }
